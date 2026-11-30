@@ -7,9 +7,9 @@ import qs.colors
 
 // The bar's own settings (its chapter in the customizer's book, SUPER+B or
 // the gear on the bar): which of its widgets show, its form (a pill for
-// each widget, one strip the length of the bar, or one pill floating clear
-// of the screen), the colour, transparency and outline of their
-// containers, and how wide each is.
+// each widget, one strip the length of the bar, one pill floating clear
+// of the screen, or the strip framing the screen), the colour,
+// transparency and outline of their containers, and how wide each is.
 // Where the widgets sit is BarLayout's; the pet's showing is the pet's own
 // (Pet.shown).
 //
@@ -92,14 +92,21 @@ Singleton {
     // StripDrawer, StripDivider). "floating": that one surface as a pill of
     // its own, clear of the screen's edge and standing in from its sides
     // (`inset`), its corners the theme's; the panels are drawers of it
-    // still.
+    // still. "frame": the strip, and the same band carried on round the
+    // screen's other edges (`frameWidth` thick), so the desktop sits in a
+    // frame with the theme's corners (modules/bar/BarFrame); the panels are
+    // drawers of it as on the strip.
     readonly property var styles: [
         { id: "pills", name: "Pills" },
         { id: "strip", name: "One strip" },
-        { id: "floating", name: "Floating" }
+        { id: "floating", name: "Floating" },
+        { id: "frame", name: "Framed" }
     ]
     readonly property string style: root.styles.some(s => s.id === adapter.style) ? adapter.style : "pills"
-    readonly property bool strip: root.style === "strip"
+    // Framed, the bar is the strip still; the frame round the rest of the
+    // screen is all that's more.
+    readonly property bool framed: root.style === "frame"
+    readonly property bool strip: root.style === "strip" || root.framed
     readonly property bool floating: root.style === "floating"
     // One surface for the whole bar, the strip or the floating pill: the
     // widgets lie flat on it, with no containers of their own.
@@ -110,7 +117,7 @@ Singleton {
             adapter.style = s;
     }
 
-    // The next form round: pills, one strip, floating.
+    // The next form round: pills, one strip, floating, framed.
     function toggleStyle() {
         const i = root.styles.findIndex(s => s.id === root.style);
         root.setStyle(root.styles[(i + 1) % root.styles.length].id);
@@ -127,6 +134,19 @@ Singleton {
         const v = Math.max(root.insetMin, Math.min(root.insetMax, Math.round(px)));
         if (adapter.floatInset !== v)
             adapter.floatInset = v;
+    }
+
+    // Framed, how thick the frame is down the screen's sides and along the
+    // far edge (px), from a hairline's room up to the bar's own thickness.
+    // The windows keep inside it, Hyprland's gaps_out clear of it.
+    readonly property int frameMin: 2
+    readonly property int frameMax: 42
+    readonly property int frameWidth: Math.max(root.frameMin, Math.min(root.frameMax, Math.round(adapter.frameWidth)))
+
+    function setFrameWidth(px) {
+        const v = Math.max(root.frameMin, Math.min(root.frameMax, Math.round(px)));
+        if (adapter.frameWidth !== v)
+            adapter.frameWidth = v;
     }
 
     // ── Colours ──────────────────────────────────────────────────────────────
@@ -423,6 +443,7 @@ Singleton {
             property var hidden: []
             property string style: "pills"
             property int floatInset: 20
+            property int frameWidth: 10
             property string colorMode: "wallpaper"
             property string tone: "default"
             property string customColor: ""

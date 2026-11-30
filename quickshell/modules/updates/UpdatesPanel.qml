@@ -28,9 +28,10 @@ Popout {
     readonly property string edge: Services.BarLayout.edge
     readonly property bool lying: !Services.BarLayout.vertical
     // (Out of the floating pill it's flush with the pill's end, which
-    // stands in from the screen's side: that much longer along the bar.)
-    readonly property real fullWidth: 460 + (root.joined && root.lying ? Services.StripShape.side : 0)
-    readonly property real fullHeight: 520 + (root.joined && !root.lying ? Services.StripShape.side : 0)
+    // stands in from the screen's side, and framed it lies against the
+    // frame's side: that much longer along the bar.)
+    readonly property real fullWidth: 460 + (root.joined && root.lying ? Services.StripShape.cornerInset : 0)
+    readonly property real fullHeight: 520 + (root.joined && !root.lying ? Services.StripShape.cornerInset : 0)
     property real unfold: opened ? 1 : 0
 
     Behavior on unfold {
@@ -41,11 +42,11 @@ Popout {
     // As a drawer: the strip's thickness on its side, the radius (the
     // room for the fillet into the screen's side) on the far one, the
     // radius at its inner end along the bar and none at the bar's end
-    // (the floating pill's end, in from the screen's side).
+    // (the floating pill's end or the frame's side, in from the screen's).
     leftPadding: !root.joined ? radius : root.edge === "left" ? Services.BarLayout.size : radius
-    rightPadding: !root.joined ? radius : root.edge === "right" ? Services.BarLayout.size : root.lying ? Services.StripShape.side : radius
+    rightPadding: !root.joined ? radius : root.edge === "right" ? Services.BarLayout.size : root.lying ? Services.StripShape.cornerInset : radius
     topPadding: !root.joined ? radius : root.edge === "top" ? Services.BarLayout.size : radius
-    bottomPadding: !root.joined ? radius : root.edge === "bottom" ? Services.BarLayout.size : root.lying ? radius : Services.StripShape.side
+    bottomPadding: !root.joined ? radius : root.edge === "bottom" ? Services.BarLayout.size : root.lying ? radius : Services.StripShape.cornerInset
 
     property bool opened: false
 

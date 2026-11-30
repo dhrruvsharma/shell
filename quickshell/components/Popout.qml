@@ -64,7 +64,8 @@ Item {
     // Out of the strip: its body between the room kept at the ends along
     // the bar (where the strip's fillets go), and, in a corner, the room
     // below it for the fillet into the screen's side (out of the floating
-    // pill, as far in from the screen's side as the pill's end is).
+    // pill, as far in from the screen's side as the pill's end is; framed,
+    // against the frame's side, joined to it by that fillet).
     Loader {
         anchors.fill: parent
         active: root.joined
@@ -72,7 +73,7 @@ Item {
             key: root.fromBar
             atEnd: root.alignment % 2 === 1
             start: root.radius
-            stop: root.alignment % 2 === 1 ? Services.StripShape.side : root.radius
+            stop: root.alignment % 2 === 1 ? Services.StripShape.cornerInset : root.radius
             foot: root.alignment % 2 === 1 ? root.radius : 0
         }
     }

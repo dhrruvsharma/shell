@@ -1,13 +1,15 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.colors
+import qs.components
 import qs.services as Services
 
 // The bar, § 2: its form (a pill for each widget, one strip the length of
-// the bar, or one pill floating clear of the screen's edge and sides, and
-// then how far in from the sides), the colour of its containers and of
-// their text (a tone of the wallpaper's scheme, or one picked by hand),
-// their transparency and an outline, with how well the text reads on them.
+// the bar, one pill floating clear of the screen's edge and sides, and then
+// how far in from the sides, or the strip framing the screen, and then how
+// thick the frame), the colour of its containers and of their text (a tone
+// of the wallpaper's scheme, or one picked by hand), their transparency
+// and an outline, with how well the text reads on them.
 Spread {
     id: spread
 
@@ -22,7 +24,8 @@ Spread {
         opening: false
         section: "Colour and finish"
         figure: "Fig. 3."
-        caption: spread.bs.strip ? "The bar as one strip, in the colours set opposite; below, the strip over a chequer, to show how clear it is."
+        caption: spread.bs.framed ? "The bar framing the screen, in the colours set opposite; below, a screen in its frame over a chequer, to show how clear it is."
+            : spread.bs.strip ? "The bar as one strip, in the colours set opposite; below, the strip over a chequer, to show how clear it is."
             : spread.bs.floating ? "The bar floating, in the colours set opposite; below, the pill over a chequer, to show how clear it is."
             : "The bar in the colours set opposite; below, its containers over a chequer, to show how clear they are."
 
@@ -74,6 +77,7 @@ Spread {
                 // A container, or as one strip a stretch of the band, edge
                 // to edge.
                 Rectangle {
+                    visible: !spread.bs.framed
                     anchors.centerIn: parent
                     width: spread.bs.strip ? parent.width : Math.min(parent.width - 60, 420)
                     height: 74
@@ -99,6 +103,61 @@ Spread {
                         color: spread.bs.ink
                     }
                 }
+
+                // Framed: a screen in its frame, the strip along its top
+                // and the frame round the rest, with the theme's corners,
+                // hairline and trim. In the bar's own pixels, enlarged so
+                // the strip is as thick as the container drawn for the
+                // other forms (or less, so the frame's corners fit).
+                Item {
+                    id: framedScreen
+
+                    readonly property real needs: Services.BarLayout.size + 2 * Services.StripShape.style.r + Services.StripShape.frame + 24
+                    readonly property real k: Math.min(74 / Services.BarLayout.size, parent.height / framedScreen.needs)
+
+                    visible: spread.bs.framed && Services.StripShape.frame > 0
+                    anchors.fill: parent
+
+                    Item {
+                        id: screenBox
+
+                        width: framedScreen.width / framedScreen.k
+                        height: framedScreen.height / framedScreen.k
+                        scale: framedScreen.k
+                        transformOrigin: Item.TopLeft
+
+                        // The strip, turning down into the frame's sides,
+                        // as far as the bar's surface goes.
+                        Item {
+                            width: screenBox.width
+                            height: Services.BarLayout.size + Services.StripShape.overhang
+                            clip: true
+
+                            StripBand {
+                                width: parent.width
+                                height: Services.BarLayout.size
+                                edge: "top"
+                                joins: []
+                                floating: false
+                                sides: Services.StripShape.frame
+                            }
+
+                            Text {
+                                x: (screenBox.width - width) / 2
+                                y: (Services.BarLayout.size - height) / 2
+                                text: Services.Time.format("hh:mm") + "   ·   " + spread.bs.tone.name
+                                font.family: Services.DesktopTheme.look.font || Qt.application.font.family
+                                font.pixelSize: 28 / framedScreen.k
+                                color: spread.bs.ink
+                            }
+                        }
+
+                        ScreenFrame {
+                            anchors.fill: parent
+                            barEdge: "top"
+                        }
+                    }
+                }
             }
         }
     }
@@ -118,7 +177,8 @@ Spread {
             width: parent.width
             key: "form"
             label: "Its form"
-            note: spread.bs.strip ? "One strip the length of the bar, flush to its edge, in the theme's trim; the widgets lie flat along it."
+            note: spread.bs.framed ? "The strip, and the same band on round the rest of the screen: your desktop in a frame, its inner corners the theme's; the rule sets how thick."
+                : spread.bs.strip ? "One strip the length of the bar, flush to its edge, in the theme's trim; the widgets lie flat along it."
                 : spread.bs.floating ? "One pill, clear of the screen's edge; the rule sets how far in from the sides"
                     + (typeof form.gap === "number" ? " (the tick: your windows)." : ".")
                 : "Each widget in a pill of its own, a group of them in a tray."
@@ -148,6 +208,19 @@ Spread {
                     mark: typeof form.gap === "number" ? form.gap : NaN
                     value: spread.bs.inset
                     onMoved: v => spread.bs.setInset(v)
+                }
+
+                // Framed: how thick the frame is.
+                InkSlider {
+                    width: parent.width
+                    height: 32
+                    visible: spread.bs.framed
+                    from: spread.bs.frameMin
+                    to: spread.bs.frameMax
+                    stepSize: 1
+                    unit: "px"
+                    value: spread.bs.frameWidth
+                    onMoved: v => spread.bs.setFrameWidth(v)
                 }
             }
         }
@@ -293,7 +366,8 @@ Spread {
             width: parent.width
             key: "outline"
             label: "An outline"
-            note: spread.bs.strip ? "A hairline in the text's colour along the strip's inner edge (a theme with a border of its own keeps that)."
+            note: spread.bs.framed ? "A hairline in the text's colour along the inner edge of the strip and the frame (a theme with a border of its own keeps that)."
+                : spread.bs.strip ? "A hairline in the text's colour along the strip's inner edge (a theme with a border of its own keeps that)."
                 : spread.bs.floating ? "A hairline in the text's colour round the pill (a theme with a border of its own keeps that)."
                 : "A hairline in the text's colour round each container (a theme with a border of its own keeps that)."
 

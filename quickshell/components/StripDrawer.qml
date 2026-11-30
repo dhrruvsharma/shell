@@ -27,6 +27,13 @@ import qs.services as Services
 // in from its panel's, or `start` at the bar's start), its side running
 // straight on down from the pill's, and its far corners are its own there
 // too.
+//
+// Framed (StripShape.framed), the side it joins in the corner is the
+// frame's, `stop` in from its panel's end at the bar's far end (a panel
+// laid out to the screen's side; one in a window of its own is placed
+// against the frame), and it tells StripShape how far down that side it
+// lies (`lean`), so the frame's hairline goes on from the foot of its
+// fillet.
 Item {
     id: drawer
 
@@ -72,7 +79,7 @@ Item {
     // The body's ends along the bar, on whole pixels of the screen, as the
     // strip's fillets are.
     readonly property real a: drawer.sideStart ? 0 : Math.round(drawer.along + drawer.start) - drawer.along
-    readonly property real b: drawer.sideEnd ? drawer.l : Math.round(drawer.along + drawer.l - drawer.stop) - drawer.along
+    readonly property real b: drawer.sideEnd ? drawer.l - drawer.stop : Math.round(drawer.along + drawer.l - drawer.stop) - drawer.along
     readonly property real reach: drawer.d - drawer.foot
     readonly property real depth: Math.max(0, drawer.reach - drawer.inset)
     // The strip's fillets at its top, its own corners, and (at the bar's
@@ -81,6 +88,9 @@ Item {
     readonly property real c: Math.max(0, Math.min(drawer.style.c, (drawer.b - drawer.a) / 2, drawer.depth - drawer.r))
     readonly property real r2: drawer.sideEnd || drawer.sideStart ? Math.max(0, Math.min(drawer.style.r, drawer.foot, (drawer.b - drawer.a) / 2)) : 0
     readonly property bool out: drawer.depth > 0.5 && drawer.b - drawer.a > 1
+    // Framed, in the bar's corner: how far down the frame's side it lies,
+    // from the strip's inner edge to the foot of its fillet into the side.
+    readonly property real lean: (drawer.sideStart || drawer.sideEnd) && Services.StripShape.framed && drawer.out ? drawer.depth + drawer.r2 : 0
 
     readonly property string fillPath: {
         if (!drawer.out)
@@ -133,11 +143,13 @@ Item {
         }
         if (drawer.joint) {
             Services.StripShape.join(drawer.key, drawer.joint.from, drawer.joint.to, drawer.joint.depth, drawer.joint.start, drawer.joint.end);
+            Services.StripShape.lean(drawer.key, drawer.atStart, drawer.lean);
             drawer._reported = drawer.key;
         }
     }
 
     onJointChanged: drawer._report()
+    onLeanChanged: drawer._report()
     onKeyChanged: drawer._report()
     Component.onCompleted: drawer._report()
     Component.onDestruction: if (drawer._reported !== "") Services.StripShape.part(drawer._reported)

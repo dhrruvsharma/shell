@@ -42,8 +42,8 @@ PanelWindow {
     // (`joined`): against it, of its colour, unfolding from it under the
     // clock (components/StripDrawer); too near either end of the bar for
     // the strip's fillets on both sides, it goes into the corner there
-    // (`corner`), joined to the screen's side as well, or flush with the
-    // floating pill's end.
+    // (`corner`), joined to the screen's side as well (framed, the
+    // frame's), or flush with the floating pill's end.
     readonly property string edge: Services.BarLayout.edge
     readonly property bool vertical: Services.BarLayout.vertical
     readonly property bool joined: Services.StripShape.active
@@ -64,7 +64,11 @@ PanelWindow {
         : centred < Services.StripShape.cornerRoom ? "start"
         : centred + cardLength > (vertical ? screenH : screenW) - Services.StripShape.cornerRoom ? "end" : ""
     readonly property real foot: corner !== "" ? Services.StripShape.cornerFoot : 0
-    readonly property real side: Services.StripShape.side
+    readonly property real side: Services.StripShape.cornerInset
+    // Where the surface starts along the bar, on the screen: it lies in the
+    // room the exclusive zones leave, so past the frame's side (framed) at
+    // the bar's start.
+    readonly property real zone: vertical ? Services.BarLayout.reserveTop : Services.BarLayout.reserveLeft
 
     // Respects the bar's exclusive zone but reserves none of its own: beside
     // a standing bar it spans three edges, where Quickshell's automatic zone
@@ -80,7 +84,7 @@ PanelWindow {
     // screen's height and the card is placed inside it (cardY).
     margins.top: edge === "top" ? gap : 0
     margins.bottom: edge === "bottom" ? gap : 0
-    margins.left: edge === "left" ? gap : vertical ? 0 : cardLeft
+    margins.left: edge === "left" ? gap : vertical ? 0 : cardLeft - zone
     readonly property real cardLeft: !joined ? Math.max(8, Math.min(screenW - implicitWidth - 8, centred))
         : corner === "start" ? side : corner === "end" ? screenW - implicitWidth - side : centred
     margins.right: edge === "right" ? gap : 0
@@ -93,9 +97,10 @@ PanelWindow {
     implicitHeight: Math.min(screenH, 760 + (vertical ? 0 : foot))
 
     // Beside a standing bar: the card's top, centred on the pill and kept on
-    // screen with its notes open.
+    // screen with its notes open (on the surface, which starts `zone` down
+    // the screen).
     readonly property real cardY: !joined ? Math.max(8, Math.min(height - cal.height - 8, centred))
-        : corner === "start" ? side : corner === "end" ? height - cal.height - side : centred
+        : (corner === "start" ? side : corner === "end" ? screenH - cal.height - side : centred) - zone
 
     // Only the visible calendar/notes content is interactive; everything else in
     // the (transparent) surface stays click-through.
@@ -165,7 +170,7 @@ PanelWindow {
                 atStart: calendarWindow.corner === "start"
                 atEnd: calendarWindow.corner === "end"
                 foot: calendarWindow.foot
-                origin: Qt.point(calendarWindow.vertical ? 0 : calendarWindow.cardLeft, 0)
+                origin: Qt.point(calendarWindow.vertical ? 0 : calendarWindow.cardLeft, calendarWindow.vertical ? calendarWindow.zone : 0)
             }
 
             // Against the side facing the bar (by y: anchors swapped by a

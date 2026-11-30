@@ -21,6 +21,15 @@ import qs.colors
 // the theme's (`ends`), the outline all the way round it. Its inner edge
 // stays where the strip's is, so the panels come out of it the same way.
 //
+// Framed (BarSettings.framed), the strip's band goes on round the screen's
+// other edges, `frame` thick: its ends turn down into the frame's sides
+// rather than the screen's, through the same fillets, and the frame's far
+// side turns up into them the same way, so the desktop sits in one surface
+// with the theme's inner corners, the hairline and the trim all the way
+// round (modules/bar/BarFrame, `framePiece`). A panel in the bar's corner
+// lies against the frame's side there (`cornerInset` in from the screen's)
+// and joins it through a fillet of its own.
+//
 // Joints: a panel hanging from the strip reports, while it's out, the
 // stretch its body takes along the strip (`from`, `to`: screen px along the
 // bar), how far it has come out past the strip's inner edge (`depth`), and
@@ -43,6 +52,10 @@ Singleton {
     // mode), and whether that surface is the floating pill.
     readonly property bool active: BarSettings.flat && BarLayout.shown
     readonly property bool floating: BarSettings.floating
+    // Whether the strip frames the screen now, and how thick the frame is
+    // (0 when it doesn't).
+    readonly property bool framed: root.active && BarSettings.framed
+    readonly property int frame: root.framed ? BarSettings.frameWidth : 0
 
     readonly property var styles: ({
             round: { fillet: "arc", r: 18, corner: "arc", c: 20, trim: "" },
@@ -118,6 +131,30 @@ Singleton {
     function part(key) {
         if (root.joins.some(x => x.key === key))
             root.joins = root.joins.filter(x => x.key !== key);
+        root.lean(key, false, 0);
+    }
+
+    // Framed, a panel in the bar's corner lies against the frame's side
+    // there, down to where its fillet into that side ends: how far, from
+    // the strip's inner edge, it reports here (`start`: in the corner at
+    // the bar's start), and the frame keeps its line and trim off that
+    // stretch. Kept apart from the joints, as it changes all the while the
+    // panel unfolds and only the frame's sides go by it.
+    property var leans: []
+    readonly property real leanStart: root.leans.reduce((m, x) => x.start ? Math.max(m, x.len) : m, 0)
+    readonly property real leanEnd: root.leans.reduce((m, x) => x.start ? m : Math.max(m, x.len), 0)
+
+    function lean(key, start, len) {
+        const n = Math.max(0, len);
+        const old = root.leans.find(x => x.key === key);
+        if (n <= 0) {
+            if (old)
+                root.leans = root.leans.filter(x => x.key !== key);
+            return;
+        }
+        if (old && old.start === !!start && old.len === n)
+            return;
+        root.leans = root.leans.filter(x => x.key !== key).concat([{ key: key, start: !!start, len: n }]);
     }
 
     // A joint's fillet, as big as the theme has it, or as deep as the panel
@@ -129,11 +166,59 @@ Singleton {
     // How near the screen's sides (the bar's ends) a panel may come out of
     // the strip and keep a stretch of it either side of the fillets;
     // nearer, it goes into the corner (CalendarWindow): against the
-    // screen's side or, floating, flush with the pill's end, `side` in.
-    readonly property real cornerRoom: root.floating ? root.side + root.endR + root.style.r + 24 : 2 * root.style.r + 24
+    // screen's side, or the frame's (`frame` in), or, floating, flush with
+    // the pill's end, `side` in. `cornerInset` is how far in that is.
+    readonly property real cornerRoom: root.floating ? root.side + root.endR + root.style.r + 24 : root.frame + 2 * root.style.r + 24
+    readonly property int cornerInset: root.floating ? root.side : root.frame
     // The room a panel in a corner keeps past its body for the fillet into
-    // the screen's side; none floating, where its far corners are its own.
+    // the screen's side (or the frame's); none floating, where its far
+    // corners are its own.
     readonly property real cornerFoot: root.floating ? 0 : root.style.r
+
+    // ── The frame ────────────────────────────────────────────────────────────
+    // Its pieces round a bar on `edge`, each a surface of its own: "far",
+    // along the opposite edge, its ends turning up into the frame's sides
+    // through the theme's fillets; "start" and "end", down the screen's
+    // sides at the bar's start and far end (the left and right of a lying
+    // bar, the top and bottom of a standing one), between the bar's surface
+    // and the far piece's. The bar's own surface draws the frame's sides
+    // as far as it reaches, and the fillets where the strip meets them
+    // (components/StripBand's `sides`).
+    //
+    // Each is `thick` deep from its own `edge`: the frame's band, and what
+    // it draws past the band's inner edge (`foot`: the far piece's fillets,
+    // Siege's battlements). The sides keep `near` clear of the bar's edge
+    // and `far` of the opposite one, where the bar's and the far piece's
+    // surfaces are.
+    function framePiece(role, edge) {
+        const merlons = root.style.trim === "merlons" ? 5 : 0;
+        const vertical = edge === "left" || edge === "right";
+        if (role === "far") {
+            const foot = Math.max(root.style.r, merlons);
+            return { role: role, edge: BarLayout.opposite(edge), thick: root.frame + foot, foot: foot, near: 0, far: 0 };
+        }
+        return {
+            role: role,
+            edge: role === "start" ? (vertical ? "top" : "left") : (vertical ? "bottom" : "right"),
+            thick: root.frame + merlons,
+            foot: merlons,
+            near: BarLayout.size + root.overhang,
+            far: root.frame + Math.max(root.style.r, merlons)
+        };
+    }
+
+    // A piece's box on a screen `sw` by `sh` (for pictures of the frame
+    // laid out on the whole screen; the live pieces are anchored).
+    function frameRect(piece, edge, sw, sh) {
+        const across = piece.edge === "top" || piece.edge === "bottom";
+        const len = (across ? sw : sh) - piece.near - piece.far;
+        // Along its edge it starts past the bar (its start or end of the
+        // screen's side, as the bar lies) or past the far piece.
+        const from = edge === "top" || edge === "left" ? piece.near : piece.far;
+        const x = piece.edge === "right" ? sw - piece.thick : across ? from : 0;
+        const y = piece.edge === "bottom" ? sh - piece.thick : across ? 0 : from;
+        return Qt.rect(x, y, across ? len : piece.thick, across ? piece.thick : len);
+    }
 
     // ── Paths ────────────────────────────────────────────────────────────────
 

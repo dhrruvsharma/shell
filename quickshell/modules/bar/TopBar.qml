@@ -26,14 +26,15 @@ import qs.components
 // the bar's length. Positions and lengths along the bar (x lying, y
 // standing) go through _along()/_pos()/_len().
 //
-// It has three forms (services/BarSettings.style): pills, each island its
+// It has four forms (services/BarSettings.style): pills, each island its
 // own container over the wallpaper; one strip, a band the length of the bar
 // (components/StripBand) with the islands laid flat along it, a mark
 // between each (components/StripDivider) and none round a group, and the
-// panels that hang from it drawers of it (components/StripDrawer); or
+// panels that hang from it drawers of it (components/StripDrawer);
 // floating, that band as a pill of its own, clear of the screen's edge and
 // standing in from its sides (services/StripShape), with everything on the
-// bar laid out inside it.
+// bar laid out inside it; or framed, the strip with the band carried on
+// round the rest of the screen (modules/bar/BarFrame).
 Item {
     id: topBar
 
@@ -58,9 +59,10 @@ Item {
     // The room between islands, and between the ends and the first ones:
     // on one surface, with no containers to tell them apart, a little more
     // between islands than inside one; floating, the first ones clear of
-    // the pill's corners.
+    // the pill's corners; framed, as far in from the frame's sides as on
+    // the strip from the screen's.
     readonly property real gap: topBar.flat ? 14 : 8
-    readonly property real endMargin: topBar.floating ? Math.max(14, Services.StripShape.endR) : topBar.flat ? 14 : 20
+    readonly property real endMargin: topBar.floating ? Math.max(14, Services.StripShape.endR) : topBar.flat ? 14 + Services.StripShape.frame : 20
 
     // A point's or an item's position along the bar, and an item's length.
     function _along(p) {
@@ -620,7 +622,9 @@ Item {
 
     // ---- the strip ----------------------------------------------------------
     // As one surface, the band under everything on the bar: the whole of
-    // the bar's strip or, floating, the pill's box inside it.
+    // the bar's strip or, floating, the pill's box inside it. Framed, it
+    // turns down into the frame's sides at its ends (modules/bar/BarFrame has
+    // the rest of the frame).
     Loader {
         x: topBar.vertical ? (Services.BarLayout.atLeft ? topBar.lift : 0) : topBar.side
         y: topBar.vertical ? topBar.side : (Services.BarLayout.atTop ? topBar.lift : 0)
@@ -629,6 +633,9 @@ Item {
         active: topBar.flat
         sourceComponent: StripBand {
             origin: topBar.side
+            sides: Services.StripShape.frame
+            leanStart: Services.StripShape.leanStart
+            leanEnd: Services.StripShape.leanEnd
         }
     }
 

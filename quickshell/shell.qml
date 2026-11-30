@@ -510,13 +510,15 @@ ShellRoot {
                 focus: true
             }
             // In the bottom-right corner, clear of a bottom bar (a right bar
-            // drops beneath it).
+            // drops beneath it); framed, inside the frame, out of its inner
+            // side.
             GhPopout {
                 id: ghPopout
                 anchors {
                     right: parent.right
                     bottom: parent.bottom
                     bottomMargin: Services.BarLayout.reserveBottom
+                    rightMargin: Services.BarLayout.atRight ? 0 : Services.BarLayout.reserveRight
                 }
             }
             SystemPanel {
@@ -544,7 +546,10 @@ ShellRoot {
                 id: notesLoader
                 // Not anchors.fill: a filling Loader resizes the drawer to the
                 // whole screen; this way it keeps its own 900×600 slide-up size.
+                // Framed, it comes up out of the frame's inner edge (over a
+                // bottom bar, as ever).
                 anchors.bottom: parent.bottom
+                anchors.bottomMargin: Services.BarLayout.atBottom ? 0 : Services.BarLayout.reserveBottom
                 anchors.horizontalCenter: parent.horizontalCenter
                 focus: true
                 sourceComponent: NotesDrawer {}
@@ -804,6 +809,15 @@ ShellRoot {
         Bar {
             coveredByPanel: root.panelOver
         }
+    }
+
+    // The bar's form "frame": the strip carried on round the rest of the
+    // screen (modules/bar/BarFrame), on the Bottom layer under the panels,
+    // with the room it takes on those edges. Gone with the bar in minimal
+    // mode.
+    LazyLoader {
+        active: Services.StripShape.framed
+        BarFrame {}
     }
 
     // The edge line (modules/edgeline): a line on a screen border that opens
@@ -1411,9 +1425,10 @@ ShellRoot {
     }
 
     // The bar's chapter of the book (SUPER+B), and its settings for scripts:
-    // setStyle pills, strip or floating (toggleStyle: the next one round;
-    // style: which); setInset how far, in px, the floating pill's ends
-    // stand in from the screen's sides;
+    // setStyle pills, strip, floating or frame (toggleStyle: the next one
+    // round; style: which); setInset how far, in px, the floating pill's
+    // ends stand in from the screen's sides; setFrame how thick, in px, the
+    // frame round the screen is;
     // toggleWidget takes one of cpu, memory, temp, battery, clock, network,
     // bluetooth, volume, updates, settings, media, tray, pet; setColor a
     // "#rrggbb" ("" for the wallpaper's); setTransparency 0 (solid) to 100;
@@ -1442,6 +1457,9 @@ ShellRoot {
         }
         function setInset(px: int): void {
             Services.BarSettings.setInset(px)
+        }
+        function setFrame(px: int): void {
+            Services.BarSettings.setFrameWidth(px)
         }
         function toggleWidget(id: string): void {
             Services.BarSettings.toggle(id)

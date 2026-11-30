@@ -92,13 +92,24 @@ Item {
         asynchronous: true
     }
 
-    // The bar's room.
-    Rectangle {
-        x: Services.BarLayout.atRight ? scene.sx(scene.sw - Services.BarLayout.reserveRight) : scene.sx(0)
-        y: Services.BarLayout.atBottom ? scene.sy(scene.sh - Services.BarLayout.reserveBottom) : scene.sy(0)
-        width: scene.px(Services.BarLayout.vertical ? Services.BarLayout.reserveLeft + Services.BarLayout.reserveRight : scene.sw)
-        height: scene.px(Services.BarLayout.vertical ? scene.sh : Services.BarLayout.reserveTop + Services.BarLayout.reserveBottom)
-        color: Colors.withAlpha(Colors.background, 0.9)
+    // The bar's room, and the frame's on the other edges when the bar frames
+    // the screen (the sides between the top and the bottom).
+    Repeater {
+        model: ["top", "bottom", "left", "right"]
+
+        Rectangle {
+            required property string modelData
+            readonly property var bl: Services.BarLayout
+            readonly property real room: ({ top: bl.reserveTop, bottom: bl.reserveBottom, left: bl.reserveLeft, right: bl.reserveRight })[modelData]
+            readonly property bool across: modelData === "top" || modelData === "bottom"
+
+            visible: room > 0
+            x: scene.sx(modelData === "right" ? scene.sw - room : 0)
+            y: scene.sy(modelData === "bottom" ? scene.sh - room : across ? 0 : bl.reserveTop)
+            width: scene.px(across ? scene.sw : room)
+            height: scene.px(across ? room : scene.sh - bl.reserveTop - bl.reserveBottom)
+            color: Colors.withAlpha(Colors.background, 0.9)
+        }
     }
 
     Repeater {

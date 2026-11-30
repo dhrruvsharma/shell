@@ -22,7 +22,7 @@ import qs.services as Services
 // strip's hairline on round it (components/StripDrawer), in the strip's own
 // text, accent and wash; too near an end of the bar (the tray's usually at
 // the end) it goes into the corner there, joined to the screen's side as
-// well, or flush with the floating pill's end.
+// well (framed, the frame's), or flush with the floating pill's end.
 PanelWindow {
     id: root
 
@@ -131,27 +131,31 @@ PanelWindow {
         // As a drawer: where it'd start along the bar, centred on the icon,
         // and so whether it goes into a corner ("start", "end" or ""),
         // keeping room past the menu there for the fillet into the
-        // screen's side, as far in from that side as the strip's end is.
+        // screen's side (framed, the frame's), as far in from that side as
+        // the strip's end is. In screen px along the bar; the surface lies
+        // in the room the exclusive zones leave, so it starts `zone` along
+        // (past the frame's side at the bar's start, framed).
         readonly property real length: wrapper.vertical ? wrapper.contentHeight : wrapper.menuWidth
         readonly property real centred: Math.round(root.menuPos - wrapper.length / 2)
-        readonly property real barLength: wrapper.vertical ? root.height : root.width
+        readonly property real zone: wrapper.vertical ? Services.BarLayout.reserveTop : Services.BarLayout.reserveLeft
+        readonly property real barLength: wrapper.vertical ? (root.screen ? root.screen.height : root.height) : (root.screen ? root.screen.width : root.width)
         readonly property string corner: !root.joined ? ""
             : wrapper.centred + wrapper.length > wrapper.barLength - Services.StripShape.cornerRoom ? "end"
             : wrapper.centred < Services.StripShape.cornerRoom ? "start" : ""
         readonly property real foot: wrapper.corner !== "" ? Services.StripShape.cornerFoot : 0
-        readonly property real side: Services.StripShape.side
-        readonly property real along: wrapper.corner === "start" ? wrapper.side
-            : wrapper.corner === "end" ? wrapper.barLength - wrapper.length - wrapper.side : wrapper.centred
+        readonly property real side: Services.StripShape.cornerInset
+        readonly property real along: (wrapper.corner === "start" ? wrapper.side
+            : wrapper.corner === "end" ? wrapper.barLength - wrapper.length - wrapper.side : wrapper.centred) - wrapper.zone
 
         // It comes out of the bar by the tray (the surface stops at the
         // bar's exclusive zone): down from a top bar, up from a bottom one,
         // sideways from a standing one, its corners square where it meets
         // the bar (a hair clear of it), or as a drawer, against the strip.
         x: root.joined ? (!vertical ? along : edge === "left" ? 0 : root.width - width)
-            : !vertical ? Math.max(8, Math.min(root.width - menuWidth - 8, root.menuPos - menuWidth / 2))
+            : !vertical ? Math.max(8, Math.min(root.width - menuWidth - 8, root.menuPos - zone - menuWidth / 2))
             : edge === "left" ? 2 : root.width - width - 2
         y: root.joined ? (vertical ? along : edge === "bottom" ? root.height - height : 0)
-            : vertical ? Math.max(8, Math.min(root.height - contentHeight - 8, root.menuPos - contentHeight / 2))
+            : vertical ? Math.max(8, Math.min(root.height - contentHeight - 8, root.menuPos - zone - contentHeight / 2))
             : edge === "bottom" ? root.height - height - 2 : 2
         width: vertical ? (menuWidth + foot) * unroll : menuWidth
         height: vertical ? contentHeight : (contentHeight + foot) * unroll
@@ -166,6 +170,7 @@ PanelWindow {
             atStart: wrapper.corner === "start"
             atEnd: wrapper.corner === "end"
             foot: wrapper.foot
+            origin: Qt.point(wrapper.vertical ? 0 : wrapper.zone, wrapper.vertical ? wrapper.zone : 0)
         }
 
         Rectangle {

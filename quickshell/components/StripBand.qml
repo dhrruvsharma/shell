@@ -23,9 +23,22 @@ import qs.services as Services
 // way round it. Panels still come out of its inner edge through fillets;
 // one against either end runs straight on down from the pill's end.
 //
-// It draws past its own edge by StripShape.overhang (the bar's surface is
-// that much deeper): the fillets hang below the inner edge. It's built
-// lying along the top of the screen and turned onto its edge (`edge`).
+// Framed (services/StripShape.framed), its ends turn down into the frame's
+// sides instead of the screen's (`sides` in from them), and it runs on down
+// those sides to the foot of its surface, where the frame's own pieces
+// (modules/bar/BarFrame) take them on; a panel in the bar's corner covers the
+// side's inner edge down to its fillet (`leanStart`, `leanEnd`), and the
+// hairline goes on below it. The frame's pieces are bands too: the far side
+// with ends of its own turning into the sides, the sides with none
+// (`ends`), a panel in the corner lying along their start or end. The
+// trim runs round the frame with the strip: Broadsheet's rules turn the
+// frame's square corners, and only the bar and the far side are bolted or
+// ticked (`piece`).
+//
+// It draws past its own edge by `foot` (StripShape.overhang: the bar's
+// surface is that much deeper): the fillets hang below the inner edge.
+// It's built lying along the top of the screen and turned onto its edge
+// (`edge`).
 Item {
     id: band
 
@@ -40,6 +53,18 @@ Item {
     property bool ends: true
     // A pill of its own (see above).
     property bool floating: Services.StripShape.floating
+    // Framed: how thick the frame's sides are at its ends (0: the screen's
+    // own sides), and how far past its inner edge its surface goes, so how
+    // far down them it runs.
+    property real sides: 0
+    property real foot: Services.StripShape.overhang
+    // How much of the frame a panel in the bar's corner covers: down the
+    // sides at its ends, or, with no ends (a side of the frame), along it
+    // from its start or end.
+    property real leanStart: 0
+    property real leanEnd: 0
+    // What it is: the bar's strip, or the frame's "far" side or a "side".
+    property string piece: "bar"
 
     readonly property bool vertical: band.edge === "left" || band.edge === "right"
     readonly property var style: Services.StripShape.style
@@ -77,8 +102,9 @@ Item {
     // comes out of the strip too near it for both.
     readonly property real endR: band.ends ? band.style.r : 0
     readonly property bool endSpan: band.spans.some(s => s.end)
-    readonly property real leftR: band.spans.length > 0 && band.spans[0].from - band.spans[0].r < band.endR ? 0 : band.endR
-    readonly property real rightR: band.spans.some(s => s.end || s.to + s.r > band.l - band.endR) ? 0 : band.endR
+    readonly property bool startSpan: band.spans.length > 0 && band.spans[0].start
+    readonly property real leftR: band.spans.length > 0 && band.spans[0].from - band.spans[0].r < band.sides + band.endR ? 0 : band.endR
+    readonly property real rightR: band.spans.some(s => s.end || s.to + s.r > band.l - band.sides - band.endR) ? 0 : band.endR
     // Floating: its corners, clockwise from the start of its outer edge
     // (none it's too thin or short for), and whether a panel lies against
     // either end.
@@ -93,6 +119,9 @@ Item {
     readonly property string fillPath: {
         const S = Services.StripShape, k = band.style.fillet, l = band.l, t = band.t;
         const ck = band.style.corner, c = band.corners;
+        // Framed: the sides' thickness, and down them to a pixel past the
+        // surface's foot.
+        const sd = band.sides, ft = band.foot + 1;
         let s;
         if (band.floating) {
             // Along the outer edge and down the far end.
@@ -103,7 +132,17 @@ Item {
                 s += " L " + l + " " + (t - c[2]) + S.turn(ck, { x: l, y: t - c[2] }, { x: l, y: t }, { x: l - c[2], y: t });
         } else {
             s = "M -1 -1 L " + (l + 1) + " -1";
-            if (band.rightR > 0)
+            if (sd > 0) {
+                // Down the frame's side at the far end, and back up its
+                // inner side to the strip's inner edge, round the fillet
+                // (none with a panel in that corner).
+                s += " L " + (l + 1) + " " + (t + ft) + " L " + (l - sd) + " " + (t + ft);
+                if (band.rightR > 0)
+                    s += " L " + (l - sd) + " " + (t + band.rightR)
+                        + S.turn(k, { x: l - sd, y: t + band.rightR }, { x: l - sd, y: t }, { x: l - sd - band.rightR, y: t });
+                else
+                    s += " L " + (l - sd) + " " + t;
+            } else if (band.rightR > 0)
                 s += " L " + (l + 1) + " " + (t + band.rightR) + " L " + l + " " + (t + band.rightR)
                     + S.turn(k, { x: l, y: t + band.rightR }, { x: l, y: t }, { x: l - band.rightR, y: t });
             else
@@ -125,6 +164,15 @@ Item {
                 s += " L " + c[3] + " " + t + S.turn(ck, { x: c[3], y: t }, { x: 0, y: t }, { x: 0, y: t - c[3] });
             return s + " L 0 " + c[0] + S.turn(ck, { x: 0, y: c[0] }, { x: 0, y: 0 }, { x: c[0], y: 0 }) + " Z";
         }
+        if (sd > 0) {
+            // Round the fillet into the frame's side at the start, and down
+            // it.
+            if (band.leftR > 0)
+                s += " L " + (sd + band.leftR) + " " + t + S.turn(k, { x: sd + band.leftR, y: t }, { x: sd, y: t }, { x: sd, y: t + band.leftR });
+            else
+                s += " L " + sd + " " + t;
+            return s + " L " + sd + " " + (t + ft) + " L -1 " + (t + ft) + " Z";
+        }
         if (band.leftR > 0)
             s += " L " + band.leftR + " " + t + S.turn(k, { x: band.leftR, y: t }, { x: 0, y: t }, { x: 0, y: t + band.leftR })
                 + " L -1 " + (t + band.leftR);
@@ -133,16 +181,18 @@ Item {
         return s + " Z";
     }
 
-    // Its inner edge between the fillets: [[from, to]], for the trim.
+    // Its inner edge between the fillets: [[from, to]], for the trim. (A
+    // side of the frame's keeps off where a panel lies along it.)
     readonly property var stretches: {
         const out = [];
-        let a = band.floating ? (band.flushLeft ? 0 : band.corners[3]) : band.leftR;
+        const leanA = band.ends ? 0 : band.leanStart, leanB = band.ends ? 0 : band.leanEnd;
+        let a = band.floating ? (band.flushLeft ? 0 : band.corners[3]) : band.sides + band.leftR + leanA;
         for (const j of band.spans) {
             out.push([a, j.from - j.r]);
             a = j.to + j.r;
         }
         if (!band.endSpan)
-            out.push([a, band.l - (band.floating ? band.corners[2] : band.rightR)]);
+            out.push([a, band.l - (band.floating ? band.corners[2] : band.sides + band.rightR + leanB)]);
         return out.filter(p => p[1] - p[0] > 1);
     }
 
@@ -178,7 +228,13 @@ Item {
             runs.push(round);
             return runs.map(r => S.trace(r, 0.5)).join(" ");
         }
-        let run = band.leftR > 0 ? [{ x: 0, y: t + band.leftR }, { x: 0, y: t, kind: k, size: band.leftR }] : [{ x: -1, y: t }];
+        // Framed, up the frame's side from the surface's foot and round the
+        // fillet onto the inner edge; a side of the frame, from where a
+        // panel along it ends.
+        const sd = band.sides, ft = band.foot + 1;
+        let run = sd > 0 ? [{ x: sd, y: t + ft }, band.leftR > 0 ? { x: sd, y: t, kind: k, size: band.leftR } : { x: sd, y: t }]
+            : band.leftR > 0 ? [{ x: 0, y: t + band.leftR }, { x: 0, y: t, kind: k, size: band.leftR }]
+            : [{ x: !band.ends && band.leanStart > 0 ? band.leanStart : -1, y: t }];
         for (const j of band.spans) {
             // (A panel in the corner at the start takes the line on from
             // the screen's side itself.)
@@ -198,12 +254,21 @@ Item {
             run = j.r >= 0.5 ? [{ x: j.to, y: t + j.r }, { x: j.to, y: t, kind: k, size: j.r }] : [{ x: j.to - 1, y: t }];
         }
         if (run) {
-            if (band.rightR > 0)
+            if (sd > 0)
+                run.push(band.rightR > 0 ? { x: l - sd, y: t, kind: k, size: band.rightR } : { x: l - sd, y: t }, { x: l - sd, y: t + ft });
+            else if (band.rightR > 0)
                 run.push({ x: l, y: t, kind: k, size: band.rightR }, { x: l, y: t + band.rightR });
             else
-                run.push({ x: l + 1, y: t });
+                run.push({ x: !band.ends && band.leanEnd > 0 ? l - band.leanEnd : l + 1, y: t });
             runs.push(run);
         }
+        // Framed, a panel in a corner lies against the frame's side from
+        // the strip's inner edge down to its fillet into it, which takes
+        // the line on from there: the side's own line goes on below that.
+        if (sd > 0 && band.startSpan && band.leanStart < ft)
+            runs.push([{ x: sd, y: t + ft }, { x: sd, y: t + band.leanStart }]);
+        if (sd > 0 && band.endSpan && band.leanEnd < ft)
+            runs.push([{ x: l - sd, y: t + band.leanEnd }, { x: l - sd, y: t + ft }]);
         return runs.map(r => S.trace(r, 0.5)).join(" ");
     }
 
@@ -236,10 +301,11 @@ Item {
             }
         }
 
-        // The theme's trim along the straight stretches.
+        // The theme's trim along the straight stretches (Wasteland's bolts
+        // and Sekiro's tick on the bar and the frame's far side only).
         Loader {
             anchors.fill: parent
-            sourceComponent: ({
+            sourceComponent: band.piece === "side" && (band.trim === "rivets" || band.trim === "gauge") ? null : ({
                 rules: rulesTrim,
                 ticks: ticksTrim,
                 temple: templeTrim,
@@ -270,7 +336,9 @@ Item {
     }
 
     // Broadsheet: a thin rule over the heavy one the hairline makes, as
-    // under a masthead.
+    // under a masthead. Framed, they turn the frame's square corners and
+    // run on down its sides to the surface's foot, where the sides' own
+    // rules take them on, boxing the screen like a page.
     Component {
         id: rulesTrim
 
@@ -282,21 +350,54 @@ Item {
                     id: rules
 
                     required property var modelData
+                    readonly property real a: rules.modelData[0]
+                    readonly property real b: rules.modelData[1]
+                    // Whether it runs into a corner of the frame at either
+                    // end (no fillet there).
+                    readonly property bool intoStart: band.sides > 0 && band.leftR === 0 && !band.startSpan && rules.a <= band.sides + 0.5
+                    readonly property bool intoEnd: band.sides > 0 && band.rightR === 0 && !band.endSpan && rules.b >= band.l - band.sides - 0.5
 
                     Rectangle {
-                        x: rules.modelData[0]
+                        x: rules.a - (rules.intoStart ? 2 : 0)
                         y: band.t - 2
-                        width: rules.modelData[1] - rules.modelData[0]
+                        width: rules.b - x + (rules.intoEnd ? 2 : 0)
                         height: 2
                         color: band.line
                     }
 
                     Rectangle {
-                        x: rules.modelData[0]
+                        x: rules.a - (rules.intoStart ? 5 : 0)
                         y: band.t - 5
-                        width: rules.modelData[1] - rules.modelData[0]
+                        width: rules.b - x + (rules.intoEnd ? 5 : 0)
                         height: 1
                         color: band.line
+                    }
+
+                    // Round the corner and down the frame's side.
+                    Repeater {
+                        model: (rules.intoStart ? [-1] : []).concat(rules.intoEnd ? [1] : [])
+
+                        Item {
+                            id: turn
+
+                            required property int modelData
+
+                            Rectangle {
+                                x: turn.modelData < 0 ? rules.a - 2 : rules.b
+                                y: band.t
+                                width: 2
+                                height: band.foot + 1
+                                color: band.line
+                            }
+
+                            Rectangle {
+                                x: turn.modelData < 0 ? rules.a - 5 : rules.b + 4
+                                y: band.t - 4
+                                width: 1
+                                height: band.foot + 5
+                                color: band.line
+                            }
+                        }
                     }
                 }
             }
@@ -378,19 +479,24 @@ Item {
         }
     }
 
-    // Wasteland: bolted at its ends.
+    // Wasteland: bolted at its ends (framed, just in from the frame's
+    // sides; one bolt across a band too thin for two).
     Component {
         id: rivetsTrim
 
         Item {
+            id: bolts
+
+            readonly property bool thin: band.t < 20
+
             Repeater {
-                model: 4
+                model: bolts.thin ? 2 : 4
 
                 Rivet {
                     required property int index
                     size: 4
-                    x: index % 2 === 0 ? 8 : band.l - width - 8
-                    y: index < 2 ? 6 : band.t - height - 6
+                    x: index % 2 === 0 ? band.sides + 8 : band.l - band.sides - width - 8
+                    y: bolts.thin ? (band.t - height) / 2 : index < 2 ? 6 : band.t - height - 6
                 }
             }
         }

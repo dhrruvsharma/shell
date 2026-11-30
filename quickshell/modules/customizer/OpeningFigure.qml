@@ -71,6 +71,48 @@ Item {
                 opacity: 0.8
             }
 
+            // Framed, the frame round the rest of the screen, as thick for
+            // the bar drawn here as it is for the bar, its inner corners
+            // the theme's.
+            Shape {
+                id: frame
+
+                readonly property real t: Services.StripShape.frame > 0 ? Math.max(2, Math.round(Services.StripShape.frame * fig.barT / Services.BarLayout.size)) : 0
+                readonly property real r: Services.StripShape.style.r * fig.barT / Services.BarLayout.size
+
+                anchors.fill: parent
+                visible: frame.t > 0
+                preferredRendererType: Shape.CurveRenderer
+
+                ShapePath {
+                    fillColor: Colors.withAlpha(Colors.background, 0.9)
+                    fillRule: ShapePath.OddEvenFill
+                    strokeColor: "transparent"
+                    strokeWidth: 0
+
+                    PathSvg {
+                        path: {
+                            if (frame.t <= 0)
+                                return "";
+                            const S = Services.StripShape, k = S.style.fillet, e = fig.edge, w = fig.sw, h = fig.sh;
+                            const x0 = e === "left" ? fig.barT : frame.t, y0 = e === "top" ? fig.barT : frame.t;
+                            const x1 = w - (e === "right" ? fig.barT : frame.t), y1 = h - (e === "bottom" ? fig.barT : frame.t);
+                            const r = Math.min(frame.r, (x1 - x0) / 2, (y1 - y0) / 2);
+                            // The screen but the bar's own room, less what's
+                            // inside the frame.
+                            const ox0 = e === "left" ? fig.barT : 0, oy0 = e === "top" ? fig.barT : 0;
+                            const ox1 = w - (e === "right" ? fig.barT : 0), oy1 = h - (e === "bottom" ? fig.barT : 0);
+                            return "M " + ox0 + " " + oy0 + " L " + ox1 + " " + oy0 + " L " + ox1 + " " + oy1 + " L " + ox0 + " " + oy1 + " Z"
+                                + " M " + (x0 + r) + " " + y0 + " L " + (x1 - r) + " " + y0
+                                + S.turn(k, { x: x1 - r, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y0 + r }) + " L " + x1 + " " + (y1 - r)
+                                + S.turn(k, { x: x1, y: y1 - r }, { x: x1, y: y1 }, { x: x1 - r, y: y1 }) + " L " + (x0 + r) + " " + y1
+                                + S.turn(k, { x: x0 + r, y: y1 }, { x: x0, y: y1 }, { x: x0, y: y1 - r }) + " L " + x0 + " " + (y0 + r)
+                                + S.turn(k, { x: x0, y: y0 + r }, { x: x0, y: y0 }, { x: x0 + r, y: y0 }) + " Z";
+                        }
+                    }
+                }
+            }
+
             // The bar on its edge, with a few widgets on it: floating, a
             // pill clear of the edge and in from its sides.
             Rectangle {
@@ -86,7 +128,8 @@ Item {
                 height: Services.BarLayout.vertical ? fig.sh - 2 * bar.side : fig.barT - bar.lift
                 radius: bar.floating ? Services.DesktopTheme.radius(Services.DesktopTheme.look, Math.min(width, height) / 2, Math.min(width, height)) : 0
                 color: Colors.withAlpha(Colors.background, 0.9)
-                border.width: 1
+                // (Framed, one surface with the frame.)
+                border.width: frame.visible ? 0 : 1
                 border.color: Colors.withAlpha(Colors.on_surface, 0.25)
 
                 Repeater {
