@@ -240,6 +240,20 @@ Singleton {
         return Math.min(160, 40 * Math.log2(1 + u)) + recent
     }
 
+    // For the launchers: how much an app's use weighs (0 for never, up to
+    // ~185), how often it's been launched, and when last (ms, 0 for never).
+    function usageWeight(app) {
+        return app ? _lift(app) : 0
+    }
+
+    function launchCount(app) {
+        return app ? usage.counts[app.id] ?? 0 : 0
+    }
+
+    function lastLaunched(app) {
+        return app ? usage.last[app.id] ?? 0 : 0
+    }
+
     function _countLaunch(app) {
         if (!app || !app.id)
             return

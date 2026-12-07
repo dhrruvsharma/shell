@@ -207,6 +207,12 @@ Item {
     }
 
     function key(event) {
+        // Another form of launcher (LauncherWindow keeps what's typed).
+        if (event.key === Qt.Key_Tab && (event.modifiers & Qt.ControlModifier)) {
+            Services.LauncherStyle.cycle();
+            event.accepted = true;
+            return;
+        }
         switch (event.key) {
         case Qt.Key_Escape:
             if (query.length > 0)
@@ -253,6 +259,10 @@ Item {
     property bool waiting: true
 
     Component.onCompleted: {
+        // Switched from another form: the desktop is already darkened.
+        if (launcher.restyled)
+            scrim.opacity = 0.62;
+        query = field.text;
         field.forceActiveFocus();
         startAnyway.start();
     }
@@ -517,7 +527,11 @@ Item {
                 selectedTextColor: root.ink
                 selectByMouse: true
                 clip: true
-                onTextChanged: root.query = text
+                text: root.launcher.carryQuery
+                onTextChanged: {
+                    root.query = text;
+                    root.launcher.carryQuery = text;
+                }
                 Keys.onPressed: event => root.key(event)
 
                 cursorDelegate: Rectangle {
@@ -673,5 +687,14 @@ Item {
             font.capitalization: ControlStyle.caps
             color: Colors.withAlpha(root.ink, 0.42)
         }
+    }
+
+    // Which form of launcher.
+    LauncherStyleSwitch {
+        x: root.width - Services.BarLayout.reserveRight - width - 36
+        y: Services.BarLayout.reserveTop + 28 - (1 - root.shown) * 16
+        opacity: root.shown
+        accent: root.accent
+        light: root.light
     }
 }

@@ -24,6 +24,7 @@ Spread {
         figure: "Fig. 1."
         caption: ({
             launcher: "The launcher, from the left edge of the screen.",
+            launcherStyle: "The launcher, from the left edge of the screen.",
             notes: "The notes drawer, from the bottom edge.",
             github: "GitHub and the timer, from the right edge.",
             bar: "A panel from a widget on the bar.",
@@ -34,7 +35,7 @@ Spread {
 
         OpeningFigure {
             anchors.fill: parent
-            pointing: ["barDelay", "closeOnLeave", "closeDelay"].includes(spread.focusKey) ? "bar" : spread.focusKey
+            pointing: ["barDelay", "closeOnLeave", "closeDelay"].includes(spread.focusKey) ? "bar" : spread.focusKey === "launcherStyle" ? "launcher" : spread.focusKey
         }
     }
 
@@ -54,6 +55,19 @@ Spread {
                 options: spread.modes
                 current: spread.op.launcher
                 onChosen: id => spread.op.setMode("launcher", id)
+            }
+        }
+
+        Entry {
+            width: parent.width
+            key: "launcherStyle"
+            label: "The launcher's form"
+            note: "A wheel rolled out of the edge, the apps on its rim. A trie: the apps' names as a tree, a letter to a branch, that you walk down as you type. Or a card catalogue: a drawer to a letter, a card to an app. Ctrl+Tab in the launcher switches too."
+
+            InkChoice {
+                options: Services.LauncherStyle.styles
+                current: Services.LauncherStyle.style
+                onChosen: id => Services.LauncherStyle.setStyle(id)
             }
         }
 

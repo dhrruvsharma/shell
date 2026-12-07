@@ -1178,6 +1178,15 @@ ShellRoot {
         function toggle() {
             launcherWindow.toggle()
         }
+
+        // dial | trie | catalogue
+        function style(id: string) {
+            Services.LauncherStyle.setStyle(id)
+        }
+
+        function cycleStyle() {
+            Services.LauncherStyle.cycle()
+        }
     }
 
     IpcHandler {

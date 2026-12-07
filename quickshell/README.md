@@ -196,7 +196,7 @@ Turn pages at their lower corners, by the thumb-index tabs on the book's edges (
 
 | Chapter | What it sets |
 |---|---|
-| I. How Things Open | Hover or click for the launcher (left edge), the notes drawer (bottom edge), GitHub/timer (right edge) and the bar widgets' panels (calendar, system, network, media, updates); how long a widget waits under the pointer; whether something opened on hover closes again once the pointer leaves it (a click inside keeps it), and after how long |
+| I. How Things Open | Which launcher (the wheel, the trie or the card catalogue); hover or click for the launcher (left edge), the notes drawer (bottom edge), GitHub/timer (right edge) and the bar widgets' panels (calendar, system, network, media, updates); how long a widget waits under the pointer; whether something opened on hover closes again once the pointer leaves it (a click inside keeps it), and after how long |
 | II. The Bar | What it shows and the edge it lies on; its form (pills, one strip, floating or framed), colours, transparency and outline; each widget's width and what text that doesn't fit does (the bar settings, formerly their own panel) |
 | III. The Workspace Disc | Always there, or hidden once you've stayed on one workspace a while and back as you switch or reach into its corner, opened out while switching if you like; its corner, look, size, peek, chambers and the cog's teeth |
 | IV. Windows | Hyprland's gaps, border, corner radius and shape, layout, opacity, dimming, blur, shadows and animations, set over the desktop theme's and your config's (an undo mark gives each back) |
@@ -291,9 +291,11 @@ From the top:
 
 ### Launcher
 
-`modules/launcher/` (`LauncherWindow.qml`, `LauncherDial.qml`, `DialApp.qml`, `DialFace.qml` and one `*Face.qml` per theme)
+`modules/launcher/` (`LauncherWindow.qml`, `LauncherStyleSwitch.qml`; the wheel: `LauncherDial.qml`, `DialApp.qml`, `DialFace.qml` and one `*Face.qml` per theme; `LauncherStage.qml` under the other two; the trie: `LauncherTrie.qml`, `TrieNode.qml`, `AppTrie.js`; the catalogue: `LauncherCatalogue.qml`, `CatalogueCard.qml`)
 
-Opens with **SUPER+R**, by hovering the **left 2 px edge** of the screen (bottom 600 px), or via IPC. A great wheel rolls out of the left edge with the apps riding its rim. Turning it brings an app to the pointer at three o'clock, where it swells and its name is set large beside it in the theme's display face, with what it is, whether it runs in a terminal, and its actions. The wheel's face is the desktop theme's own object, and its pointer reaches across to the name:
+Opens with **SUPER+R**, by hovering the **left 2 px edge** of the screen (bottom 600 px), or via IPC. It comes in three forms; **Ctrl+Tab** inside steps through them (or the names at its top right, or the customizer's chapter I), and what's typed carries over. The choice is kept in `~/.config/quickshell/launcher.json`.
+
+**The wheel.** A great wheel rolls out of the left edge with the apps riding its rim. Turning it brings an app to the pointer at three o'clock, where it swells and its name is set large beside it in the theme's display face, with what it is, whether it runs in a terminal, and its actions. The wheel's face is the desktop theme's own object, and its pointer reaches across to the name:
 
 | Theme | Wheel | Pointer |
 |---|---|---|
@@ -316,11 +318,23 @@ Opens with **SUPER+R**, by hovering the **left 2 px edge** of the screen (bottom
 | Sekiro | iron tsuba, the season inlaid in gold | the blade from its habaki; the name over crimson |
 
 - **Turning:** ↑ / ↓, Page Up / Page Down, the scroll wheel (touchpads glide), or drag the wheel round (it runs on with a flick). Click an app on the rim to turn to it, click the one at the pointer (or its name) to launch. With more apps than the rim shows it wraps round from the last to the first; the letter each run of names starts with sits on the band inside the rim.
-- **Search:** just type. It ranks names, initials (`gc` → Google Chrome), what an app is (`browser`), its keywords and command (`nvim`), then its description; the apps you launch most come first (counts in `~/.cache/quickshell/appusage.json`). The best match comes to the pointer.
-- **Tab** steps through the app's actions ("New Private Window"…), **Enter** launches, **Esc** clears the search, then closes.
-- **Apps** come from `services/AppRegistry.qml`: Quickshell's desktop-entry index (it follows installs and removals live, and parses each `Exec` line), with icons from your GTK icon theme via `scripts/app-icons.py`. Apps start detached from the shell (a reload doesn't kill them), in their working directory, and in a terminal (`$TERMINAL`, else kitty) when their entry asks for one — btop, htop, nvim, nvtop, yazi…
+- **Search:** just type; the best match comes to the pointer. **Tab** steps through the app's actions, **Enter** launches, **Esc** clears the search, then closes.
 
-**IPC:** `qs ipc call launcherWindow toggle`
+**The trie.** The apps' names grow out of a seed at the left edge as a tree, a letter to a branch. What you type is the trunk, a knot for each letter, and the tree fans out from its tip to the apps those letters can still lead to. Each letter walks a step down, the branches it rules out wither and droop, and what's left grows into their place; single-child chains fold into one branch (`fi` → `refox`), so most apps are two or three letters away.
+- **Many roots per app:** its name, each later word of it (`code` → Visual Studio Code), its command (`nvim`), what it is (`browser`, from the second letter) and its keywords (from the third). An app shows once, under its best root.
+- **Weight:** the apps you launch most are the thickest branches, and are offered first. Branches that don't fit on screen stay folded as **buds** (a count and their first icons); the heaviest open first.
+- **Off the tree:** the letters past its end are a dead, dashed twig, and the nearest matches (initials, letters in order…) are grafted on in dashes.
+- **Keys:** ↑ / ↓ choose a row, **Tab** or **→** goes on to the next fork along it (or right to its app), **←** climbs back a fork, **Enter** opens the app (or walks into a bud), **Shift+Tab** steps through the app's actions, **Esc** clears, then closes. Click an app to open it, a knot or bud to walk there, a typed letter to go back to it.
+- Each desktop theme draws the branches its own way: grown stems (none, Still, Cave Abode, Wabi-sabi, Devaloka, Sekiro), circuit traces (HUD, Mainframe, Neon Noir, Art Deco), a family tree's brackets (Cathedral, Broadsheet, Wasteland, Siege) or constellation lines (Astral, Observatory, Abyss).
+
+**The card catalogue.** A cabinet of small drawers slides in from the left, a drawer to a letter, with a first drawer (★) of the most borrowed apps. The open drawer stands pulled out beside it: the front index card read in full, the tops and staggered tabs of the cards behind it showing.
+- Each card is typed like a library's: a call number (a Dewey class from the app's categories, the first letters of its name), the title, a summary, its form, subjects and shelf mark (its command), the reading room for terminal apps, *see also* for its actions, and a stamp of how often it's been borrowed.
+- **Typing** looks it up: the drawer of the first letter comes out with the matching cards, best first; one found under another heading than its name (its command, a keyword) is a *see* card with a coloured tab.
+- **Keys:** ↑ / ↓ (or the scroll wheel) flip, ← / → and Tab go from drawer to drawer, **Enter** (or a click on the front card) borrows the app: it's stamped and launched. **Shift+Tab** picks a *see also* action. Click a card behind to flip to it, a drawer to open it.
+
+Both rank and launch through **`services/AppRegistry.qml`**: Quickshell's desktop-entry index (it follows installs and removals live, and parses each `Exec` line), with icons from your GTK icon theme via `scripts/app-icons.py`. Launch counts are kept in `~/.cache/quickshell/appusage.json`. Apps start detached from the shell (a reload doesn't kill them), in their working directory, and in a terminal (`$TERMINAL`, else kitty) when their entry asks for one — btop, htop, nvim, nvtop, yazi…
+
+**IPC:** `qs ipc call launcherWindow toggle` · `qs ipc call launcherWindow style dial|trie|catalogue` · `qs ipc call launcherWindow cycleStyle`
 
 ### Window Switcher
 
@@ -830,7 +844,7 @@ All panels are controlled through Quickshell's `IpcHandler` system. Use `qs ipc 
 | `powerMenu` | `qs ipc call powerMenu toggle` | Power menu, staged by the desktop theme (SUPER + P) |
 | `ollamaChat` | `qs ipc call ollamaChat changeVisible` | Centered panel |
 | `aikiraChat` | `qs ipc call aikiraChat changeVisible` | Centered panel |
-| `launcherWindow` | `qs ipc call launcherWindow toggle` | Left-edge launcher |
+| `launcherWindow` | `qs ipc call launcherWindow toggle` | Left-edge launcher (`style dial\|trie\|catalogue`, `cycleStyle`) |
 | `wallpaper` | `qs ipc call wallpaper toggle` | Wallpaper picker (swatch deck) |
 | `visBottom` | `qs ipc call visBottom toggle` | Full-screen CAVA visualizer |
 | `keybinds` | `qs ipc call keybinds toggle` | Keybinds manager (SUPER + /) |
