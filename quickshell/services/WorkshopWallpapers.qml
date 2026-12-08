@@ -273,6 +273,122 @@ Singleton {
         }
     }
 
+    // ── Optimizing a video wallpaper for the screen ──────────────────────
+    // A video re-encoded to a little more than the largest screen needs, at
+    // the engine's frame rate (scripts/wallpaper-engine optimize): drawn in
+    // place of the original, which stays as Steam put it.
+    readonly property int screenWidth: Math.max(1, ...Quickshell.screens.map(s => Math.round(s.width * (s.devicePixelRatio || 1))))
+    readonly property int screenHeight: Math.max(1, ...Quickshell.screens.map(s => Math.round(s.height * (s.devicePixelRatio || 1))))
+    // Folder -> what `probe` said of it ({video, source, target, optimized}).
+    property var probes: ({})
+    property string _probing: ""
+    property var _probeQueue: []
+    // The folder being optimized, how far along, and why the last one failed.
+    property string optimizingDir: ""
+    property real optimizeProgress: 0
+    property string optimizeError: ""
+
+    // Finds out (once a session, or after a change) whether a video
+    // wallpaper is worth optimizing.
+    function probe(dir) {
+        if (!dir || probes[dir] !== undefined || _probing === dir || _probeQueue.indexOf(dir) >= 0)
+            return;
+        _probeQueue = _probeQueue.concat([dir]);
+        _nextProbe();
+    }
+
+    function _nextProbe() {
+        if (prober.running || _probeQueue.length === 0)
+            return;
+        _probing = _probeQueue[0];
+        _probeQueue = _probeQueue.slice(1);
+        prober.exec([script, "probe", _probing, String(screenWidth), String(screenHeight)]);
+    }
+
+    function _setProbe(dir, r) {
+        const next = Object.assign({}, probes);
+        if (r === undefined)
+            delete next[dir];
+        else
+            next[dir] = r;
+        probes = next;
+    }
+
+    Process {
+        id: prober
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let r = null;
+                try {
+                    r = JSON.parse(text);
+                } catch (e) {}
+                root._setProbe(root._probing, r && !r.error ? r : null);
+            }
+        }
+        onExited: {
+            root._probing = "";
+            root._nextProbe();
+        }
+    }
+
+    function optimize(dir) {
+        if (!dir || optimizer.running)
+            return;
+        optimizingDir = dir;
+        optimizeProgress = 0;
+        optimizeError = "";
+        optimizer.exec([script, "optimize", dir, String(screenWidth), String(screenHeight)]);
+    }
+
+    // Back to the original video.
+    function unoptimize(dir) {
+        if (!dir || optimizer.running || unoptimizer.running)
+            return;
+        unoptimizer.dir = dir;
+        unoptimizer.exec([script, "unoptimize", dir]);
+    }
+
+    // The engine drawing DIR starts again on the video now there.
+    function _changed(dir) {
+        _setProbe(dir, undefined);
+        probe(dir);
+        if (WallpaperEngine.engineDir === dir)
+            WallpaperEngine.restartEngine();
+    }
+
+    Process {
+        id: optimizer
+        stdout: SplitParser {
+            onRead: line => {
+                let r;
+                try {
+                    r = JSON.parse(line);
+                } catch (e) {
+                    return;
+                }
+                if (r.progress !== undefined)
+                    root.optimizeProgress = r.progress;
+                else if (r.error)
+                    root.optimizeError = "Optimizing failed: " + r.error;
+                else if (r.done)
+                    root.optimizeProgress = 1;
+            }
+        }
+        onExited: code => {
+            const dir = root.optimizingDir;
+            if (code !== 0 && root.optimizeError === "")
+                root.optimizeError = "Optimizing failed (exit code " + code + ")";
+            root.optimizingDir = "";
+            root._changed(dir);
+        }
+    }
+
+    Process {
+        id: unoptimizer
+        property string dir: ""
+        onExited: root._changed(dir)
+    }
+
     function cancelDownload() {
         // Steam carries on with it; the picker just stops waiting.
         _setWhenDone = false;
@@ -286,6 +402,8 @@ Singleton {
             downloadError = "";
         if (unsubscribingId === "")
             unsubscribeError = "";
+        if (optimizingDir === "")
+            optimizeError = "";
     }
 
     Process {

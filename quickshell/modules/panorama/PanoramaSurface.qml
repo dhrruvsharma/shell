@@ -17,8 +17,8 @@ import "Projection.js" as Proj
 // close or move while you're at the machine), or put together from its
 // windows over the wallpaper for a workspace not seen since the shell
 // started. Each picture is the screen's size (about 9 MB of GPU memory for
-// 1920x1158); a workspace that goes away takes its picture with it. To play, it grows over the
-// screen (but the bar's band, which stays), draws the picture of where you
+// 1920x1200); a workspace that goes away takes its picture with it. To play, it grows over the
+// whole screen (the bar too), draws the picture of where you
 // are, flat — the very screen — and only then lets Hyprland switch,
 // underneath; it swings round to the new workspace's card, flattens onto
 // it, fades into the real screen and shrinks back to its pixel.
@@ -38,11 +38,16 @@ PanelWindow {
     readonly property var ipc: mon && mon.lastIpcObject ? mon.lastIpcObject : ({})
     readonly property int screenW: modelData ? modelData.width : 1920
     readonly property int screenH: modelData ? modelData.height : 1080
-    // The band the bar keeps for itself ([left, top, right, bottom]).
-    readonly property int insL: win._reserved(0)
-    readonly property int insT: win._reserved(1)
-    readonly property int insR: win._reserved(2)
-    readonly property int insB: win._reserved(3)
+    // The part of the screen it covers, as insets ([left, top, right,
+    // bottom]): none, the whole screen, the bar too (it's above it, on the
+    // overlay layer). Its pictures are of the whole screen, bar and all, so
+    // flat on one it's still the very screen; and nothing of the real
+    // screen is left around it to line up with. (win._reserved(i) gives
+    // the band the bar keeps, to leave the bar out again.)
+    readonly property int insL: 0
+    readonly property int insT: 0
+    readonly property int insR: 0
+    readonly property int insB: 0
     readonly property int regionW: Math.max(1, win.screenW - win.insL - win.insR)
     readonly property int regionH: Math.max(1, win.screenH - win.insT - win.insB)
 
@@ -1138,10 +1143,23 @@ PanelWindow {
         function onSerialChanged() {
             wallReload.restart();
         }
+
+        // The still was pointed again (a Wallpaper Engine wallpaper's
+        // screenshot in place of its small preview, which looked blurred).
+        function onStillSerialChanged() {
+            wallReload.restart();
+        }
     }
+
+    // A Wallpaper Engine wallpaper drawn stretched: its still is squeezed
+    // to the screen too, or it wouldn't line up with what's around the
+    // panorama (the bar shows the real one).
+    readonly property bool wallStretched: Svc.WallpaperEngine.kind(Svc.WallpaperEngine.current) === "engine" && Svc.WorkshopWallpapers.scaling === "stretch"
 
     // The wallpaper covers the whole screen; this surface's part of it.
     readonly property vector4d bgRect: {
+        if (win.wallStretched)
+            return Qt.vector4d(win.insL / win.screenW, win.insT / win.screenH, win.regionW / win.screenW, win.regionH / win.screenH);
         const iw = Math.max(1, wallImg.implicitWidth), ih = Math.max(1, wallImg.implicitHeight);
         const s = Math.max(win.screenW / iw, win.screenH / ih);
         const dw = iw * s, dh = ih * s;
@@ -1201,7 +1219,7 @@ PanelWindow {
                         width: win.screenW
                         height: win.screenH
                         source: win.wallUrl
-                        fillMode: Image.PreserveAspectCrop
+                        fillMode: win.wallStretched ? Image.Stretch : Image.PreserveAspectCrop
                         asynchronous: true
                         sourceSize: Qt.size(win.screenW, win.screenH)
                         onStatusChanged: {

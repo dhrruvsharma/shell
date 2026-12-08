@@ -53,6 +53,11 @@ Singleton {
     property string current: ""
     // Bumped on every change; layers run their transition on it.
     property int serial: 0
+    // Bumped each time the still's link (`link`) has been pointed again:
+    // a change, or a Wallpaper Engine wallpaper's first-run screenshot
+    // replacing its small workshop preview. Whatever holds the still
+    // reloads it on this.
+    property int stillSerial: 0
     property bool ready: false
     // The wallpaper drawn on screen, its transition over (WallpaperLayer
     // sets it): a card chosen in the picker grows into the wallpaper, and
@@ -466,6 +471,7 @@ Singleton {
 
     Process {
         id: apply
+        onExited: root.stillSerial++
         stderr: StdioCollector {
             onStreamFinished: {
                 if (text.trim())

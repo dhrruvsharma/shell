@@ -14,6 +14,9 @@
     wallpaper-engine health DIR           whether the run drawing DIR set up its main layers
     wallpaper-engine shot PATH            wait for a first-run screenshot; drop it if blank
     wallpaper-engine fetch-sdk            install Valve's libsteam_api.so
+    wallpaper-engine probe DIR W H        a video wallpaper's size, and what optimizing for a W×H screen makes
+    wallpaper-engine optimize DIR W H     re-encode its video for the screen (JSON lines: progress, then done)
+    wallpaper-engine unoptimize DIR       drop the optimized copy (the original plays again)
 
 Settings and the Steam Web API key live outside the dotfiles, in
 ~/.local/share/wallpaper-engine/config.json:
@@ -57,6 +60,10 @@ PIDFILE = os.path.join(RUNTIME, "quickshell-wallpaperengine.pid")
 CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "quickshell")
 FRAMES = os.path.join(CACHE, "wallpaper-frames")
 LOG = os.path.join(CACHE, "wallpaper-engine.log")
+# Video wallpapers re-encoded for the screen (`optimize`): one folder per
+# wallpaper, played in place of the original's. Outside Steam's folders,
+# which Steam rewrites when an item updates.
+OPTIMIZED = os.path.join(DATA, "optimized")
 STEAM_ROOTS = [os.path.join(HOME, ".local/share/Steam"), os.path.join(HOME, ".steam/steam")]
 
 # steamworks-sys 0.13.0 (Steamworks SDK 1.62): the linux64 library's hash.
@@ -148,14 +155,17 @@ def still_of(d, kind, file, preview):
     """The best still there is of a wallpaper: linux-wallpaperengine's own
     screenshot of it (taken the first time it's drawn), a scene's layers
     put together from its package, a video's grabbed frame, or the
-    workshop preview (small, often a GIF: `stills` makes the others)."""
+    workshop preview (small, often a GIF: `stills` makes the others).
+    A video never takes the screenshot: it can be shot before the video's
+    first whole frame is decoded (a field of coloured blocks), while the
+    frame grabbed a second in is always a real picture."""
+    if kind == "video" and file:
+        return frame_path(d, file) if fresh(frame_path(d, file), os.path.join(d, file)) else preview
     shot = shot_path(d)
     if os.path.isfile(shot) and os.path.getsize(shot) > 0:
         return shot
     if kind == "scene" and fresh(scene_still_path(d), os.path.join(d, "scene.pkg")):
         return scene_still_path(d)
-    if kind == "video" and file and fresh(frame_path(d, file), os.path.join(d, file)):
-        return frame_path(d, file)
     return preview
 
 
@@ -828,7 +838,8 @@ def cmd_subscribe(args):
 def cmd_unsubscribe(args):
     """Unsubscribes from a workshop item. Steam deletes its folder once
     the "app" (this) lets go: waited for (ten seconds at most), so a list
-    read after doesn't still have it. The stills kept of it go too.
+    read after doesn't still have it. The stills kept of it go too, and
+    its optimized copy.
     Prints {"state": "unsubscribed", "removed": bool}."""
     if not args or not args[0].isdigit():
         fail("usage: wallpaper-engine unsubscribe ID")
@@ -856,6 +867,7 @@ def cmd_unsubscribe(args):
                 os.unlink(os.path.join(FRAMES, f))
             except OSError:
                 pass
+    remove_optimized(item)
     out({"state": "unsubscribed", "removed": not any(os.path.isdir(d) for d in dirs)})
 
 
@@ -946,8 +958,9 @@ def cmd_play(args):
     cmd += ["--volume", str(vol)] if vol > 0 else ["--silent"]
     if c.get("noAutomute") and vol > 0:
         cmd.append("--noautomute")
+    bg = optimized_dir(d) or d
     for s in screens:
-        cmd += ["--screen-root", s, "--bg", d, "--scaling", scaling(c)]
+        cmd += ["--screen-root", s, "--bg", bg, "--scaling", scaling(c)]
     shot = os.path.join(FRAMES, "we-%s.png" % os.path.basename(d))
     if not os.path.isfile(shot):
         os.makedirs(FRAMES, exist_ok=True)
@@ -993,7 +1006,8 @@ def cmd_health(args):
         return
     start = text.rfind("\n--- ")
     run = text[start:] if start >= 0 else text
-    if (" --bg %s " % d) not in run.split("\n", 2)[1] + " ":
+    head = run.split("\n", 2)[1] + " "
+    if (" --bg %s " % d) not in head and (" --bg %s " % os.path.join(OPTIMIZED, os.path.basename(d))) not in head:
         out({"ok": True})
         return
     failed = set(int(m) for m in re.findall(r"Failed to setup object (\d+)", run))
@@ -1052,10 +1066,244 @@ def cmd_status(_args):
     out({"pid": pid, "dir": d, "scaling": mode})
 
 
+# ── Optimizing a video wallpaper for the screen ───────────────────────────
+# A Workshop video comes at whatever size its author made it, often 4K at
+# 60 fps; drawn on a smaller screen at the engine's frame rate, most of what
+# is decoded is thrown away. `optimize` re-encodes it once to a little more
+# than the screen needs (a fifth over, so scaling down still hides the
+# encoder's artifacts) at the engine's frame rate, on the NVIDIA card when
+# there is one, into OPTIMIZED/ID: the
+# wallpaper's files linked, its project.json pointing at the new video.
+# `play` draws that folder instead while the original video is unchanged.
+OVERSAMPLE = 1.2
+VIDEO_OUT = "optimized.mp4"
+
+
+def video_of(d):
+    """(project, path of its video) of a video wallpaper, or (None, "")."""
+    try:
+        with open(os.path.join(d, "project.json"), encoding="utf-8-sig") as f:
+            p = json.load(f)
+    except (OSError, ValueError):
+        return None, ""
+    if not isinstance(p, dict) or str(p.get("type") or "").lower() != "video" or not p.get("file"):
+        return None, ""
+    path = os.path.join(d, str(p["file"]))
+    return (p, path) if os.path.isfile(path) else (None, "")
+
+
+def video_info(path):
+    """{width, height, fps, duration, size} of a video's first video stream."""
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=width,height,avg_frame_rate,r_frame_rate:format=duration",
+                            "-of", "json", path], capture_output=True, text=True, timeout=20)
+        j = json.loads(r.stdout)
+        st = j["streams"][0]
+    except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+        return None
+
+    def rate(v):
+        try:
+            n, _, m = str(v).partition("/")
+            return float(n) / float(m or 1)
+        except (ValueError, ZeroDivisionError):
+            return 0.0
+
+    fps = rate(st.get("avg_frame_rate")) or rate(st.get("r_frame_rate"))
+    try:
+        duration = float(j.get("format", {}).get("duration") or 0)
+    except ValueError:
+        duration = 0.0
+    return {"width": int(st.get("width") or 0), "height": int(st.get("height") or 0),
+            "fps": round(fps, 2), "duration": duration, "size": os.path.getsize(path)}
+
+
+def stamp(path):
+    st = os.stat(path)
+    return {"mtime": int(st.st_mtime), "size": st.st_size}
+
+
+def optimized_dir(d):
+    """The optimized copy of D's video wallpaper, if it's of the video
+    there now, or ""."""
+    out_dir = os.path.join(OPTIMIZED, os.path.basename(d))
+    try:
+        with open(os.path.join(out_dir, "meta.json")) as f:
+            meta = json.load(f)
+        _, video = video_of(d)
+        if video and meta.get("source") == stamp(video) and os.path.getsize(os.path.join(out_dir, VIDEO_OUT)) > 0:
+            return out_dir
+    except (OSError, ValueError, AttributeError):
+        pass
+    return ""
+
+
+def target_of(info, w, h, fps):
+    """What a video becomes for a W×H screen drawn at FPS: {width, height,
+    fps}, or None when it's already about that small."""
+    vw, vh = info["width"], info["height"]
+    if vw <= 0 or vh <= 0:
+        return None
+    f = min(1.0, max(w / vw, h / vh) * OVERSAMPLE)
+    tw, th = int(vw * f / 2) * 2, int(vh * f / 2) * 2
+    tfps = min(info["fps"] or fps, fps)
+    if f > 0.9 and (info["fps"] or 0) <= tfps + 1:
+        return None
+    return {"width": tw, "height": th, "fps": tfps}
+
+
+def screen_args(args):
+    if len(args) < 3 or not os.path.isfile(os.path.join(args[0], "project.json")):
+        return None
+    try:
+        w, h = int(float(args[1])), int(float(args[2]))
+    except ValueError:
+        return None
+    return (os.path.realpath(args[0]), w, h) if w > 0 and h > 0 else None
+
+
+def engine_fps():
+    return int(config().get("fps") or 30)
+
+
+def cmd_probe(args):
+    """{"video": false} for a wallpaper that isn't a video; else {"video":
+    true, "source": info, "target": {width, height, fps} or null, "optimized":
+    info of the copy or null}."""
+    a = screen_args(args)
+    if not a:
+        fail("usage: wallpaper-engine probe DIR WIDTH HEIGHT")
+    d, w, h = a
+    _, video = video_of(d)
+    if not video:
+        out({"video": False})
+        return
+    info = video_info(video)
+    if not info:
+        fail("ffprobe couldn't read the video")
+    copy = optimized_dir(d)
+    out({"video": True, "source": info, "target": target_of(info, w, h, engine_fps()),
+         "optimized": video_info(os.path.join(copy, VIDEO_OUT)) if copy else None})
+
+
+def encoders():
+    try:
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=10)
+        return r.stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def encode(src, dst, t, duration, in_args, vf, video_args):
+    """Runs ffmpeg (niced), reporting progress as JSON lines. ffmpeg's exit
+    status and the end of its log."""
+    cmd = (["nice", "-n", "10", "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y"] + in_args
+           + ["-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-vf", vf] + video_args
+           + ["-c:a", "copy", "-movflags", "+faststart", "-progress", "pipe:1", "-nostats", dst])
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    last = -1
+    for line in proc.stdout:
+        k, _, v = line.strip().partition("=")
+        if k == "out_time_us" and duration > 0:
+            try:
+                p = max(0.0, min(0.99, int(v) / 1e6 / duration))
+            except ValueError:
+                continue
+            if int(p * 100) != last:
+                last = int(p * 100)
+                out({"progress": round(p, 2)})
+    err = proc.stderr.read()
+    return proc.wait(), err.strip().splitlines()[-1:] or [""]
+
+
+def cmd_optimize(args):
+    """Re-encodes a video wallpaper for a W×H screen (see above), with the
+    NVIDIA encoder when there is one (x264 otherwise). JSON lines:
+    {"progress": 0..1}…, then {"done": true, "source": info, "optimized":
+    info, "encoder"} or {"error"}."""
+    a = screen_args(args)
+    if not a:
+        fail("usage: wallpaper-engine optimize DIR WIDTH HEIGHT")
+    d, w, h = a
+    project, video = video_of(d)
+    if not video:
+        fail("only video wallpapers can be optimized")
+    info = video_info(video)
+    if not info:
+        fail("ffprobe couldn't read the video")
+    t = target_of(info, w, h, engine_fps())
+    if not t:
+        fail("this video is already about the size of the screen")
+    out_dir = os.path.join(OPTIMIZED, os.path.basename(d))
+    os.makedirs(out_dir, exist_ok=True)
+    tmp = os.path.join(out_dir, ".encoding.mp4")
+    # Constant quality, capped: a clean picture for the size without
+    # spending bits a wallpaper doesn't need.
+    cap = "%dM" % (8 if t["height"] <= 1100 else 14 if t["height"] <= 1500 else 24)
+    size, rate = "%d:%d" % (t["width"], t["height"]), "fps=%s" % t["fps"]
+    nvenc = ["-c:v", "h264_nvenc", "-preset", "p6", "-tune", "hq", "-rc", "vbr", "-cq", "21", "-b:v", "0",
+             "-maxrate", cap, "-bufsize", cap, "-profile:v", "high"]
+    # Best first: all of it on the NVIDIA card (decode, scale, encode), then
+    # its encoder alone, then the CPU.
+    tries = []
+    if "h264_nvenc" in encoders():
+        tries.append(("h264_nvenc", ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"],
+                      "scale_cuda=%s:interp_algo=lanczos:format=yuv420p,%s" % (size, rate), nvenc))
+        tries.append(("h264_nvenc", [], "scale=%s:flags=lanczos,%s,format=yuv420p" % (size, rate), nvenc))
+    tries.append(("libx264", [], "scale=%s:flags=lanczos,%s,format=yuv420p" % (size, rate),
+                  ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-maxrate", cap, "-bufsize", cap,
+                   "-profile:v", "high"]))
+    why = ""
+    for name, in_args, vf, video_args in tries:
+        code, tail = encode(video, tmp, t, info["duration"], in_args, vf, video_args)
+        if code == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) > 0:
+            break
+        why = "%s failed: %s" % (name, tail[0] or "exit code %d" % code)
+    else:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        fail(why or "ffmpeg failed")
+    # The folder: the wallpaper's files linked, its video swapped.
+    for n in os.listdir(out_dir):
+        p = os.path.join(out_dir, n)
+        if n != os.path.basename(tmp) and (os.path.islink(p) or n in ("project.json", "meta.json", VIDEO_OUT)):
+            os.unlink(p)
+    os.replace(tmp, os.path.join(out_dir, VIDEO_OUT))
+    for n in os.listdir(d):
+        if n not in ("project.json", project["file"], VIDEO_OUT, "meta.json"):
+            os.symlink(os.path.join(d, n), os.path.join(out_dir, n))
+    p = dict(project)
+    p["file"] = VIDEO_OUT
+    with open(os.path.join(out_dir, "project.json"), "w", encoding="utf-8") as f:
+        json.dump(p, f, ensure_ascii=False)
+    with open(os.path.join(out_dir, "meta.json"), "w") as f:
+        json.dump({"source": stamp(video), "original": d, "encoder": name, "target": t}, f)
+    out({"done": True, "source": info, "optimized": video_info(os.path.join(out_dir, VIDEO_OUT)), "encoder": name})
+
+
+def remove_optimized(item):
+    out_dir = os.path.join(OPTIMIZED, item)
+    if item and os.path.isdir(out_dir) and not os.path.islink(out_dir):
+        for n in os.listdir(out_dir):
+            os.unlink(os.path.join(out_dir, n))
+        os.rmdir(out_dir)
+
+
+def cmd_unoptimize(args):
+    if not args:
+        fail("usage: wallpaper-engine unoptimize DIR")
+    remove_optimized(os.path.basename(os.path.realpath(args[0])))
+    out({"done": True})
+
+
 COMMANDS = {
     "list": cmd_list, "browse": cmd_browse, "subscribe": cmd_subscribe, "unsubscribe": cmd_unsubscribe,
     "play": cmd_play, "stop": cmd_stop, "status": cmd_status, "fetch-sdk": cmd_fetch_sdk, "stills": cmd_stills,
     "health": cmd_health, "shot": cmd_shot,
+    "probe": cmd_probe, "optimize": cmd_optimize, "unoptimize": cmd_unoptimize,
 }
 
 if __name__ == "__main__":

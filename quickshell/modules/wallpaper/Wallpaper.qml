@@ -299,6 +299,39 @@ Item {
         return entry.engine ? WorkshopWallpapers.subscribedId(entry.engine.dir) : "";
     }
 
+    // A wallpaper's Steam Workshop id (a Workshop result, or an installed
+    // one subscribed from the Workshop), or "" (Wallpaper Engine's own
+    // projects have no page).
+    function workshopIdOf(entry) {
+        if (!entry)
+            return "";
+        if (entry.workshop)
+            return entry.fileName;
+        if (!entry.engine)
+            return "";
+        const id = WorkshopWallpapers.subscribedId(entry.engine.dir);
+        return id !== "" ? id : /^\d+$/.test(String(entry.engine.id ?? "")) ? String(entry.engine.id) : "";
+    }
+
+    // Copies the Workshop page of the wallpaper in front (C, or the link
+    // button); the button says so for a moment.
+    property string linkCopied: ""
+
+    function copyLinkCurrent() {
+        const id = workshopIdOf(currentEntry);
+        if (!id)
+            return;
+        Quickshell.execDetached(["wl-copy", "https://steamcommunity.com/sharedfiles/filedetails/?id=" + id]);
+        linkCopied = id;
+        linkCopiedReset.restart();
+    }
+
+    Timer {
+        id: linkCopiedReset
+        interval: 1800
+        onTriggered: window.linkCopied = ""
+    }
+
     // Unsubscribing takes a second press (the button, or Delete): the
     // first arms it. Not the wallpaper on the desktop (its files go).
     property string unsubArmed: ""
@@ -320,6 +353,35 @@ Item {
         id: unsubDisarm
         interval: 6000
         onTriggered: window.unsubArmed = ""
+    }
+
+    // Optimizes the video wallpaper in front for the screen, or (a second
+    // press: the first arms it) goes back to its original video.
+    property string originalArmed: ""
+
+    function optimizeCurrent() {
+        const e = currentEntry;
+        const dir = e && e.engine && e.engine.type === "video" ? e.engine.dir : "";
+        const p = dir ? WorkshopWallpapers.probes[dir] : null;
+        if (!p || WorkshopWallpapers.optimizingDir !== "")
+            return;
+        if (p.optimized) {
+            if (originalArmed === dir) {
+                originalArmed = "";
+                WorkshopWallpapers.unoptimize(dir);
+            } else {
+                originalArmed = dir;
+                originalDisarm.restart();
+            }
+        } else if (p.video && p.target) {
+            WorkshopWallpapers.optimize(dir);
+        }
+    }
+
+    Timer {
+        id: originalDisarm
+        interval: 6000
+        onTriggered: window.originalArmed = ""
     }
 
     function isActive(entry) {
@@ -408,6 +470,13 @@ Item {
             return entry.fileUrl;
         const e = WallpaperSwatches.entry(entry.fileName);
         return e && e.f ? "file://" + e.f : "";
+    }
+
+    // Drawn squeezed to the screen rather than cut to cover it (a Wallpaper
+    // Engine wallpaper, when linux-wallpaperengine stretches it): its blade,
+    // card and preview are, too, so it keeps one shape from one to the next.
+    function stretchedOf(entry) {
+        return !!entry && !!entry.engine && WorkshopWallpapers.scaling === "stretch";
     }
 
     // What the live preview plays for a card: the file, when it moves.
@@ -1345,7 +1414,7 @@ Item {
         id: backdrop
         anchors.fill: parent
         opacity: window.shown
-        stretched: !!window.currentEntry && !!window.currentEntry.engine && WorkshopWallpapers.scaling === "stretch"
+        stretched: window.stretchedOf(window.currentEntry)
     }
 
     // A Workshop result with nothing sharper than its preview (a square of
@@ -1524,6 +1593,8 @@ Item {
                 window.toggleFavorite(window.currentName);
             } else if (k === Qt.Key_Delete && window.engine) {
                 window.unsubscribeCurrent();
+            } else if (k === Qt.Key_C && window.engine) {
+                window.copyLinkCurrent();
             } else if (k === Qt.Key_I && window.engine) {
                 window.setEngineSource(window.workshop ? "installed" : "workshop");
             } else if (k === Qt.Key_S && window.localFiles) {
@@ -1805,7 +1876,9 @@ Item {
                     // rather than faded.)
                     opacity: Math.min(1, window.fold * 3) * (chosenOne ? 1 : 1 - Math.pow(window.fanOpen, 4))
                     source: pic
-                    sourceAspect: pic.implicitWidth / Math.max(1, pic.implicitHeight)
+                    // A stretched one is the whole picture squeezed to the
+                    // screen (as the preview under it is), not cut to it.
+                    sourceAspect: window.stretchedOf(blade.entry) ? window.width / Math.max(1, window.height) : pic.implicitWidth / Math.max(1, pic.implicitHeight)
                     picture: pic.status === Image.Ready ? 1 : 0
                     solid: 1 - give
                     fill: swatch !== "" ? Qt.darker(swatch, 2.2) : "#14161a"
@@ -1824,7 +1897,7 @@ Item {
                         // size: the blade in front at rest is the full-size
                         // preview under it.
                         sourceSize: Qt.size(Math.ceil(window.width * 0.6), Math.ceil(window.height * 0.6))
-                        fillMode: Image.PreserveAspectCrop
+                        fillMode: window.stretchedOf(blade.entry) ? Image.Stretch : Image.PreserveAspectCrop
                         asynchronous: true
                         smooth: true
                     }
@@ -2016,6 +2089,51 @@ Item {
             }
         }
 
+        // Copy the wallpaper's Steam Workshop link.
+        ClickableRect {
+            id: linkButton
+
+            readonly property string itemId: window.workshopIdOf(actions.entry)
+            readonly property bool copied: itemId !== "" && window.linkCopied === itemId
+
+            visible: itemId !== ""
+            width: copied ? linkRow.implicitWidth + 28 * window.u : 40 * window.u
+            height: 40 * window.u
+            radius: height / 2
+            clip: true
+            color: linkButton.hovered ? Colors.withAlpha(tint.surface, 0.95) : Colors.withAlpha(tint.surface, 0.78)
+            border.width: 1
+            border.color: Colors.withAlpha(tint.ink, 0.14)
+            cursorShape: Qt.PointingHandCursor
+            onClicked: window.copyLinkCurrent()
+
+            Behavior on width {
+                NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+            }
+
+            Row {
+                id: linkRow
+                anchors.centerIn: parent
+                spacing: 8 * window.u
+
+                Glyph {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: linkButton.copied ? "check" : "link"
+                    font.pixelSize: 20 * window.u
+                    color: linkButton.copied ? tint.accent : tint.ink
+                }
+
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: linkButton.copied
+                    text: "Workshop link copied"
+                    font.pixelSize: 13 * window.u
+                    font.weight: Font.DemiBold
+                    color: tint.ink
+                }
+            }
+        }
+
         // Unsubscribe on Steam (a subscribed wallpaper): asks first.
         ClickableRect {
             id: unsubButton
@@ -2062,6 +2180,92 @@ Item {
                     font.pixelSize: 13 * window.u
                     font.weight: Font.DemiBold
                     color: unsubButton.armed && !actions.active ? "white" : tint.ink
+                }
+            }
+        }
+
+        // Optimize a video wallpaper for the screen (re-encoded smaller, at
+        // the engine's frame rate: WorkshopWallpapers.optimize), or go back
+        // to the original (asks first).
+        ClickableRect {
+            id: optimizeButton
+
+            readonly property string dir: actions.entry && actions.entry.engine && actions.entry.engine.type === "video" ? actions.entry.engine.dir : ""
+            readonly property var probe: dir !== "" ? WorkshopWallpapers.probes[dir] ?? null : null
+            readonly property bool working: dir !== "" && WorkshopWallpapers.optimizingDir === dir
+            readonly property bool done: !!probe && !!probe.optimized
+            readonly property bool offer: !!probe && !!probe.video && !!probe.target && !done
+            readonly property bool armed: done && window.originalArmed === dir
+            readonly property bool idle: WorkshopWallpapers.optimizingDir === ""
+
+            function res(v) {
+                return v ? (v.height >= 2100 ? "4K" : v.height + "p") + Math.round(v.fps) : "";
+            }
+            function mb(v) {
+                return Math.round(v.size / 1048576) + " MB";
+            }
+
+            readonly property string label: working ? "Optimizing " + Math.round(WorkshopWallpapers.optimizeProgress * 100) + "%"
+                : armed ? "Back to the original " + res(probe.source) + "? Again to confirm"
+                : done ? "Optimized · " + res(probe.optimized) + " · " + mb(probe.source) + " → " + mb(probe.optimized)
+                : offer ? "Optimize " + res(probe.source) + " → " + res(probe.target)
+                : ""
+
+            onDirChanged: {
+                if (dir !== "")
+                    WorkshopWallpapers.probe(dir);
+            }
+            Component.onCompleted: {
+                if (dir !== "")
+                    WorkshopWallpapers.probe(dir);
+            }
+
+            visible: working || done || offer
+            width: optRow.implicitWidth + 28 * window.u
+            height: 40 * window.u
+            radius: height / 2
+            clip: true
+            color: armed ? (optimizeButton.hovered ? Qt.lighter("#c8414b", 1.08) : "#c8414b")
+                : optimizeButton.hovered && idle ? Colors.withAlpha(tint.surface, 0.95) : Colors.withAlpha(tint.surface, 0.78)
+            border.width: armed ? 0 : 1
+            border.color: Colors.withAlpha(tint.ink, 0.14)
+            cursorShape: idle ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: window.optimizeCurrent()
+
+            Behavior on width {
+                NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+            }
+
+            // Progress fills the button.
+            Rectangle {
+                visible: optimizeButton.working
+                width: parent.width * WorkshopWallpapers.optimizeProgress
+                height: parent.height
+                color: Colors.withAlpha(tint.accent, 0.45)
+
+                Behavior on width {
+                    NumberAnimation { duration: 200 }
+                }
+            }
+
+            Row {
+                id: optRow
+                anchors.centerIn: parent
+                spacing: 8 * window.u
+
+                Glyph {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: optimizeButton.working ? "hourglass_top" : optimizeButton.armed ? "undo" : optimizeButton.done ? "check_circle" : "compress"
+                    font.pixelSize: 20 * window.u
+                    color: optimizeButton.armed ? "white" : optimizeButton.done ? tint.accent : tint.ink
+                }
+
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: optimizeButton.label
+                    font.pixelSize: 13 * window.u
+                    font.weight: Font.DemiBold
+                    color: optimizeButton.armed ? "white" : tint.ink
                 }
             }
         }
@@ -2562,7 +2766,7 @@ Item {
             id: hints
             anchors.centerIn: parent
             text: (window.fan ? "↑↓" : "←→") + " or wheel browse  ·  Enter set  ·  " + (window.localFiles ? "F favourite  ·  S sort  ·  " : "") + "R random  ·  Space peek  ·  "
-                + (window.hasMotion ? "V live preview  ·  " : "") + (window.engine ? "I Workshop  ·  Del unsubscribe  ·  " : "") + "D " + (window.fan ? "deck" : "fan") + "  ·  Tab source  ·  Esc close"
+                + (window.hasMotion ? "V live preview  ·  " : "") + (window.engine ? "I Workshop  ·  C copy link  ·  Del unsubscribe  ·  " : "") + "D " + (window.fan ? "deck" : "fan") + "  ·  Tab source  ·  Esc close"
             font.pixelSize: 12 * window.u
             color: Colors.withAlpha(tint.ink, 0.78)
         }
@@ -2593,6 +2797,7 @@ Item {
         readonly property string message: WorkshopWallpapers.playerInstalled === false ? "linux-wallpaperengine isn't installed: only a still is shown"
             : problem !== "" ? problem + ". Its still is shown instead."
             : WorkshopWallpapers.unsubscribeError !== "" ? WorkshopWallpapers.unsubscribeError
+            : WorkshopWallpapers.optimizeError !== "" ? WorkshopWallpapers.optimizeError
             : WorkshopWallpapers.downloadError !== "" && WorkshopWallpapers.downloadingWallpaperId === "" ? WorkshopWallpapers.downloadError
             : WorkshopWallpapers.error !== "" && WorkshopWallpapers.error !== "nokey" && window.workshop ? WorkshopWallpapers.error : ""
 
@@ -2880,7 +3085,7 @@ Item {
         const src = String(f.source);
         return f.status === Image.Ready && src !== "" && (src === pictureOf(e) || src === (e.fullUrl ?? "")) ? f : null;
     }
-    readonly property real chosenArtAspect: chosenArt === liveTexture ? width / Math.max(1, height)
+    readonly property real chosenArtAspect: chosenArt === liveTexture || (chosenArt && stretchedOf(chosen)) ? width / Math.max(1, height)
         : chosenArt ? chosenArt.implicitWidth / Math.max(1, chosenArt.implicitHeight) : 16 / 10
 
     // The card out of the hand: placed where it was in the hand, then
