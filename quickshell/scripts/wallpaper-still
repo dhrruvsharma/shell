@@ -3,6 +3,7 @@
 # a moving one: matugen, the lock screens and the picker's cards.
 #
 #     wallpaper-still FILE
+#     wallpaper-still DIR      (a Wallpaper Engine wallpaper)
 #
 # Prints FILE itself for an image (a GIF too: matugen reads its first
 # frame). For a video it prints a frame grabbed with ffmpeg, cached in
@@ -10,6 +11,25 @@
 # is newer. Exits 1 when there's nothing to show.
 
 file=$1
+
+# A Wallpaper Engine wallpaper (its folder): linux-wallpaperengine's
+# screenshot of it once it has been drawn (scripts/wallpaper-engine), else a
+# video wallpaper's frame, else its workshop preview.
+if [[ -d $file && -f $file/project.json ]]; then
+    shot=${XDG_CACHE_HOME:-$HOME/.cache}/quickshell/wallpaper-frames/we-$(basename "$file").png
+    [[ -s $shot ]] && { printf '%s\n' "$shot"; exit 0; }
+    if command -v jq >/dev/null; then
+        type=$(jq -r '.type // "" | ascii_downcase' "$file/project.json" 2>/dev/null)
+        video=$(jq -r '.file // ""' "$file/project.json" 2>/dev/null)
+        [[ $type == video && -f $file/$video ]] && exec "$0" "$file/$video"
+        preview=$(jq -r '.preview // ""' "$file/project.json" 2>/dev/null)
+        [[ -n $preview && -f $file/$preview ]] && { printf '%s\n' "$file/$preview"; exit 0; }
+    fi
+    for p in preview.jpg preview.png preview.gif; do
+        [[ -f $file/$p ]] && { printf '%s\n' "$file/$p"; exit 0; }
+    done
+    exit 1
+fi
 [[ -f $file ]] || exit 1
 
 case ${file,,} in

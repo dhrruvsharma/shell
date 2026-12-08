@@ -10,10 +10,16 @@ import qs.settings
 // The wallpaper picker's settings (the gear in its head): the folder it
 // lists, which Wallhaven downloads are saved to as well; the command that
 // sets a wallpaper when another program draws it (swww, swaybg, …); a
-// Wallhaven API key; and whether a card set grows into the wallpaper. Each
-// field applies on Enter: a folder once it's found (or made), a command
-// after a try on the wallpaper on screen, a key after Wallhaven is asked
-// whether it knows it. The switch applies as it's clicked.
+// Wallhaven API key; the picker's look (the deck or the fan) and what
+// setting a wallpaper does (grow in, close for the transition, or stay
+// open). Each field applies on Enter: a folder once it's found (or made), a
+// command after a try on the wallpaper on screen, a key after Wallhaven is
+// asked whether it knows it. The choices apply as they're clicked.
+//
+// On the Wallpaper Engine tab (engineMode) it has that tab's settings
+// instead: the Steam Web API key the Workshop is browsed with (checked with
+// Steam, and kept outside the dotfiles, services/WorkshopWallpapers), and
+// how linux-wallpaperengine draws (frame rate, sound).
 Rectangle {
     id: card
 
@@ -26,8 +32,12 @@ Rectangle {
     property color accentInk: Colors.on_primary
     // Wallpapers listed from the folder now set.
     property int wallpaperCount: 0
+    // The Wallpaper Engine tab's settings rather than the rest.
+    property bool engineMode: false
 
     signal closeRequested
+    // The look chosen (the picker swaps it with its own animation).
+    signal designPicked(string key)
 
     // "", "checking", "missing", "relative", "failed" or "saved"
     property string folderStatus: ""
@@ -38,10 +48,15 @@ Rectangle {
     // "", "checking", "ok", "rejected" or "unreachable"
     property string keyStatus: ""
     property bool showKey: false
+    // The Steam key's: "", "checking", "ok", "rejected" or "unreachable"
+    property string steamKeyStatus: ""
+    // "", "fetching", "failed"
+    property string sdkStatus: ""
 
     readonly property bool folderEdited: folderField.text.trim().replace(/\/+$/, "") !== SettingsConfig.wallpaperDir
     readonly property bool commandEdited: commandField.text.trim() !== SettingsConfig.wallpaperCommand
     readonly property bool keyEdited: keyField.text.trim() !== SettingsConfig.wallhavenApiKey
+    readonly property bool steamKeyEdited: steamKeyField.text.trim() !== WorkshopWallpapers.apiKey
 
     // Fresh fields each time it opens, the folder's ready to type over.
     function reset() {
@@ -52,8 +67,44 @@ Rectangle {
         folderStatus = "";
         keyStatus = "";
         showKey = false;
-        folderField.forceActiveFocus();
-        folderField.selectAll();
+        steamKeyField.text = WorkshopWallpapers.apiKey;
+        steamKeyStatus = "";
+        sdkStatus = "";
+        WorkshopWallpapers.checkSdk();
+        const first = engineMode ? steamKeyField : folderField;
+        first.forceActiveFocus();
+        first.selectAll();
+    }
+
+    // Saved (outside the dotfiles), then checked: Steam answers a query
+    // only with a key it knows.
+    function applySteamKey() {
+        const key = steamKeyField.text.trim();
+        if (key !== WorkshopWallpapers.apiKey)
+            WorkshopWallpapers.configure({ steamApiKey: key || null });
+        steamKeyField.text = key;
+        if (!key) {
+            steamKeyStatus = "";
+            return;
+        }
+        steamKeyStatus = "checking";
+        const xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = () => {
+            if (xhr.readyState !== XMLHttpRequest.DONE || steamKeyField.text.trim() !== key)
+                return;
+            steamKeyStatus = xhr.status === 200 ? "ok" : xhr.status === 401 || xhr.status === 403 ? "rejected" : "unreachable";
+            if (xhr.status === 200)
+                WorkshopWallpapers.fetch(true);
+        };
+        xhr.open("GET", "https://api.steampowered.com/IPublishedFileService/QueryFiles/v1/?appid=431960&numperpage=1&key=" + encodeURIComponent(key));
+        xhr.send();
+    }
+
+    // How linux-wallpaperengine draws: saved, and the wallpaper on screen
+    // drawn again with it.
+    function setEngine(changes) {
+        WorkshopWallpapers.configure(changes);
+        WallpaperEngine.restartEngine();
     }
 
     function applyFolder() {
@@ -269,113 +320,383 @@ Rectangle {
             height: 4 * card.u
         }
 
-        Label {
-            text: "WALLPAPER FOLDER"
-        }
-
-        Field {
-            id: folderField
-            placeholderText: "~/Pictures/wallpapers"
-            onAccepted: card.applyFolder()
-            onTextEdited: card.folderStatus = ""
-            KeyNavigation.tab: commandField
-        }
-
-        Note {
-            text: card.folderStatus === "checking" ? "Looking for it…"
-                : card.folderStatus === "missing" ? "There's no folder there yet."
-                : card.folderStatus === "failed" ? "Couldn't create that folder."
-                : card.folderStatus === "relative" ? "Use a full path, or one starting with ~/"
-                : card.folderEdited ? "Enter to use this folder"
-                : (card.wallpaperCount === 1 ? "1 wallpaper" : card.wallpaperCount + " wallpapers") + " here. Wallhaven downloads are saved here too."
-            color: card.folderStatus === "missing" || card.folderStatus === "failed" || card.folderStatus === "relative" ? Colors.error : card.muted
-        }
-
-        Chip {
-            visible: card.folderStatus === "missing"
-            label: "Create it and use it"
-            onClicked: card.createFolder()
-        }
-
-        Item {
-            width: 1
-            height: 8 * card.u
-        }
-
-        Label {
-            text: "WALLPAPER COMMAND"
-        }
-
-        Field {
-            id: commandField
-            placeholderText: "Empty: Quickshell draws the wallpaper"
-            font.family: "monospace"
-            onAccepted: card.applyCommand()
-            onTextEdited: card.commandStatus = ""
-            KeyNavigation.tab: keyField
-        }
-
-        Note {
-            text: card.commandStatus === "running" ? "Trying it on the wallpaper on screen…"
-                : card.commandStatus === "ok" ? "It worked on the wallpaper on screen."
-                : card.commandStatus === "failed" ? "It failed: " + card.commandMessage
-                : card.commandEdited ? (commandField.text.trim() ? "Enter to use this command" : "Enter to let Quickshell draw the wallpaper again")
-                : SettingsConfig.wallpaperCommand ? "Setting a wallpaper runs this, with {} as the file."
-                : "To use your own wallpaper tool, e.g. swww img {} ({} is the file). Empty, Quickshell draws it, with transitions and videos."
-            color: card.commandStatus === "failed" ? Colors.error : card.commandStatus === "ok" ? card.accent : card.muted
-        }
-
-        Item {
-            width: 1
-            height: 8 * card.u
-        }
-
-        Label {
-            text: "WALLHAVEN API KEY"
-        }
-
-        Item {
+        // ── The Wallpaper Engine tab's ──
+        Column {
             width: parent.width
-            height: keyField.height
+            spacing: 8 * card.u
+            visible: card.engineMode
 
-            Field {
-                id: keyField
-                width: parent.width - eye.width - 8 * card.u
-                placeholderText: "Optional"
-                echoMode: card.showKey ? TextInput.Normal : TextInput.Password
-                passwordCharacter: "•"
-                onAccepted: card.applyKey()
-                onTextEdited: card.keyStatus = ""
-                KeyNavigation.tab: folderField
+            Label {
+                text: "STEAM WEB API KEY"
             }
 
-            ClickableRect {
-                id: eye
-                anchors.right: parent.right
-                width: 40 * card.u
-                height: 40 * card.u
-                radius: DesktopTheme.rad(12) * card.u
-                color: eye.hovered ? Colors.withAlpha(card.ink, 0.12) : Colors.withAlpha(card.ink, 0.06)
-                cursorShape: Qt.PointingHandCursor
-                onClicked: card.showKey = !card.showKey
+            Item {
+                width: parent.width
+                height: steamKeyField.height
 
-                Glyph {
-                    anchors.centerIn: parent
-                    text: card.showKey ? "visibility_off" : "visibility"
-                    font.pixelSize: 18 * card.u
-                    color: card.ink
+                Field {
+                    id: steamKeyField
+                    width: parent.width - steamEye.width - 8 * card.u
+                    placeholderText: "To browse the Workshop"
+                    echoMode: card.showKey ? TextInput.Normal : TextInput.Password
+                    passwordCharacter: "•"
+                    onAccepted: card.applySteamKey()
+                    onTextEdited: card.steamKeyStatus = ""
+                }
+
+                ClickableRect {
+                    id: steamEye
+                    anchors.right: parent.right
+                    width: 40 * card.u
+                    height: 40 * card.u
+                    radius: DesktopTheme.rad(12) * card.u
+                    color: steamEye.hovered ? Colors.withAlpha(card.ink, 0.12) : Colors.withAlpha(card.ink, 0.06)
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: card.showKey = !card.showKey
+
+                    Glyph {
+                        anchors.centerIn: parent
+                        text: card.showKey ? "visibility_off" : "visibility"
+                        font.pixelSize: 18 * card.u
+                        color: card.ink
+                    }
                 }
             }
+
+            Note {
+                text: card.steamKeyStatus === "checking" ? "Asking Steam…"
+                    : card.steamKeyStatus === "ok" ? "Steam knows this key."
+                    : card.steamKeyStatus === "rejected" ? "Steam doesn't accept this key."
+                    : card.steamKeyStatus === "unreachable" ? "Saved, but Steam couldn't be reached to check it."
+                    : card.steamKeyEdited ? (steamKeyField.text.trim() ? "Enter to save the key" : "Enter to remove the key")
+                    : "From steamcommunity.com/dev/apikey. Kept in ~/.local/share/wallpaper-engine/config.json, outside your dotfiles."
+                color: card.steamKeyStatus === "ok" ? card.accent : card.steamKeyStatus === "rejected" ? Colors.error : card.muted
+            }
+
+            Item {
+                width: 1
+                height: 8 * card.u
+            }
+
+            Label {
+                text: "SUBSCRIBING"
+            }
+
+            Note {
+                text: card.sdkStatus === "fetching" ? "Fetching Valve's Steamworks library…"
+                    : card.sdkStatus === "failed" ? "Couldn't fetch it: " + WorkshopWallpapers.sdkError
+                    : WorkshopWallpapers.sdkInstalled ? "Steam downloads what you subscribe to here, as it would for Wallpaper Engine itself: it needs the Steam client running and logged in."
+                    : "Subscribing goes through the Steam client with Valve's Steamworks library (libsteam_api.so), which isn't here yet."
+                color: card.sdkStatus === "failed" ? Colors.error : card.muted
+            }
+
+            Chip {
+                visible: WorkshopWallpapers.sdkInstalled === false && card.sdkStatus !== "fetching"
+                label: "Fetch it (from crates.io, hash-checked)"
+                onClicked: {
+                    card.sdkStatus = "fetching";
+                    WorkshopWallpapers.fetchSdk(ok => card.sdkStatus = ok ? "" : "failed");
+                }
+            }
+
+            Item {
+                width: 1
+                height: 8 * card.u
+            }
+
+            Label {
+                text: "LINUX-WALLPAPERENGINE"
+            }
+
+            Note {
+                visible: WorkshopWallpapers.playerInstalled === false
+                text: "linux-wallpaperengine isn't installed (AUR: linux-wallpaperengine-git): only a still of each wallpaper is shown."
+                color: Colors.error
+            }
+
+            Flow {
+                width: parent.width
+                spacing: 6 * card.u
+
+                StyledText {
+                    width: 70 * card.u
+                    height: 28 * card.u
+                    verticalAlignment: Text.AlignVCenter
+                    text: "Frame rate"
+                    font.pixelSize: 12 * card.u
+                    color: card.ink
+                }
+
+                Repeater {
+                    model: [15, 24, 30, 60]
+
+                    ClickableRect {
+                        id: fpsOption
+
+                        required property int modelData
+                        readonly property bool active: WorkshopWallpapers.fps === modelData
+
+                        width: fpsText.implicitWidth + 22 * card.u
+                        height: 28 * card.u
+                        radius: DesktopTheme.rad(14) * card.u
+                        color: active ? card.accent : fpsOption.hovered ? Colors.withAlpha(card.ink, 0.12) : Colors.withAlpha(card.ink, 0.06)
+                        border.width: active ? 0 : 1
+                        border.color: Colors.withAlpha(card.ink, 0.12)
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: card.setEngine({ fps: fpsOption.modelData })
+
+                        StyledText {
+                            id: fpsText
+                            anchors.centerIn: parent
+                            text: fpsOption.modelData + " fps"
+                            font.pixelSize: 12 * card.u
+                            font.weight: Font.DemiBold
+                            color: fpsOption.active ? card.accentInk : card.ink
+                        }
+                    }
+                }
+            }
+
+            Flow {
+                width: parent.width
+                spacing: 6 * card.u
+
+                StyledText {
+                    width: 70 * card.u
+                    height: 28 * card.u
+                    verticalAlignment: Text.AlignVCenter
+                    text: "Sound"
+                    font.pixelSize: 12 * card.u
+                    color: card.ink
+                }
+
+                Repeater {
+                    model: [0, 15, 30, 60]
+
+                    ClickableRect {
+                        id: soundOption
+
+                        required property int modelData
+                        readonly property bool active: WorkshopWallpapers.volume === modelData
+
+                        width: soundText.implicitWidth + 22 * card.u
+                        height: 28 * card.u
+                        radius: DesktopTheme.rad(14) * card.u
+                        color: active ? card.accent : soundOption.hovered ? Colors.withAlpha(card.ink, 0.12) : Colors.withAlpha(card.ink, 0.06)
+                        border.width: active ? 0 : 1
+                        border.color: Colors.withAlpha(card.ink, 0.12)
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: card.setEngine({ volume: soundOption.modelData })
+
+                        StyledText {
+                            id: soundText
+                            anchors.centerIn: parent
+                            text: soundOption.modelData === 0 ? "Off" : soundOption.modelData + "%"
+                            font.pixelSize: 12 * card.u
+                            font.weight: Font.DemiBold
+                            color: soundOption.active ? card.accentInk : card.ink
+                        }
+                    }
+                }
+            }
+
+            Flow {
+                width: parent.width
+                spacing: 6 * card.u
+
+                StyledText {
+                    width: 70 * card.u
+                    height: 28 * card.u
+                    verticalAlignment: Text.AlignVCenter
+                    text: "Scaling"
+                    font.pixelSize: 12 * card.u
+                    color: card.ink
+                }
+
+                Repeater {
+                    model: [{ mode: "stretch", label: "Stretch" }, { mode: "fill", label: "Fill" }]
+
+                    ClickableRect {
+                        id: scalingOption
+
+                        required property var modelData
+                        readonly property bool active: WorkshopWallpapers.scaling === modelData.mode
+
+                        width: scalingText.implicitWidth + 22 * card.u
+                        height: 28 * card.u
+                        radius: DesktopTheme.rad(14) * card.u
+                        color: active ? card.accent : scalingOption.hovered ? Colors.withAlpha(card.ink, 0.12) : Colors.withAlpha(card.ink, 0.06)
+                        border.width: active ? 0 : 1
+                        border.color: Colors.withAlpha(card.ink, 0.12)
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: WorkshopWallpapers.setScaling(scalingOption.modelData.mode)
+
+                        StyledText {
+                            id: scalingText
+                            anchors.centerIn: parent
+                            text: scalingOption.modelData.label
+                            font.pixelSize: 12 * card.u
+                            font.weight: Font.DemiBold
+                            color: scalingOption.active ? card.accentInk : card.ink
+                        }
+                    }
+                }
+            }
+
+            Note {
+                text: "Stretch shows all of a wallpaper made for another screen shape, as Wallpaper Engine does on Windows; Fill keeps its proportions and cuts the edges. It pauses while every screen is covered by windows, as videos do. Sound mutes itself while other apps play."
+            }
+
+            Item {
+                width: 1
+                height: 8 * card.u
+            }
+        }
+
+        // ── Everything else ──
+        Column {
+            width: parent.width
+            spacing: 8 * card.u
+            visible: !card.engineMode
+
+            Label {
+                text: "WALLPAPER FOLDER"
+            }
+
+            Field {
+                id: folderField
+                placeholderText: "~/Pictures/wallpapers"
+                onAccepted: card.applyFolder()
+                onTextEdited: card.folderStatus = ""
+                KeyNavigation.tab: commandField
+            }
+
+            Note {
+                text: card.folderStatus === "checking" ? "Looking for it…"
+                    : card.folderStatus === "missing" ? "There's no folder there yet."
+                    : card.folderStatus === "failed" ? "Couldn't create that folder."
+                    : card.folderStatus === "relative" ? "Use a full path, or one starting with ~/"
+                    : card.folderEdited ? "Enter to use this folder"
+                    : (card.wallpaperCount === 1 ? "1 wallpaper" : card.wallpaperCount + " wallpapers") + " here. Wallhaven downloads are saved here too."
+                color: card.folderStatus === "missing" || card.folderStatus === "failed" || card.folderStatus === "relative" ? Colors.error : card.muted
+            }
+
+            Chip {
+                visible: card.folderStatus === "missing"
+                label: "Create it and use it"
+                onClicked: card.createFolder()
+            }
+
+            Item {
+                width: 1
+                height: 8 * card.u
+            }
+
+            Label {
+                text: "WALLPAPER COMMAND"
+            }
+
+            Field {
+                id: commandField
+                placeholderText: "Empty: Quickshell draws the wallpaper"
+                font.family: "monospace"
+                onAccepted: card.applyCommand()
+                onTextEdited: card.commandStatus = ""
+                KeyNavigation.tab: keyField
+            }
+
+            Note {
+                text: card.commandStatus === "running" ? "Trying it on the wallpaper on screen…"
+                    : card.commandStatus === "ok" ? "It worked on the wallpaper on screen."
+                    : card.commandStatus === "failed" ? "It failed: " + card.commandMessage
+                    : card.commandEdited ? (commandField.text.trim() ? "Enter to use this command" : "Enter to let Quickshell draw the wallpaper again")
+                    : SettingsConfig.wallpaperCommand ? "Setting a wallpaper runs this, with {} as the file."
+                    : "To use your own wallpaper tool, e.g. swww img {} ({} is the file). Empty, Quickshell draws it, with transitions and videos."
+                color: card.commandStatus === "failed" ? Colors.error : card.commandStatus === "ok" ? card.accent : card.muted
+            }
+
+            Item {
+                width: 1
+                height: 8 * card.u
+            }
+
+            Label {
+                text: "WALLHAVEN API KEY"
+            }
+
+            Item {
+                width: parent.width
+                height: keyField.height
+
+                Field {
+                    id: keyField
+                    width: parent.width - eye.width - 8 * card.u
+                    placeholderText: "Optional"
+                    echoMode: card.showKey ? TextInput.Normal : TextInput.Password
+                    passwordCharacter: "•"
+                    onAccepted: card.applyKey()
+                    onTextEdited: card.keyStatus = ""
+                    KeyNavigation.tab: folderField
+                }
+
+                ClickableRect {
+                    id: eye
+                    anchors.right: parent.right
+                    width: 40 * card.u
+                    height: 40 * card.u
+                    radius: DesktopTheme.rad(12) * card.u
+                    color: eye.hovered ? Colors.withAlpha(card.ink, 0.12) : Colors.withAlpha(card.ink, 0.06)
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: card.showKey = !card.showKey
+
+                    Glyph {
+                        anchors.centerIn: parent
+                        text: card.showKey ? "visibility_off" : "visibility"
+                        font.pixelSize: 18 * card.u
+                        color: card.ink
+                    }
+                }
+            }
+
+            Note {
+                text: card.keyStatus === "checking" ? "Asking Wallhaven…"
+                    : card.keyStatus === "ok" ? "Wallhaven knows this key: NSFW results are available."
+                    : card.keyStatus === "rejected" ? "Wallhaven doesn't accept this key."
+                    : card.keyStatus === "unreachable" ? "Saved, but Wallhaven couldn't be reached to check it."
+                    : card.keyEdited ? (keyField.text.trim() ? "Enter to save the key" : "Enter to remove the key")
+                    : "Optional. It unlocks NSFW results and your account's filters; find it at wallhaven.cc/settings/account"
+                color: card.keyStatus === "ok" ? card.accent : card.keyStatus === "rejected" ? Colors.error : card.muted
+            }
+
+            Item {
+                width: 1
+                height: 8 * card.u
+            }
+        }
+
+        Label {
+            text: "LOOK"
+        }
+
+        PickerOptions {
+            width: parent.width
+            u: card.u
+            ink: card.ink
+            muted: card.muted
+            accent: card.accent
+            accentInk: card.accentInk
+            options: [
+                { key: "deck", label: "Deck of swatches", icon: "style" },
+                { key: "fan", label: "Fan from a hub", icon: "pie_chart" }
+            ]
+            value: SettingsConfig.wallpaperPickerDesign === "fan" ? "fan" : "deck"
+            onPicked: key => card.designPicked(key)
         }
 
         Note {
-            text: card.keyStatus === "checking" ? "Asking Wallhaven…"
-                : card.keyStatus === "ok" ? "Wallhaven knows this key: NSFW results are available."
-                : card.keyStatus === "rejected" ? "Wallhaven doesn't accept this key."
-                : card.keyStatus === "unreachable" ? "Saved, but Wallhaven couldn't be reached to check it."
-                : card.keyEdited ? (keyField.text.trim() ? "Enter to save the key" : "Enter to remove the key")
-                : "Optional. It unlocks NSFW results and your account's filters; find it at wallhaven.cc/settings/account"
-            color: card.keyStatus === "ok" ? card.accent : card.keyStatus === "rejected" ? Colors.error : card.muted
+            text: SettingsConfig.wallpaperPickerDesign === "fan"
+                ? "Blades of whole wallpapers open from a dial on the right edge; the one in front is widest. D switches."
+                : "Paint-chip cards dressed in each wallpaper's colours, held as a hand. D switches."
         }
 
         Item {
@@ -387,68 +708,28 @@ Rectangle {
             text: "SETTING A WALLPAPER"
         }
 
-        // The whole row flips the switch.
-        ClickableRect {
-            id: animateRow
-
-            readonly property bool checked: SettingsConfig.wallpaperAnimateChoice
-
+        PickerOptions {
             width: parent.width
-            height: 40 * card.u
-            radius: DesktopTheme.rad(12) * card.u
-            color: animateRow.hovered ? Colors.withAlpha(card.ink, 0.1) : Colors.withAlpha(card.ink, 0.06)
-            border.width: 1
-            border.color: Colors.withAlpha(card.ink, 0.12)
-            cursorShape: Qt.PointingHandCursor
-            onClicked: SettingsConfig.wallpaperAnimateChoice = !SettingsConfig.wallpaperAnimateChoice
-
-            StyledText {
-                anchors.left: parent.left
-                anchors.leftMargin: 14 * card.u
-                anchors.right: track.left
-                anchors.rightMargin: 12 * card.u
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Grow the chosen card into the wallpaper"
-                elide: Text.ElideRight
-                font.pixelSize: 13 * card.u
-                color: card.ink
-            }
-
-            // The switch, as round as the theme's controls.
-            Rectangle {
-                id: track
-                anchors.right: parent.right
-                anchors.rightMargin: 8 * card.u
-                anchors.verticalCenter: parent.verticalCenter
-                width: 42 * card.u
-                height: 24 * card.u
-                radius: Math.min(height / 2, animateRow.radius)
-                color: animateRow.checked ? card.accent : Colors.withAlpha(card.ink, 0.16)
-
-                Behavior on color {
-                    ColorAnimation { duration: 160 }
-                }
-
-                Rectangle {
-                    readonly property real inset: 3 * card.u
-
-                    x: animateRow.checked ? parent.width - width - inset : inset
-                    y: inset
-                    width: parent.height - inset * 2
-                    height: width
-                    radius: Math.max(0, track.radius - inset)
-                    color: animateRow.checked ? card.accentInk : card.ink
-
-                    Behavior on x {
-                        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
-                    }
-                }
-            }
+            u: card.u
+            ink: card.ink
+            muted: card.muted
+            accent: card.accent
+            accentInk: card.accentInk
+            options: [
+                { key: "grow", label: "Grow in", icon: "open_in_full" },
+                { key: "transition", label: "Transition", icon: "animation" },
+                { key: "stay", label: "Stay open", icon: "push_pin" }
+            ]
+            value: SettingsConfig.wallpaperChoice
+            onPicked: key => SettingsConfig.wallpaperSetStyle = key
         }
 
         Note {
-            text: animateRow.checked ? "The card comes to the middle of the screen and grows into the wallpaper, then the picker closes."
-                : "The wallpaper changes straight away and the deck stays open, for more browsing."
+            text: SettingsConfig.wallpaperChoice === "transition"
+                ? "The picker closes first, then the wallpaper changes with the desktop theme's transition, in plain view."
+                : SettingsConfig.wallpaperChoice === "stay"
+                ? "The wallpaper changes straight away under the picker, which stays open for more browsing."
+                : "The chosen one grows into the wallpaper, then the picker closes."
         }
     }
 }

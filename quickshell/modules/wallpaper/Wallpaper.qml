@@ -21,10 +21,13 @@ import qs.settings
 // and the picker's own accents take on its colours, so browsing is trying
 // each wallpaper on.
 //
-// Sources: Local (the wallpaper folder), Favourites (the hearted ones) and
+// Sources: Local (the wallpaper folder), Favourites (the hearted ones),
 // Wallhaven (search results fetched page by page as you reach the end;
 // setting one downloads it first; their cards wear the colours Wallhaven
-// reports for the image). Local cards sort by name, by colour (round the
+// reports for the image) and Wallpaper Engine (services/WorkshopWallpapers):
+// the ones installed from Steam, drawn live by linux-wallpaperengine, or the
+// Steam Workshop to browse, where setting one subscribes to it and waits
+// for Steam to download it (I switches between the two). Local cards sort by name, by colour (round the
 // hue wheel: the deck becomes a spectrum) or newest first. The ribbon under
 // the header is the whole deck in colour: hover for a glimpse, click or
 // drag to go there. The gear opens the settings: the wallpaper folder
@@ -34,21 +37,30 @@ import qs.settings
 // videos and animated GIF/WebP wallpapers in the preview and in the card
 // in front, instead of a still of them.
 //
-// Choosing a card: it leaves the hand for the middle of the screen while
-// the rest of the hand is put away, lights up as it's set, then its
-// picture grows into the wallpaper and the picker goes, over the
-// wallpaper itself. A Wallhaven result waits in the middle while it
-// downloads (Esc sends it back to the deck). With that turned off in the
-// settings (wallpaperAnimateChoice), a card is set straight away and the
-// deck stays open for more browsing.
+// Two looks (SettingsConfig.wallpaperPickerDesign, the gear's settings, or
+// D): the deck above, or the fan, after skwd-wall's: blades of whole
+// wallpapers opening leftwards from a numbered dial on the right edge
+// (FanHub), each a slit onto its wallpaper at full-screen size (FanWedge),
+// the one in front widest and the rest narrowing towards the dial's top and
+// bottom; browsing turns the fan.
 //
-// Keys: ←→ browse, Home/End, PgUp/PgDn, R a random card, Enter set, F
+// Choosing (SettingsConfig.wallpaperChoice): "grow" — a card leaves the
+// hand for the middle of the screen while the rest of the hand is put
+// away, lights up as it's set, then its picture grows into the wallpaper
+// and the picker goes, over the wallpaper itself (in the fan, the blade in
+// front opens over the screen); a Wallhaven result waits in the middle
+// while it downloads (Esc sends it back to the deck). "transition" — the
+// picker closes first and the wallpaper is set as it's gone, so its
+// transition plays in plain view (a download is set when it's in).
+// "stay" — set straight away, the picker stays open for more browsing.
+//
+// Keys: ←→ (↑↓) browse, Home/End, PgUp/PgDn, R a random card, Enter set, F
 // favourite, S sort, Space peek (hold, or tap to keep: the deck steps aside
-// for a clear look), V live preview, Tab next source, / search (Wallhaven),
-// Esc close.
-// Mouse: wheel or drag anywhere to browse, click a card to bring it to the
-// front, click the front card (or double-click any) to set it, click the
-// picture itself to peek.
+// for a clear look), V live preview, D deck/fan, Tab next source, / search
+// (Wallhaven, the Workshop), I installed/Workshop (Wallpaper Engine), Esc
+// close. Mouse: wheel or drag anywhere to browse (up and down in the fan),
+// click a card or blade to bring it to the front, click the front card (or
+// double-click any) to set it, click the picture itself to peek.
 //
 // Loaded per opening (shell.qml's wallpaperLoader) and destroyed once
 // closed, so its pictures don't stay in memory. Every opening starts on
@@ -61,11 +73,19 @@ Item {
     property bool settingsOpen: false
 
     // ── What's in the deck ───────────────────────────────────────────────
-    // Source: "local", "favorites" or "wallhaven".
+    // Source: "local", "favorites", "wallhaven" or "engine".
     property string mode: "local"
-    readonly property var modes: ["local", "favorites", "wallhaven"]
+    readonly property var modes: ["local", "favorites", "wallhaven", "engine"]
     readonly property bool favoritesOnly: mode === "favorites"
-    readonly property bool online: mode === "wallhaven"
+    // The wallpaper folder's files (Local and Favourites).
+    readonly property bool localFiles: mode === "local" || mode === "favorites"
+    readonly property bool wallhaven: mode === "wallhaven"
+    readonly property bool engine: mode === "engine"
+    // Wallpaper Engine's two halves: "installed" or "workshop".
+    property string engineSource: "installed"
+    readonly property bool workshop: engine && engineSource === "workshop"
+    // Results from the internet, a page at a time.
+    readonly property bool online: wallhaven || workshop
     readonly property string sort: WallpaperSwatches.sort
     readonly property var sorts: ["name", "colour", "newest"]
 
@@ -75,9 +95,22 @@ Item {
     // ...in the chosen order (set by resort(): the colour sort waits for
     // the colours rather than reshuffling as each one is read).
     property var sortedWallpapers: []
+    // Installed Wallpaper Engine wallpapers (those linux-wallpaperengine
+    // can draw), as cards: { fileName: id, fileUrl, title, engine }.
+    readonly property var engineWallpapers: WorkshopWallpapers.installed.filter(w => w.drawable).map(w => ({
+                fileName: w.id,
+                fileUrl: "file://" + w.preview,
+                title: w.title,
+                modified: new Date(w.modified * 1000),
+                engine: w
+            }))
     readonly property var displayedWallpapers: {
-        if (online)
+        if (wallhaven)
             return Wallhaven.onlineWallpapers.map(w => ({ fileName: w.id, fileUrl: w.thumbUrl, fullUrl: w.fullUrl, resolution: w.resolution, colors: w.colors ?? [], favorites: w.favorites ?? 0, fileSize: w.fileSize ?? 0, item: w }));
+        if (workshop)
+            return WorkshopWallpapers.results.map(w => ({ fileName: w.id, fileUrl: w.preview, fullUrl: w.full || "", title: w.title, resolution: w.resolution, favorites: w.favorited, fileSize: w.size, workshop: w }));
+        if (engine)
+            return engineWallpapers;
         if (!favoritesOnly)
             return sortedWallpapers;
         const favs = WallpaperFavorites.favorites;
@@ -98,18 +131,29 @@ Item {
     readonly property var currentEntry: currentIndex >= 0 && currentIndex < count ? displayedWallpapers[currentIndex] : null
     readonly property string currentName: currentEntry ? currentEntry.fileName : ""
     readonly property string activeName: WallpaperEngine.current.split("/").pop()
+    // The wallpaper on screen is a Wallpaper Engine one (its name: its id).
+    readonly property bool activeEngine: WallpaperEngine.kind(WallpaperEngine.current) === "engine"
     // The card in front, kept across re-sorts and filtering.
     property string frontName: ""
     property bool modeChanging: false
+
+    // ── The look, and what choosing does ────────────────────────────────
+    // "deck" (the hand of swatch cards) or "fan" (blades from a hub).
+    readonly property string design: SettingsConfig.wallpaperPickerDesign === "fan" ? "fan" : "deck"
+    readonly property bool fan: design === "fan"
+    // "grow", "transition" or "stay" (see the top).
+    readonly property string choiceStyle: SettingsConfig.wallpaperChoice
+    // "transition": the wallpaper to set once the picker has gone.
+    property string pendingSet: ""
 
     // ── The hand ─────────────────────────────────────────────────────────
     // Design pixels scale with the screen (1920×1200 is 1).
     readonly property real u: Math.max(0.6, Math.min(width / 1920, height / 1200))
     // The deck's position: the index in front, fractional while it moves.
     property real pos: 0
-    // Cards shown on each side of the one in front, and the slots that
-    // show them (two spare: a slot changes card only out of sight).
-    readonly property int side: 7
+    // Cards (blades) shown on each side of the one in front, and the slots
+    // that show them (two spare: a slot changes card only out of sight).
+    readonly property int side: fan ? 9 : 7
     readonly property int slots: 2 * side + 3
     readonly property real cardW: 212 * u
     readonly property real cardH: gauge.implicitHeight
@@ -124,6 +168,49 @@ Item {
     readonly property real stepN: 132 * u / handR
     // Top of the card in front, at rest.
     readonly property real frontTop: pivotY - handR - lift - cardH * frontScale / 2
+
+    // ── The fan ──────────────────────────────────────────────────────────
+    // The hub on the right edge, the blades opening leftwards from it: the
+    // one in front widest (its edges leave the screen's top and bottom on
+    // the far left), each of the rest about two thirds of the one before,
+    // the last reaching nearly straight up and down from the hub.
+    readonly property real hubX: width - 66 * u
+    readonly property real hubY: height / 2
+    readonly property real fanMax: 88 * Math.PI / 180
+    readonly property real fanFocus: Math.atan(0.55 * height / Math.max(1, hubX))
+    readonly property real fanRatio: 0.68
+    // Dragging this far turns the fan by a blade.
+    readonly property real fanPitch: 110 * u
+    // Open while the picker is (folded into a line through the hub while
+    // it's dealt, or for a peek).
+    readonly property real fold: deal * (1 - peek)
+    // The blade in front opening over the whole screen as it's chosen.
+    property real fanOpen: 0
+
+    // The ray `t` blades from the middle of the one in front (its edges
+    // are at ±0.5), in radians from leftward, negative upwards.
+    function fanAngle(t) {
+        const a = Math.abs(t);
+        const F = fanFocus, M = fanMax;
+        let r = a <= 0.5 ? 2 * F * a : F + (M - F) * (1 - Math.pow(fanRatio, a - 0.5)) / (1 - Math.pow(fanRatio, side));
+        r = Math.min(r, M);
+        if (fanOpen > 0) {
+            // The one in front widens to the whole half-turn, the rest
+            // squeezed into what's left of it.
+            const Fo = F + (M - F) * fanOpen;
+            r = a <= 0.5 ? r * Fo / F : Fo + (r - F) * (M - Fo) / (M - F);
+        }
+        return (t < 0 ? -1 : 1) * r * fold;
+    }
+
+    // The preview behind shows this entry's picture (so the blade in front
+    // can give way to it: it's sharper, or moving).
+    function backdropShows(entry) {
+        if (!entry || !backdrop.ready)
+            return false;
+        const src = String(backdrop.front.source);
+        return src !== "" && (src === pictureOf(entry) || src === (entry.fullUrl ?? ""));
+    }
 
     // ── Choreography, 0..1 ───────────────────────────────────────────────
     property real shown: 0
@@ -142,8 +229,8 @@ Item {
 
     // ── The live preview ─────────────────────────────────────────────────
     readonly property bool live: SettingsConfig.wallpaperLivePreview
-    // Anything in the folder that moves (the toggle shows only then).
-    readonly property bool hasMotion: allWallpapers.some(w => w.video || w.animated)
+    // Anything in the deck that moves (the toggle shows only then).
+    readonly property bool hasMotion: engine ? !workshop && engineWallpapers.some(w => motionOf(w) !== "") : allWallpapers.some(w => w.video || w.animated)
 
     // ── Choosing (see the top) ───────────────────────────────────────────
     // The entry being chosen, null the rest of the time.
@@ -172,12 +259,92 @@ Item {
         return entry && entry.item ? Wallhaven.savePathFor(entry.item).split("/").pop() : "";
     }
 
+    // A result from the internet (Wallhaven, the Workshop).
+    function remote(entry) {
+        return !!entry && (!!entry.item || !!entry.workshop);
+    }
+
+    // Where a remote entry comes from: its downloads' state is there.
+    function fetcherOf(entry) {
+        return entry && entry.workshop ? WorkshopWallpapers : Wallhaven;
+    }
+
     function isSaved(entry) {
-        return !!entry && (!entry.item || localNames[savedName(entry)] === true);
+        if (!entry)
+            return false;
+        if (entry.workshop)
+            return WorkshopWallpapers.isInstalled(entry.fileName);
+        return !entry.item || localNames[savedName(entry)] === true;
+    }
+
+    // An entry's name as the wallpaper's: a file name, a Wallpaper Engine id.
+    function nameOf(entry) {
+        return entry.item ? savedName(entry) : entry.fileName;
+    }
+
+    function isEngine(entry) {
+        return !!entry && (!!entry.engine || !!entry.workshop);
+    }
+
+    // A wallpaper subscribed to on Steam (installed): its id, or "".
+    function subscriptionOf(entry) {
+        if (!entry)
+            return "";
+        if (entry.workshop)
+            return WorkshopWallpapers.isInstalled(entry.fileName) ? entry.fileName : "";
+        return entry.engine ? WorkshopWallpapers.subscribedId(entry.engine.dir) : "";
+    }
+
+    // Unsubscribing takes a second press (the button, or Delete): the
+    // first arms it. Not the wallpaper on the desktop (its files go).
+    property string unsubArmed: ""
+
+    function unsubscribeCurrent() {
+        const id = subscriptionOf(currentEntry);
+        if (!id || WorkshopWallpapers.unsubscribingId !== "")
+            return;
+        if (unsubArmed === id && !isActive(currentEntry)) {
+            unsubArmed = "";
+            WorkshopWallpapers.unsubscribe(id);
+        } else {
+            unsubArmed = id;
+            unsubDisarm.restart();
+        }
+    }
+
+    Timer {
+        id: unsubDisarm
+        interval: 6000
+        onTriggered: window.unsubArmed = ""
     }
 
     function isActive(entry) {
-        return !!entry && activeName === (entry.item ? savedName(entry) : entry.fileName);
+        return !!entry && activeName === nameOf(entry) && activeEngine === isEngine(entry);
+    }
+
+    // A card's name.
+    function titleOf(entry) {
+        if (!entry)
+            return "";
+        if (entry.title)
+            return entry.title;
+        return entry.item ? "wallhaven " + entry.fileName : baseName(entry.fileName);
+    }
+
+    // "Scene", "Video", "Web".
+    function engineKind(type) {
+        return type ? type.charAt(0).toUpperCase() + type.substring(1) : "";
+    }
+
+    // The still a Wallpaper Engine card shows and its colours are read
+    // from (the first time it's drawn, a full-size screenshot of it).
+    function stillOf(entry) {
+        return entry.engine.still || entry.engine.preview;
+    }
+
+    // What a card's colours are cached under.
+    function swatchKey(entry) {
+        return entry.engine ? stillOf(entry) : entry.fileName;
     }
 
     function baseName(name) {
@@ -199,6 +366,16 @@ Item {
             return "";
         if (entry.item)
             return entry.resolution + "  ·  ♥ " + compact(entry.favorites) + (entry.fileSize ? "  ·  " + bytes(entry.fileSize) : "");
+        if (entry.workshop) {
+            const w = entry.workshop;
+            return [engineKind(w.type), w.resolution, "♥ " + compact(w.favorited), w.size ? bytes(w.size) : ""].filter(x => x).join("  ·  ");
+        }
+        if (entry.engine) {
+            const w = entry.engine;
+            const e = WallpaperSwatches.entry(stillOf(entry));
+            // (A size only from a real still: previews are small squares.)
+            return [engineKind(w.type), w.rating && w.rating !== "Everyone" ? w.rating : "", e && w.still !== w.preview && e.w > 0 ? e.w + " × " + e.h : ""].filter(x => x).join("  ·  ");
+        }
         const parts = [];
         const dot = entry.fileName.lastIndexOf(".");
         if (dot > 0)
@@ -213,7 +390,7 @@ Item {
 
     // The colours a card stands for: its scheme, or Wallhaven's for it.
     function schemeOf(entry) {
-        return entry && !entry.item ? WallpaperSwatches.scheme(entry.fileName) : null;
+        return entry && !remote(entry) ? WallpaperSwatches.scheme(swatchKey(entry)) : null;
     }
 
     // The picture a card and the preview show: a video's grabbed frame (once
@@ -221,6 +398,8 @@ Item {
     function pictureOf(entry) {
         if (!entry)
             return "";
+        if (entry.engine)
+            return "file://" + stillOf(entry);
         if (!entry.video)
             return entry.fileUrl;
         const e = WallpaperSwatches.entry(entry.fileName);
@@ -229,7 +408,15 @@ Item {
 
     // What the live preview plays for a card: the file, when it moves.
     function motionOf(entry) {
-        return entry && !entry.item && (entry.video || entry.animated) ? entry.fileUrl : "";
+        if (entry && entry.engine) {
+            // A video wallpaper's video; a scene's animated preview, while
+            // there's no full-size still of it (it's small).
+            const w = entry.engine;
+            if (w.type === "video" && w.file)
+                return "file://" + w.dir + "/" + w.file;
+            return /\.gif$/i.test(w.preview) && w.still === w.preview ? "file://" + w.preview : "";
+        }
+        return entry && !remote(entry) && (entry.video || entry.animated) ? entry.fileUrl : "";
     }
 
     function swatchOf(entry) {
@@ -237,7 +424,9 @@ Item {
             return "";
         if (entry.item)
             return entry.colors && entry.colors.length > 0 ? String(WallpaperSwatches.dressFrom(entry.colors).accent) : "";
-        return WallpaperSwatches.swatch(entry.fileName);
+        if (entry.workshop)
+            return "";
+        return WallpaperSwatches.swatch(swatchKey(entry));
     }
 
     // ── The list ─────────────────────────────────────────────────────────
@@ -280,6 +469,13 @@ Item {
         reshuffle(resort);
     }
 
+    // The other look: the one shown is put away, and the new one dealt.
+    function setDesign(d) {
+        if (d === design || choosing)
+            return;
+        reshuffle(() => SettingsConfig.wallpaperPickerDesign = d);
+    }
+
     function setMode(m) {
         if (m === mode)
             return;
@@ -288,8 +484,36 @@ Item {
             mode = m;
             if (m === "wallhaven" && Wallhaven.onlineWallpapers.length === 0 && !Wallhaven.isFetchingOnline)
                 Wallhaven.fetchWallhaven(true);
+            if (m === "engine")
+                enterEngine();
             Qt.callLater(refocus);
         });
+    }
+
+    // Wallpaper Engine: what's installed is listed again (Steam may have
+    // downloaded more), the Workshop's first page fetched.
+    function enterEngine() {
+        WorkshopWallpapers.refresh();
+        if (workshop && WorkshopWallpapers.results.length === 0 && !WorkshopWallpapers.fetching)
+            WorkshopWallpapers.fetch(true);
+    }
+
+    function setEngineSource(src) {
+        if (src === engineSource && engine)
+            return;
+        reshuffle(() => {
+            modeChanging = true;
+            engineSource = src;
+            mode = "engine";
+            enterEngine();
+            Qt.callLater(refocus);
+        });
+    }
+
+    // Colours for the installed Wallpaper Engine cards, read from their
+    // stills like any wallpaper's.
+    function readEngineColours() {
+        WallpaperSwatches.ensure(engineWallpapers.map(w => ({ fileName: stillOf(w), modified: null })), "engine");
     }
 
     // After the list changes: a new source (or a first list) starts on the
@@ -360,24 +584,40 @@ Item {
     }
 
     // ── Acting on the card in front ──────────────────────────────────────
-    // Sets it, and the card is chosen (see the top), or with that turned
-    // off it's just set and the picker stays open. A Wallhaven result is
-    // downloaded first (once; a saved one is set from disk).
+    // Sets it, and the card is chosen (see the top), or the picker goes
+    // first for the transition, or it's just set and the picker stays
+    // open. A Wallhaven result is downloaded first (once; a saved one is
+    // set from disk).
     function pickCurrent() {
         const e = currentEntry;
         if (!e || isActive(e) || choosing || closing)
             return;
-        const downloading = Wallhaven.downloadingWallpaperId;
+        const downloading = fetcherOf(e).downloadingWallpaperId;
         // Another one is downloading.
-        if (e.item && !isSaved(e) && downloading !== "" && downloading !== e.fileName)
+        if (remote(e) && !isSaved(e) && downloading !== "" && downloading !== e.fileName)
             return;
+        if (choiceStyle === "transition") {
+            leaveAndSet(e, downloading);
+            return;
+        }
         // Chosen first: the wallpaper under it then changes without its
         // transition (see WallpaperEngine.pickerCovers). A video waits till
         // the card's in the middle (arrived()).
-        const animate = SettingsConfig.wallpaperAnimateChoice;
+        const animate = choiceStyle === "grow";
         if (animate)
             choose(e);
-        if (!e.item) {
+        if (e.engine) {
+            WallpaperEngine.set(e.engine.dir);
+        } else if (e.workshop) {
+            // Installed already, or subscribed to and set once Steam has
+            // downloaded it.
+            if (isSaved(e)) {
+                WallpaperEngine.set(WorkshopWallpapers.byId[e.fileName].dir);
+            } else if (downloading === "") {
+                lastDownload = e.fileName;
+                WorkshopWallpapers.subscribeAndSet(e.workshop);
+            }
+        } else if (!e.item) {
             if (!animate || !e.video)
                 WallpaperEngine.set(e.fileUrl);
         } else if (isSaved(e)) {
@@ -388,11 +628,64 @@ Item {
         }
     }
 
+    // "transition": the picker goes first, and the wallpaper is set the
+    // moment it's gone (closeAnim), so its transition plays in plain view.
+    // One still to download is fetched meanwhile and set once it's in,
+    // after the picker has gone anyway.
+    function leaveAndSet(e, downloading) {
+        let path = "";
+        if (e.engine) {
+            path = e.engine.dir;
+        } else if (e.workshop) {
+            if (isSaved(e)) {
+                path = WorkshopWallpapers.byId[e.fileName].dir;
+            } else if (downloading === "") {
+                lastDownload = e.fileName;
+                WorkshopWallpapers.subscribeAndSet(e.workshop);
+            }
+        } else if (!e.item) {
+            path = e.fileUrl;
+        } else if (isSaved(e)) {
+            path = Wallhaven.savePathFor(e.item);
+        } else if (downloading === "") {
+            lastDownload = e.fileName;
+            Wallhaven.downloadAndSetWallpaper(e.item);
+        }
+        pendingSet = path;
+        // A video playing in the preview is let go now, while the picker
+        // fades, rather than as it's destroyed in the middle of the
+        // transition (unloading a player stalls the shell for a moment).
+        motionTimer.stop();
+        backdrop.motion = "";
+        backdrop.playing = "";
+        if (settingsOpen)
+            setSettingsOpen(false);
+        close();
+    }
+
+    // Sets what leaveAndSet() left to set (as the picker goes, or if it's
+    // opened again before it has).
+    function flushPending() {
+        if (pendingSet === "")
+            return;
+        const p = pendingSet;
+        pendingSet = "";
+        WallpaperEngine.set(p);
+    }
+
+    // On to the chosen one's last move (the fan's, or the deck's).
+    function startBloom() {
+        if (fan)
+            fanBloomAnim.restart();
+        else
+            bloomAnim.restart();
+    }
+
     // The wallpaper on screen is this entry's (read from the engine, not
     // activeName, which may lag inside the engine's change handlers).
     function isSet(entry) {
         const name = WallpaperEngine.current.split("/").pop();
-        return !!entry && name === (entry.item ? savedName(entry) : entry.fileName);
+        return !!entry && name === nameOf(entry) && (WallpaperEngine.kind(WallpaperEngine.current) === "engine") === isEngine(entry);
     }
 
     // The slot holding an entry, if it's in the hand.
@@ -429,6 +722,11 @@ Item {
         backdropTimer.stop();
         hiresTimer.stop();
         motionTimer.stop();
+        if (fan) {
+            // The blades open again for it.
+            peekKept = false;
+            peekHeld = false;
+        }
         const from = slotOf(e) ?? frontPlace();
         flight.x = from.x;
         flight.y = from.y;
@@ -458,7 +756,10 @@ Item {
         awaiting = false;
         settling = false;
         chosen = e;
-        riseAnim.restart();
+        if (fan)
+            fanRiseAnim.restart();
+        else
+            riseAnim.restart();
     }
 
     // In the middle: on to the wallpaper, or wait for the download, or
@@ -471,7 +772,7 @@ Item {
             if (WallpaperEngine.external)
                 settled();
         } else if (isSet(chosen)) {
-            bloomAnim.restart();
+            startBloom();
         } else {
             awaiting = true;
         }
@@ -482,7 +783,7 @@ Item {
             return;
         settling = false;
         settleTimer.stop();
-        bloomAnim.restart();
+        startBloom();
     }
 
     // The picture fills the screen: the picker goes once the wallpaper
@@ -497,13 +798,22 @@ Item {
 
     // Back into the hand (its download failed, or Esc while it waited).
     function returnCard() {
-        if (!choosing || backAnim.running)
+        if (!choosing || backAnim.running || fanBackAnim.running)
             return;
+        // Steam carries on downloading it; it's just not set when done.
+        if (chosen.workshop)
+            WorkshopWallpapers.cancelDownload();
         riseAnim.stop();
         bloomAnim.stop();
         awaiting = false;
         settling = false;
         place(currentIndex);
+        if (fan) {
+            fanRiseAnim.stop();
+            fanBloomAnim.stop();
+            fanBackAnim.restart();
+            return;
+        }
         const to = frontPlace();
         backAnim.toX = to.x;
         backAnim.toY = to.y;
@@ -515,6 +825,10 @@ Item {
         riseAnim.stop();
         bloomAnim.stop();
         backAnim.stop();
+        fanRiseAnim.stop();
+        fanBloomAnim.stop();
+        fanBackAnim.stop();
+        fanOpen = 0;
         revealTimer.stop();
         chosen = null;
         awaiting = false;
@@ -528,7 +842,7 @@ Item {
     }
 
     function toggleFavorite(name) {
-        if (name && !online)
+        if (name && localFiles)
             WallpaperFavorites.toggle(name);
     }
 
@@ -547,8 +861,10 @@ Item {
     // ── Opening and closing ──────────────────────────────────────────────
     function open() {
         if (visible) {
-            // Reopened while the close animation plays.
+            // Reopened while the close animation plays (what was picked
+            // for the transition is set now).
             closeAnim.stop();
+            flushPending();
             if (choosing) {
                 resetChoice();
                 place(currentIndex);
@@ -573,7 +889,9 @@ Item {
 
     Component.onDestruction: {
         dying = true;
+        flushPending();
         Wallhaven.resetSearch();
+        WorkshopWallpapers.resetSearch();
         if (WallpaperEngine.pickerCovers === Screen.name)
             WallpaperEngine.pickerCovers = "";
     }
@@ -582,6 +900,9 @@ Item {
         if (!visible)
             return;
         resetChoice();
+        // A Workshop failure from an earlier opening (Steam not running
+        // then) isn't news now.
+        WorkshopWallpapers.clearErrors();
         peekKept = false;
         peekHeld = false;
         settingsOpen = false;
@@ -607,6 +928,14 @@ Item {
         if (!dying)
             Qt.callLater(refocus);
     }
+    onEngineWallpapersChanged: {
+        if (engine && !dying)
+            readEngineColours();
+    }
+    onEngineChanged: {
+        if (engine)
+            readEngineColours();
+    }
     onLiveChanged: {
         if (choosing)
             return;
@@ -620,6 +949,10 @@ Item {
             WallpaperEngine.pickerCovers = "";
     }
     onCurrentEntryChanged: {
+        unsubArmed = "";
+        // The failure note belongs to the card it happened on.
+        if (!currentEntry || currentEntry.fileName !== lastDownload)
+            WorkshopWallpapers.clearErrors();
         // A chosen card keeps the preview as it is.
         if (choosing)
             return;
@@ -630,16 +963,18 @@ Item {
         backdrop.motionPaused = backdrop.playing !== motionOf(currentEntry);
         motionTimer.restart();
         // The next page of results as the end comes into view.
-        if (online && currentIndex >= count - 8)
+        if (wallhaven && currentIndex >= count - 8)
             Wallhaven.fetchNextPage();
+        if (workshop && currentIndex >= count - 8)
+            WorkshopWallpapers.fetchNext();
         // Colours for the cards in hand first.
         if (!online && WallpaperSwatches.scanning) {
             const names = [];
             for (let d = 0; d <= side; d++) {
                 for (const i of d === 0 ? [currentIndex] : [currentIndex - d, currentIndex + d]) {
                     const e = displayedWallpapers[i];
-                    if (e && !WallpaperSwatches.entry(e.fileName))
-                        names.push(e.fileName);
+                    if (e && !WallpaperSwatches.entry(swatchKey(e)))
+                        names.push(swatchKey(e));
                 }
             }
             WallpaperSwatches.prioritize(names);
@@ -653,7 +988,7 @@ Item {
         function onCurrentChanged() {
             if (window.awaiting && window.isSet(window.chosen)) {
                 window.awaiting = false;
-                bloomAnim.restart();
+                window.startBloom();
             }
         }
 
@@ -677,7 +1012,17 @@ Item {
 
         // A chosen Wallhaven result whose download failed goes back.
         function onDownloadingWallpaperIdChanged() {
-            if (window.choosing && Wallhaven.downloadingWallpaperId === "" && Wallhaven.downloadError !== "")
+            if (window.choosing && window.chosen.item && Wallhaven.downloadingWallpaperId === "" && Wallhaven.downloadError !== "")
+                window.returnCard();
+        }
+    }
+
+    Connections {
+        target: WorkshopWallpapers
+
+        // So does a Workshop one Steam couldn't get.
+        function onDownloadingWallpaperIdChanged() {
+            if (window.choosing && window.chosen.workshop && WorkshopWallpapers.downloadingWallpaperId === "" && WorkshopWallpapers.downloadError !== "")
                 window.returnCard();
         }
     }
@@ -734,7 +1079,10 @@ Item {
         id: closeAnim
         NumberAnimation { target: window; property: "shown"; to: 0; duration: window.choosing ? 340 : 240; easing.type: Easing.InCubic }
         NumberAnimation { target: window; property: "deal"; to: 0; duration: 220; easing.type: Easing.InCubic }
-        onFinished: window.visible = false
+        onFinished: {
+            window.visible = false;
+            window.flushPending();
+        }
     }
 
     // ── Choosing, in three moves ─────────────────────────────────────────
@@ -800,6 +1148,38 @@ Item {
         NumberAnimation { target: flight; property: "rotation"; to: 0; duration: 620; easing.type: Easing.OutCubic }
         NumberAnimation { target: flight; property: "scale"; to: backAnim.toScale; duration: 620; easing.type: Easing.InOutCubic }
         NumberAnimation { target: flight; property: "glow"; to: 0; duration: 300 }
+        onFinished: {
+            window.chosen = null;
+            window.chosenLive = false;
+            motionTimer.restart();
+        }
+    }
+
+    // ── Choosing in the fan ──────────────────────────────────────────────
+    // 1. The blade in front opens a little and the picker steps back;
+    // 2. it opens over the whole screen (the rest squeezed out to the hub
+    // and fading), the preview under it being its picture.
+    ParallelAnimation {
+        id: fanRiseAnim
+        NumberAnimation { target: window; property: "shown"; to: 1; duration: 300; easing.type: Easing.OutCubic }
+        NumberAnimation { target: window; property: "deal"; to: 1; duration: 420; easing.type: Easing.OutCubic }
+        NumberAnimation { target: window; property: "hush"; to: 1; duration: 420; easing.type: Easing.OutCubic }
+        NumberAnimation { target: window; property: "fanOpen"; to: 0.16; duration: 620; easing.type: Easing.OutCubic }
+        onFinished: window.arrived()
+    }
+
+    SequentialAnimation {
+        id: fanBloomAnim
+        ScriptAction { script: window.chosenSet = true }
+        NumberAnimation { target: window; property: "fanOpen"; to: 1; duration: 950; easing.type: Easing.InOutCubic }
+        ScriptAction { script: window.bloomed() }
+    }
+
+    // Back into the fan.
+    ParallelAnimation {
+        id: fanBackAnim
+        NumberAnimation { target: window; property: "fanOpen"; to: 0; duration: 520; easing.type: Easing.OutCubic }
+        NumberAnimation { target: window; property: "hush"; to: 0; duration: 420; easing.type: Easing.OutCubic }
         onFinished: {
             window.chosen = null;
             window.chosenLive = false;
@@ -929,12 +1309,85 @@ Item {
         id: backdrop
         anchors.fill: parent
         opacity: window.shown
+        stretched: !!window.currentEntry && !!window.currentEntry.engine && WorkshopWallpapers.scaling === "stretch"
+    }
+
+    // A Workshop result with nothing sharper than its preview (a square of
+    // 192–1024 px, a blur stretched over the screen), or an installed one
+    // with no still but that (a 3D scene): the preview at its own size
+    // (half again at most, for the small GIFs) in the room above the deck,
+    // over a blur of itself.
+    Item {
+        id: framedPreview
+
+        readonly property var entry: window.currentEntry
+        readonly property string picture: !entry ? ""
+            : entry.workshop ? (entry.fullUrl ? "" : entry.fileUrl)
+            : entry.engine && entry.engine.preview && entry.engine.still === entry.engine.preview ? "file://" + entry.engine.preview : ""
+        readonly property bool wanted: picture !== "" && !window.choosing
+        readonly property real roomTop: window.notesY + 8 * window.u
+        readonly property real roomBottom: window.fan ? window.height - 190 * window.u
+            : window.frontTop - 28 * window.u + window.peek * (window.cardH * 1.25 + 120 * window.u)
+        readonly property real nativeW: Math.max(1, framedPicture.implicitWidth)
+        readonly property real nativeH: Math.max(1, framedPicture.implicitHeight)
+        readonly property real fit: Math.min((width - 160 * window.u) / nativeW, Math.max(80 * window.u, roomBottom - roomTop) / nativeH, nativeW < 512 ? 1.5 : 1)
+
+        anchors.fill: parent
+        opacity: (wanted && framedPicture.status === Image.Ready ? 1 : 0) * window.shown
+        visible: opacity > 0
+
+        Behavior on opacity {
+            NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+        }
+
+        // The preview behind, blurred out of its smear.
+        MultiEffect {
+            anchors.fill: parent
+            source: backdrop
+            blurEnabled: true
+            blur: 1
+            blurMax: 64
+            brightness: -0.2
+            saturation: 0.15
+        }
+
+        RectangularShadow {
+            anchors.fill: framedPicture
+            offset.y: 14 * window.u
+            blur: 36 * window.u
+            radius: DesktopTheme.rad(12) * window.u
+            color: Qt.rgba(0, 0, 0, 0.5)
+        }
+
+        AnimatedImage {
+            id: framedPicture
+            x: Math.round((parent.width - width) / 2)
+            y: Math.round(framedPreview.roomTop + Math.max(0, (framedPreview.roomBottom - framedPreview.roomTop - height) / 2))
+            width: Math.round(framedPreview.nativeW * framedPreview.fit)
+            height: Math.round(framedPreview.nativeH * framedPreview.fit)
+            source: framedPreview.wanted ? framedPreview.picture : ""
+            asynchronous: true
+            cache: false
+            smooth: true
+            mipmap: true
+            playing: framedPreview.visible
+        }
+
+        Rectangle {
+            anchors.fill: framedPicture
+            anchors.margins: -1
+            color: "transparent"
+            radius: DesktopTheme.rad(4) * window.u
+            border.width: 1
+            border.color: Colors.withAlpha(Colors.on_surface, 0.18)
+        }
     }
 
     // Shade at the head and the foot, so the header and the deck read on
     // any picture; it lifts while peeking.
     Rectangle {
         anchors.fill: parent
+        visible: !window.fan
         opacity: window.shown * (1 - 0.85 * window.peek) * (1 - window.hush)
         gradient: Gradient {
             GradientStop { position: 0; color: Qt.rgba(0, 0, 0, 0.66) }
@@ -997,7 +1450,7 @@ Item {
                 if (k === Qt.Key_Escape && !event.isAutoRepeat) {
                     if (window.awaiting)
                         window.returnCard();
-                    else if (!backAnim.running)
+                    else if (!backAnim.running && !fanBackAnim.running)
                         window.close();
                 }
                 event.accepted = true;
@@ -1029,16 +1482,22 @@ Item {
                     window.peekHeld = true;
                     window.peekPressedAt = Date.now();
                 }
-            } else if (k === Qt.Key_F && !window.online) {
+            } else if (k === Qt.Key_F && window.localFiles) {
                 window.toggleFavorite(window.currentName);
-            } else if (k === Qt.Key_S && !window.online) {
+            } else if (k === Qt.Key_Delete && window.engine) {
+                window.unsubscribeCurrent();
+            } else if (k === Qt.Key_I && window.engine) {
+                window.setEngineSource(window.workshop ? "installed" : "workshop");
+            } else if (k === Qt.Key_S && window.localFiles) {
                 window.setSort(window.sorts[(window.sorts.indexOf(window.sort) + 1) % window.sorts.length]);
             } else if (k === Qt.Key_R) {
                 window.random();
+            } else if (k === Qt.Key_D) {
+                window.setDesign(window.fan ? "deck" : "fan");
             } else if (k === Qt.Key_V && window.hasMotion) {
                 SettingsConfig.wallpaperLivePreview = !SettingsConfig.wallpaperLivePreview;
             } else if (k === Qt.Key_Tab || k === Qt.Key_Backtab) {
-                window.setMode(window.modes[(window.modes.indexOf(window.mode) + (k === Qt.Key_Tab ? 1 : 2)) % 3]);
+                window.setMode(window.modes[(window.modes.indexOf(window.mode) + (k === Qt.Key_Tab ? 1 : window.modes.length - 1)) % window.modes.length]);
             } else if (k === Qt.Key_Slash && window.online) {
                 search.forceActiveFocus();
             } else {
@@ -1062,6 +1521,7 @@ Item {
     Item {
         id: deck
         anchors.fill: parent
+        visible: !window.fan
 
         // Drag anywhere to turn the deck.
         DragHandler {
@@ -1092,7 +1552,7 @@ Item {
 
         Repeater {
             id: hand
-            model: window.slots
+            model: window.fan ? 0 : window.slots
 
             Item {
                 id: slot
@@ -1146,11 +1606,12 @@ Item {
                     dim: Math.min(0.3, Math.max(0, slot.ad - 0.6) * 0.065)
                     scheme: window.schemeOf(slot.entry)
                     imageColors: slot.entry && slot.entry.item ? slot.entry.colors : []
+                    bare: !!slot.entry && !!slot.entry.workshop
                     current: window.isActive(slot.entry)
-                    favourite: !!slot.entry && !slot.entry.item && WallpaperFavorites.favorites.indexOf(slot.entry.fileName) >= 0
-                    saved: !!slot.entry && !!slot.entry.item && window.isSaved(slot.entry)
-                    download: !!slot.entry && !!slot.entry.item && Wallhaven.downloadingWallpaperId === slot.entry.fileName ? Wallhaven.downloadProgress : -1
-                    title: !slot.entry ? "" : slot.entry.item ? "wallhaven " + slot.entry.fileName : window.baseName(slot.entry.fileName)
+                    favourite: window.localFiles && !!slot.entry && WallpaperFavorites.favorites.indexOf(slot.entry.fileName) >= 0
+                    saved: window.remote(slot.entry) && window.isSaved(slot.entry)
+                    download: window.remote(slot.entry) && window.fetcherOf(slot.entry).downloadingWallpaperId === slot.entry.fileName ? window.fetcherOf(slot.entry).downloadProgress : -1
+                    title: window.titleOf(slot.entry)
                     meta: window.metaOf(slot.entry)
                     art: slot.playing && backdrop.motionShown > 0 ? liveTexture : null
                     artAspect: window.width / Math.max(1, window.height)
@@ -1170,29 +1631,257 @@ Item {
         }
     }
 
+    // ── The fan ──────────────────────────────────────────────────────────
+    Item {
+        id: fanLayer
+
+        anchors.fill: parent
+        visible: window.fan && window.shown > 0
+
+        // Drag up or down to turn the fan.
+        DragHandler {
+            id: fanDrag
+
+            property real from: 0
+
+            target: null
+            xAxis.enabled: false
+            enabled: !window.choosing
+            onActiveChanged: {
+                if (active) {
+                    posAnim.stop();
+                    from = window.pos;
+                } else {
+                    // A flick carries on a little.
+                    window.go(Math.round(window.pos - centroid.velocity.y / window.fanPitch * 0.2));
+                }
+            }
+            onActiveTranslationChanged: {
+                if (!active || window.count === 0)
+                    return;
+                window.pos = Math.max(-0.45, Math.min(window.count - 0.55, from - activeTranslation.y / window.fanPitch));
+                window.currentIndex = Math.max(0, Math.min(window.count - 1, Math.round(window.pos)));
+            }
+        }
+
+        // Click a blade to bring it in front, the one in front to peek (a
+        // double-click on any sets it). The wheel goes through to the
+        // picture's, which browses.
+        MouseArea {
+            id: fanMouse
+
+            property int hoveredIdx: -1
+            property int clickedIdx: -1
+
+            // The blade under a point: by its angle round the hub.
+            function bladeAt(x, y) {
+                const psi = Math.atan2(y - window.hubY, window.hubX - x);
+                if (x > window.hubX)
+                    return -1;
+                for (let i = 0; i < blades.count; i++) {
+                    const b = blades.itemAt(i);
+                    if (b && b.visible && psi >= b.a0 && psi < b.a1)
+                        return b.idx;
+                }
+                return -1;
+            }
+
+            anchors.fill: parent
+            hoverEnabled: true
+            enabled: !window.choosing
+            cursorShape: hoveredIdx >= 0 && hoveredIdx !== window.currentIndex ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onPositionChanged: mouse => hoveredIdx = bladeAt(mouse.x, mouse.y)
+            onExited: hoveredIdx = -1
+            onClicked: mouse => {
+                const i = bladeAt(mouse.x, mouse.y);
+                if (i >= 0 && i !== window.currentIndex) {
+                    window.go(i);
+                } else {
+                    // (Unless it's the first of a double-click.)
+                    clickedIdx = i;
+                    peekDelay.restart();
+                }
+            }
+            onDoubleClicked: mouse => {
+                peekDelay.stop();
+                const i = bladeAt(mouse.x, mouse.y);
+                if (i >= 0) {
+                    window.go(i);
+                    window.pickCurrent();
+                }
+            }
+
+            Timer {
+                id: peekDelay
+                interval: 260
+                onTriggered: window.togglePeek()
+            }
+        }
+
+        // The blades, stacked among themselves (the shade, the hub and the
+        // caption stay over them).
+        Item {
+            anchors.fill: parent
+
+            Repeater {
+                id: blades
+                model: window.fan ? window.slots : 0
+
+                FanWedge {
+                    id: blade
+
+                    required property int index
+                    // As the deck's slots: the card nearest the fan's position
+                    // of those this slot can hold.
+                    readonly property int idx: index + window.slots * Math.round((window.pos - index) / window.slots)
+                    readonly property real d: idx - window.pos
+                    readonly property real ad: Math.abs(d)
+                    readonly property bool live: idx >= 0 && idx < window.count && ad < window.side + 1
+                    readonly property var entry: live ? window.displayedWallpapers[idx] : null
+                    // 1 for the blade in front.
+                    readonly property real near: Math.max(0, 1 - ad)
+                    readonly property bool chosenOne: window.choosing && !!entry && entry.fileName === window.chosen.fileName
+                    readonly property bool hovered: fanMouse.hoveredIdx === idx && !window.choosing && near < 0.5
+                    // In front and still (or chosen): the preview under it is
+                    // the same picture, sharper, or playing; the blade gives way.
+                    readonly property bool backed: !!entry && (chosenOne || (near > 0.98 && !window.choosing)) && window.backdropShows(entry)
+                    readonly property string swatch: entry ? window.swatchOf(entry) : ""
+                    property real give: backed ? 1 : 0
+                    property real lit: hovered ? 1 : 0
+
+                    Behavior on give {
+                        NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
+                    }
+                    Behavior on lit {
+                        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                    }
+
+                    screenW: window.width
+                    screenH: window.height
+                    hubX: window.hubX
+                    hubY: window.hubY
+                    a0: window.fanAngle(d - 0.5)
+                    a1: window.fanAngle(d + 0.5)
+                    visible: live && a1 - a0 > 0.0004 && opacity > 0.01
+                    // (A chosen one's neighbours are squeezed out to the hub
+                    // rather than faded.)
+                    opacity: Math.min(1, window.fold * 3) * (chosenOne ? 1 : 1 - Math.pow(window.fanOpen, 4))
+                    source: pic
+                    sourceAspect: pic.implicitWidth / Math.max(1, pic.implicitHeight)
+                    picture: pic.status === Image.Ready ? 1 : 0
+                    solid: 1 - give
+                    fill: swatch !== "" ? Qt.darker(swatch, 2.2) : "#14161a"
+                    dim: Math.min(0.5, 0.16 + 0.05 * ad) * (1 - near) * (1 - 0.7 * lit)
+                    shade: 0.4 * (1 - near)
+                    edge0: (0.45 + 0.55 * Math.max(near, lit)) * (1 - window.fanOpen)
+                    edge1: Math.max(near, lit) * (1 - window.fanOpen)
+                    lineColor: Qt.tint("white", Colors.withAlpha(tint.accent, 0.4))
+                    lineWidth: 1.3 * window.u
+
+                    Image {
+                        id: pic
+                        visible: false
+                        source: blade.entry ? window.pictureOf(blade.entry) : ""
+                        // Cut to the screen's shape, at a little over half its
+                        // size: the blade in front at rest is the full-size
+                        // preview under it.
+                        sourceSize: Qt.size(Math.ceil(window.width * 0.6), Math.ceil(window.height * 0.6))
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        smooth: true
+                    }
+                }
+            }
+        }
+
+        // Shade at the head and the foot, over the blades, so the header
+        // and the caption read on any picture; it lifts while peeking.
+        Rectangle {
+            anchors.fill: parent
+            opacity: window.shown * (1 - 0.85 * window.peek) * (1 - window.hush)
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.rgba(0, 0, 0, 0.62) }
+                GradientStop { position: 0.12; color: Qt.rgba(0, 0, 0, 0.3) }
+                GradientStop { position: 0.24; color: Qt.rgba(0, 0, 0, 0.05) }
+                GradientStop { position: 0.55; color: Qt.rgba(0, 0, 0, 0) }
+                GradientStop { position: 0.8; color: Qt.rgba(0, 0, 0, 0.16) }
+                GradientStop { position: 1; color: Qt.rgba(0, 0, 0, 0.58) }
+            }
+        }
+
+        FanHub {
+            x: window.hubX - width / 2
+            y: window.hubY - height / 2
+            visible: opacity > 0.01
+            opacity: Math.min(1, window.deal * 1.5) * (1 - window.peek) * (1 - window.fanOpen)
+            scale: 0.55 + 0.45 * Math.min(1, window.deal * 1.3)
+            u: window.u
+            number: window.count > 0 ? window.currentIndex + 1 : 0
+            total: window.count + ((window.wallhaven && Wallhaven.hasMorePages) || (window.workshop && WorkshopWallpapers.hasMore) ? "+" : "")
+            label: window.favoritesOnly ? "Favourites" : window.wallhaven ? "Wallhaven" : window.workshop ? "Workshop" : window.engine ? "Engine" : "All wallpapers"
+            spin: -window.pos * 12
+            accent: tint.accent
+            ink: tint.ink
+            muted: tint.muted
+            surface: tint.surface
+        }
+
+        // The blade in front: its name, and what it is.
+        Column {
+            x: 48 * window.u
+            y: actions.y - height - 16 * window.u
+            width: Math.min(implicitWidth, window.width * 0.5)
+            spacing: 4 * window.u
+            visible: window.count > 0 && opacity > 0.01
+            opacity: Math.max(0, window.deal * 1.6 - 0.6) * (1 - window.peek) * (1 - window.hush)
+
+            StyledText {
+                width: Math.min(implicitWidth, window.width * 0.5)
+                text: window.titleOf(window.currentEntry)
+                elide: Text.ElideRight
+                font.pixelSize: 26 * window.u
+                font.weight: Font.Bold
+                color: "white"
+            }
+
+            StyledText {
+                width: Math.min(implicitWidth, window.width * 0.5)
+                text: window.metaOf(window.currentEntry)
+                elide: Text.ElideRight
+                font.pixelSize: 12 * window.u
+                color: Colors.withAlpha("white", 0.72)
+            }
+        }
+    }
+
     // ── Above the card in front: what Enter does ─────────────────────────
     Row {
         id: actions
 
         readonly property var entry: window.currentEntry
+        readonly property var fetcher: window.fetcherOf(entry)
         readonly property bool active: window.isActive(entry)
-        readonly property bool mine: !!entry && !!entry.item && Wallhaven.downloadingWallpaperId === entry.fileName
-        readonly property bool busy: Wallhaven.downloadingWallpaperId !== "" && !mine
+        readonly property bool mine: window.remote(entry) && fetcher.downloadingWallpaperId === entry.fileName
+        readonly property bool busy: window.remote(entry) && fetcher.downloadingWallpaperId !== "" && !mine
         readonly property bool saved: window.isSaved(entry)
-        readonly property bool failed: !!entry && !!entry.item && window.lastDownload === entry.fileName
-            && Wallhaven.downloadError !== "" && Wallhaven.downloadingWallpaperId === ""
-        readonly property bool fav: !!entry && !entry.item && WallpaperFavorites.favorites.indexOf(entry.fileName) >= 0
+        readonly property bool failed: window.remote(entry) && window.lastDownload === entry.fileName
+            && fetcher.downloadError !== "" && fetcher.downloadingWallpaperId === ""
+        readonly property bool fav: window.localFiles && !!entry && WallpaperFavorites.favorites.indexOf(entry.fileName) >= 0
+        // Subscribed on Steam, its download not begun.
+        readonly property bool subscribing: mine && !!entry.workshop && WorkshopWallpapers.subscribing
 
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: window.frontTop - height - 20 * window.u + (1 - window.deal) * 60 * window.u + window.peek * 40 * window.u
+        // Over the card in front, or the fan's foot on the left.
+        x: window.fan ? 48 * window.u : Math.round((parent.width - width) / 2)
+        y: window.fan ? window.height - height - 44 * window.u + (1 - window.deal) * 40 * window.u + window.peek * 30 * window.u
+            : window.frontTop - height - 20 * window.u + (1 - window.deal) * 60 * window.u + window.peek * 40 * window.u
         spacing: 8 * window.u
         // Faded out is gone too: no clicking a button you can't see.
         visible: window.count > 0 && !!entry && opacity > 0.05
-        opacity: Math.max(0, window.deal * 1.6 - 0.6) * (1 - window.peek)
+        opacity: Math.max(0, window.deal * 1.6 - 0.6) * (1 - window.peek) * (1 - window.hush)
 
         ClickableRect {
             id: favButton
-            visible: !window.online
+            visible: window.localFiles
             width: 40 * window.u
             height: 40 * window.u
             radius: height / 2
@@ -1232,7 +1921,7 @@ Item {
             // Download progress fills the button.
             Rectangle {
                 visible: actions.mine
-                width: parent.width * Wallhaven.downloadProgress
+                width: parent.width * actions.fetcher.downloadProgress
                 height: parent.height
                 color: tint.accent
 
@@ -1258,10 +1947,12 @@ Item {
                 StyledText {
                     anchors.verticalCenter: parent.verticalCenter
                     text: actions.active ? "On your desktop"
-                        : actions.mine ? "Downloading " + Math.round(Wallhaven.downloadProgress * 100) + "%"
+                        : actions.subscribing ? "Subscribing on Steam…"
+                        : actions.mine ? "Downloading " + Math.round(actions.fetcher.downloadProgress * 100) + "%"
                         : actions.busy ? "Another download running…"
                         : actions.failed ? "Download failed · retry"
-                        : actions.saved ? "Set wallpaper" : "Download & set"
+                        : actions.saved ? "Set wallpaper"
+                        : actions.entry && actions.entry.workshop ? "Subscribe & set" : "Download & set"
                     font.pixelSize: 14 * window.u
                     font.weight: Font.DemiBold
                     color: actions.active ? tint.ink : tint.accentInk
@@ -1283,6 +1974,56 @@ Item {
                         font.weight: Font.Bold
                         color: tint.accentInk
                     }
+                }
+            }
+        }
+
+        // Unsubscribe on Steam (a subscribed wallpaper): asks first.
+        ClickableRect {
+            id: unsubButton
+
+            readonly property string itemId: window.subscriptionOf(actions.entry)
+            readonly property bool armed: itemId !== "" && window.unsubArmed === itemId
+            readonly property bool working: itemId !== "" && WorkshopWallpapers.unsubscribingId === itemId
+            readonly property string label: working ? "Unsubscribing…"
+                : armed && actions.active ? "It's on your desktop: set another first"
+                : armed ? "Unsubscribe on Steam? Again to confirm" : ""
+
+            visible: itemId !== ""
+            width: label !== "" ? unsubRow.implicitWidth + 28 * window.u : 40 * window.u
+            height: 40 * window.u
+            radius: height / 2
+            clip: true
+            color: armed && !actions.active ? (unsubButton.hovered ? Qt.lighter("#c8414b", 1.08) : "#c8414b")
+                : unsubButton.hovered ? Colors.withAlpha(tint.surface, 0.95) : Colors.withAlpha(tint.surface, 0.78)
+            border.width: armed && !actions.active ? 0 : 1
+            border.color: Colors.withAlpha(tint.ink, 0.14)
+            cursorShape: working ? Qt.ArrowCursor : Qt.PointingHandCursor
+            onClicked: window.unsubscribeCurrent()
+
+            Behavior on width {
+                NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+            }
+
+            Row {
+                id: unsubRow
+                anchors.centerIn: parent
+                spacing: 8 * window.u
+
+                Glyph {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: unsubButton.working ? "hourglass_top" : "remove_circle"
+                    font.pixelSize: 20 * window.u
+                    color: unsubButton.armed && !actions.active ? "white" : tint.ink
+                }
+
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: unsubButton.label !== ""
+                    text: unsubButton.label
+                    font.pixelSize: 13 * window.u
+                    font.weight: Font.DemiBold
+                    color: unsubButton.armed && !actions.active ? "white" : tint.ink
                 }
             }
         }
@@ -1396,7 +2137,7 @@ Item {
 
             Glyph {
                 anchors.verticalCenter: parent.verticalCenter
-                text: "style"
+                text: window.fan ? "pie_chart" : "style"
                 filled: true
                 font.pixelSize: 28 * window.u
                 color: tint.accent
@@ -1413,8 +2154,10 @@ Item {
                 }
 
                 StyledText {
-                    text: window.count === 0 ? "" : (window.currentIndex + 1) + " of " + window.count + (window.online && Wallhaven.hasMorePages ? "+" : "")
-                        + (window.online ? "  ·  wallhaven.cc" : window.sort === "colour" ? "  ·  by colour" : window.sort === "newest" ? "  ·  newest first" : "  ·  by name")
+                    text: window.count === 0 ? "" : (window.currentIndex + 1) + " of " + window.count
+                        + ((window.wallhaven && Wallhaven.hasMorePages) || (window.workshop && WorkshopWallpapers.hasMore) ? "+" : "")
+                        + (window.wallhaven ? "  ·  wallhaven.cc" : window.workshop ? "  ·  Steam Workshop" : window.engine ? "  ·  installed from Steam"
+                            : window.sort === "colour" ? "  ·  by colour" : window.sort === "newest" ? "  ·  newest first" : "  ·  by name")
                     font.pixelSize: 12 * window.u
                     color: Colors.withAlpha("white", 0.72)
                 }
@@ -1426,7 +2169,8 @@ Item {
             options: [
                 { key: "local", label: "Local", icon: "photo_library" },
                 { key: "favorites", label: "Favourites", icon: "favorite" },
-                { key: "wallhaven", label: "Wallhaven", icon: "travel_explore" }
+                { key: "wallhaven", label: "Wallhaven", icon: "travel_explore" },
+                { key: "engine", label: "Wallpaper Engine", icon: "animation" }
             ]
             value: window.mode
             onPicked: key => window.setMode(key)
@@ -1465,9 +2209,21 @@ Item {
                 }
             }
 
+            // Wallpaper Engine: installed, or the Workshop.
             Segments {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: !window.online
+                visible: window.engine
+                options: [
+                    { key: "installed", label: "Installed", icon: "download_done" },
+                    { key: "workshop", label: "Workshop", icon: "storefront" }
+                ]
+                value: window.engineSource
+                onPicked: key => window.setEngineSource(key)
+            }
+
+            Segments {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: window.localFiles
                 options: [
                     { key: "name", label: "Name", icon: "sort_by_alpha" },
                     { key: "colour", label: "Colour", icon: "palette" },
@@ -1489,12 +2245,15 @@ Item {
                 focusBorderColor: tint.accent
                 color: tint.ink
                 placeholderTextColor: tint.muted
-                placeholderText: "Search Wallhaven  ( / )"
+                placeholderText: window.workshop ? "Search the Workshop  ( / )" : "Search Wallhaven  ( / )"
                 font.pixelSize: 13 * window.u
                 leftPadding: 16 * window.u
-                text: Wallhaven.currentSearchText
+                text: window.workshop ? WorkshopWallpapers.search : Wallhaven.currentSearchText
                 onAccepted: {
-                    Wallhaven.updateSearch(text);
+                    if (window.workshop)
+                        WorkshopWallpapers.updateSearch(text);
+                    else
+                        Wallhaven.updateSearch(text);
                     keys.forceActiveFocus();
                 }
                 Keys.onEscapePressed: keys.forceActiveFocus()
@@ -1513,6 +2272,14 @@ Item {
                 icon: window.live ? "motion_photos_on" : "motion_photos_off"
                 checked: window.live
                 onClicked: SettingsConfig.wallpaperLivePreview = !SettingsConfig.wallpaperLivePreview
+            }
+
+            // The look: lit for the fan, plain for the deck (D).
+            RoundButton {
+                anchors.verticalCenter: parent.verticalCenter
+                icon: "pie_chart"
+                checked: window.fan
+                onClicked: window.setDesign(window.fan ? "deck" : "fan")
             }
 
             RoundButton {
@@ -1549,7 +2316,7 @@ Item {
             return window.displayedWallpapers.map(e => window.swatchOf(e));
         }
         favourites: {
-            if (window.online || window.favoritesOnly)
+            if (!window.localFiles || window.favoritesOnly)
                 return [];
             const favs = WallpaperFavorites.favorites;
             const out = [];
@@ -1561,7 +2328,7 @@ Item {
         }
         activeIndex: window.displayedWallpapers.findIndex(e => window.isActive(e))
         thumbs: window.displayedWallpapers.map(e => window.pictureOf(e))
-        names: window.displayedWallpapers.map(e => e.item ? "wallhaven " + e.fileName : e.fileName)
+        names: window.displayedWallpapers.map(e => e.item ? "wallhaven " + e.fileName : e.title || e.fileName)
         onScrub: index => {
             posAnim.stop();
             window.pos = index;
@@ -1578,7 +2345,7 @@ Item {
         y: ribbon.y + ribbon.height + 14 * window.u
         width: head.width
         spacing: 8 * window.u
-        visible: window.online && opacity > 0.01
+        visible: window.wallhaven && opacity > 0.01
         opacity: head.opacity
 
         component Chip: ClickableRect {
@@ -1676,6 +2443,74 @@ Item {
         }
     }
 
+    // The Workshop's: the order (trending over how long), the kinds
+    // linux-wallpaperengine draws, and the age ratings.
+    Flow {
+        id: workshopFilters
+
+        x: head.x
+        y: ribbon.y + ribbon.height + 14 * window.u
+        width: head.width
+        spacing: 8 * window.u
+        visible: window.workshop && opacity > 0.01
+        opacity: head.opacity
+
+        // Toggles one tag of a set, keeping at least one.
+        function toggled(list, tag) {
+            const next = list.indexOf(tag) >= 0 ? list.filter(t => t !== tag) : list.concat([tag]);
+            return next.length > 0 ? next : list;
+        }
+
+        Repeater {
+            model: [["Trending", "trend"], ["Top rated", "top"], ["Most subscribed", "popular"], ["Newest", "recent"], ["Updated", "updated"]]
+
+            Chip {
+                required property var modelData
+                label: modelData[0]
+                active: WorkshopWallpapers.sort === modelData[1]
+                onClicked: WorkshopWallpapers.setFilters({ workshopSort: modelData[1] })
+            }
+        }
+
+        Repeater {
+            model: WorkshopWallpapers.sort === "trend" ? [["Today", 1], ["Week", 7], ["Month", 30], ["3 months", 90], ["Year", 365]] : []
+
+            Chip {
+                required property var modelData
+                label: modelData[0]
+                active: WorkshopWallpapers.days === modelData[1]
+                onClicked: WorkshopWallpapers.setFilters({ workshopDays: modelData[1] })
+            }
+        }
+
+        Gap {}
+
+        Repeater {
+            model: ["Scene", "Video", "Web"]
+
+            Chip {
+                required property string modelData
+                label: modelData
+                active: WorkshopWallpapers.types.indexOf(modelData) >= 0
+                onClicked: WorkshopWallpapers.setFilters({ workshopTypes: workshopFilters.toggled(WorkshopWallpapers.types, modelData) })
+            }
+        }
+
+        Gap {}
+
+        Repeater {
+            model: ["Everyone", "Questionable", "Mature"]
+
+            Chip {
+                required property string modelData
+                label: modelData
+                danger: modelData === "Mature"
+                active: WorkshopWallpapers.ratings.indexOf(modelData) >= 0
+                onClicked: WorkshopWallpapers.setFilters({ workshopRatings: workshopFilters.toggled(WorkshopWallpapers.ratings, modelData) })
+            }
+        }
+    }
+
     Glass {
         anchors.horizontalCenter: parent.horizontalCenter
         y: ribbon.y + ribbon.height + 14 * window.u
@@ -1688,20 +2523,72 @@ Item {
         StyledText {
             id: hints
             anchors.centerIn: parent
-            text: "←→ or wheel browse  ·  Enter set  ·  F favourite  ·  S sort  ·  R random  ·  Space peek  ·  "
-                + (window.hasMotion ? "V live preview  ·  " : "") + "Tab source  ·  Esc close"
+            text: (window.fan ? "↑↓" : "←→") + " or wheel browse  ·  Enter set  ·  " + (window.localFiles ? "F favourite  ·  S sort  ·  " : "") + "R random  ·  Space peek  ·  "
+                + (window.hasMotion ? "V live preview  ·  " : "") + (window.engine ? "I Workshop  ·  Del unsubscribe  ·  " : "") + "D " + (window.fan ? "deck" : "fan") + "  ·  Tab source  ·  Esc close"
             font.pixelSize: 12 * window.u
             color: Colors.withAlpha(tint.ink, 0.78)
         }
     }
 
     // ── Loading, empty, peeking ──────────────────────────────────────────
+    // Where notes go on the right, under the ribbon and any filters.
+    readonly property real notesY: (wallhaven ? filters.y + filters.height : workshop ? workshopFilters.y + workshopFilters.height : ribbon.y + ribbon.height) + 16 * u
+
+    // Why a Workshop wallpaper couldn't be had (Steam not running, …), or
+    // linux-wallpaperengine missing.
+    Glass {
+        id: engineNote
+
+        anchors.right: parent.right
+        anchors.rightMargin: 40 * window.u
+        y: window.notesY + (backdrop.failed || (backdrop.loading && backdrop.upgrading) ? 44 * window.u : 0)
+        visible: window.engine && window.shown > 0.5 && !window.choosing && window.count > 0 && message.length > 0
+
+        // About the card in front: what linux-wallpaperengine couldn't do
+        // with it this session, or is known not to (a 3D scene).
+        readonly property string problem: {
+            const e = window.currentEntry;
+            if (!e || !e.engine)
+                return "";
+            return WallpaperEngine.problemOf(e.engine.dir) || e.engine.problem || "";
+        }
+        readonly property string message: WorkshopWallpapers.playerInstalled === false ? "linux-wallpaperengine isn't installed: only a still is shown"
+            : problem !== "" ? problem + ". Its still is shown instead."
+            : WorkshopWallpapers.unsubscribeError !== "" ? WorkshopWallpapers.unsubscribeError
+            : WorkshopWallpapers.downloadError !== "" && WorkshopWallpapers.downloadingWallpaperId === "" ? WorkshopWallpapers.downloadError
+            : WorkshopWallpapers.error !== "" && WorkshopWallpapers.error !== "nokey" && window.workshop ? WorkshopWallpapers.error : ""
+
+        width: Math.min(engineNoteRow.implicitWidth + 24 * window.u, 520 * window.u)
+        height: engineNoteRow.implicitHeight + 16 * window.u
+
+        Row {
+            id: engineNoteRow
+            anchors.centerIn: parent
+            spacing: 8 * window.u
+
+            Glyph {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "error"
+                font.pixelSize: 16 * window.u
+                color: tint.ink
+            }
+
+            StyledText {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, 460 * window.u)
+                text: engineNote.message
+                wrapMode: Text.Wrap
+                font.pixelSize: 12 * window.u
+                color: tint.ink
+            }
+        }
+    }
     // Full resolution on its way (Wallhaven), in the corner so the picture
     // stays in view.
     Glass {
         anchors.right: parent.right
         anchors.rightMargin: 40 * window.u
-        y: (window.online ? filters.y + filters.height : ribbon.y + ribbon.height) + 16 * window.u
+        y: window.notesY
         visible: backdrop.loading && backdrop.upgrading && window.shown > 0.5 && !window.choosing
         width: hiresRow.implicitWidth + 24 * window.u
         height: 34 * window.u
@@ -1730,7 +2617,7 @@ Item {
     Glass {
         anchors.right: parent.right
         anchors.rightMargin: 40 * window.u
-        y: (window.online ? filters.y + filters.height : ribbon.y + ribbon.height) + 16 * window.u
+        y: window.notesY
         visible: backdrop.failed && window.shown > 0.5 && !window.choosing
         width: failedRow.implicitWidth + 24 * window.u
         height: 34 * window.u
@@ -1763,9 +2650,14 @@ Item {
         opacity: window.shown
         spacing: 12 * window.u
 
+        readonly property bool busy: (window.wallhaven && Wallhaven.isFetchingOnline) || (window.workshop && WorkshopWallpapers.fetching)
+            || (window.engine && !window.workshop && !WorkshopWallpapers.scanned)
+        // The Workshop without a Steam Web API key.
+        readonly property bool noKey: window.workshop && WorkshopWallpapers.error === "nokey"
+
         Spinner {
             anchors.horizontalCenter: parent.horizontalCenter
-            visible: window.online && Wallhaven.isFetchingOnline
+            visible: parent.busy
             width: 40 * window.u
             arcColor: tint.accent
             running: visible
@@ -1773,8 +2665,11 @@ Item {
 
         Glyph {
             anchors.horizontalCenter: parent.horizontalCenter
-            visible: !(window.online && Wallhaven.isFetchingOnline)
-            text: window.online ? (Wallhaven.onlineError ? "cloud_off" : "travel_explore") : window.favoritesOnly ? "heart_plus" : "hide_image"
+            visible: !parent.busy
+            text: window.wallhaven ? (Wallhaven.onlineError ? "cloud_off" : "travel_explore")
+                : window.workshop ? (parent.noKey ? "key" : WorkshopWallpapers.error ? "cloud_off" : "storefront")
+                : window.engine ? (WorkshopWallpapers.playerInstalled === false ? "extension_off" : "animation")
+                : window.favoritesOnly ? "heart_plus" : "hide_image"
             font.pixelSize: 52 * window.u
             color: "white"
             opacity: 0.85
@@ -1782,10 +2677,55 @@ Item {
 
         StyledText {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: window.online ? (Wallhaven.onlineError || (Wallhaven.isFetchingOnline ? "Searching Wallhaven…" : "No results"))
+            horizontalAlignment: Text.AlignHCenter
+            text: window.wallhaven ? (Wallhaven.onlineError || (Wallhaven.isFetchingOnline ? "Searching Wallhaven…" : "No results"))
+                : window.workshop ? (parent.noKey ? "Browsing the Workshop needs a Steam Web API key"
+                    : WorkshopWallpapers.error || (WorkshopWallpapers.fetching ? "Searching the Workshop…" : "No results"))
+                : window.engine ? (!WorkshopWallpapers.scanned ? "Looking through your Steam library…"
+                    : "No Wallpaper Engine wallpapers in your Steam library yet"
+                        + (WorkshopWallpapers.playerInstalled === false ? "\n(and linux-wallpaperengine isn't installed to draw them)" : ""))
                 : window.favoritesOnly ? "No favourites yet: press F on a wallpaper you like" : "No wallpapers in " + WallpaperEngine.tildeHome(WallpaperEngine.dir)
             font.pixelSize: 16 * window.u
             color: "white"
+        }
+
+        // Wallpaper Engine: to the Workshop, or to the key it needs.
+        ClickableRect {
+            id: engineButton
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: window.engine && !parent.busy && !window.settingsOpen && (!window.workshop || parent.noKey)
+            width: engineButtonRow.implicitWidth + 32 * window.u
+            height: 40 * window.u
+            radius: height / 2
+            color: engineButton.hovered ? Qt.lighter(tint.accent, 1.08) : tint.accent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                if (window.workshop)
+                    window.setSettingsOpen(true);
+                else
+                    window.setEngineSource("workshop");
+            }
+
+            Row {
+                id: engineButtonRow
+                anchors.centerIn: parent
+                spacing: 8 * window.u
+
+                Glyph {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: window.workshop ? "key" : "storefront"
+                    font.pixelSize: 18 * window.u
+                    color: tint.accentInk
+                }
+
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: window.workshop ? "Add the key in settings" : "Browse the Workshop"
+                    font.pixelSize: 14 * window.u
+                    font.weight: Font.DemiBold
+                    color: tint.accentInk
+                }
+            }
         }
 
         ClickableRect {
@@ -1839,7 +2779,9 @@ Item {
         accent: tint.accent
         accentInk: tint.accentInk
         wallpaperCount: window.allWallpapers.length
+        engineMode: window.engine
         onCloseRequested: window.setSettingsOpen(false)
+        onDesignPicked: key => window.setDesign(key)
     }
 
     // While peeking: how to get back.
@@ -1859,7 +2801,7 @@ Item {
 
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: window.currentEntry ? (window.currentEntry.item ? "wallhaven " + window.currentName : window.currentName) : ""
+                text: window.currentEntry ? (window.currentEntry.item ? "wallhaven " + window.currentName : window.currentEntry.title || window.currentName) : ""
                 font.pixelSize: 13 * window.u
                 font.weight: Font.DemiBold
                 color: tint.ink
@@ -1867,7 +2809,7 @@ Item {
 
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: "←→ browse  ·  Space or Esc: back to the deck"
+                text: (window.fan ? "↑↓ browse  ·  Space or Esc: back to the fan" : "←→ browse  ·  Space or Esc: back to the deck")
                 font.pixelSize: 12 * window.u
                 color: tint.muted
             }
@@ -1922,7 +2864,7 @@ Item {
         z: 20
         width: window.cardW
         height: window.cardH
-        visible: window.choosing
+        visible: window.choosing && !window.fan
         opacity: window.shown
 
         RectangularShadow {
@@ -1965,11 +2907,12 @@ Item {
             front: 1
             scheme: window.schemeOf(chosen)
             imageColors: chosen && chosen.item ? chosen.colors : []
+            bare: !!chosen && !!chosen.workshop
             current: window.chosenSet
-            favourite: !!chosen && !chosen.item && WallpaperFavorites.favorites.indexOf(chosen.fileName) >= 0
-            saved: !!chosen && !!chosen.item && window.isSaved(chosen)
-            download: !!chosen && !!chosen.item && Wallhaven.downloadingWallpaperId === chosen.fileName ? Wallhaven.downloadProgress : -1
-            title: !chosen ? "" : chosen.item ? "wallhaven " + chosen.fileName : window.baseName(chosen.fileName)
+            favourite: window.localFiles && !!chosen && WallpaperFavorites.favorites.indexOf(chosen.fileName) >= 0
+            saved: window.remote(chosen) && window.isSaved(chosen)
+            download: window.remote(chosen) && window.fetcherOf(chosen).downloadingWallpaperId === chosen.fileName ? window.fetcherOf(chosen).downloadProgress : -1
+            title: window.titleOf(chosen)
             meta: window.metaOf(chosen)
             art: window.chosenArt
             artAspect: window.chosenArtAspect
@@ -2004,7 +2947,7 @@ Item {
     Glass {
         z: 21
         anchors.horizontalCenter: parent.horizontalCenter
-        y: flight.y + flight.height / 2 + flight.height * flight.scale / 2 + 28 * window.u
+        y: window.fan ? window.height - height - 48 * window.u : flight.y + flight.height / 2 + flight.height * flight.scale / 2 + 28 * window.u
         visible: opacity > 0.01
         opacity: window.awaiting ? window.shown : 0
         width: waitRow.implicitWidth + 28 * window.u
@@ -2028,7 +2971,8 @@ Item {
 
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Downloading " + Math.round(Wallhaven.downloadProgress * 100) + "%"
+                text: !!window.chosen && !!window.chosen.workshop && WorkshopWallpapers.subscribing ? "Subscribing on Steam…"
+                    : "Downloading " + Math.round(window.fetcherOf(window.chosen).downloadProgress * 100) + "%"
                 font.pixelSize: 13 * window.u
                 font.weight: Font.DemiBold
                 color: tint.ink
@@ -2036,7 +2980,7 @@ Item {
 
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Esc: back to the deck"
+                text: window.fan ? "Esc: back to the fan" : "Esc: back to the deck"
                 font.pixelSize: 12 * window.u
                 color: tint.muted
             }

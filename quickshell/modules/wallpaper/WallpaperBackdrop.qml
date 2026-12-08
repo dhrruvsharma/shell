@@ -38,6 +38,9 @@ Item {
     // The live preview's URL ("" for none), and the one loaded (it catches
     // up once the last one has faded out).
     property string motion: ""
+    // Squeezed to the screen rather than cut to cover it (a Wallpaper
+    // Engine wallpaper, drawn stretched).
+    property bool stretched: false
     property string playing: ""
     property bool motionPaused: false
     // The live preview as drawn, for a ShaderEffectSource, and how much of
@@ -115,7 +118,7 @@ Item {
     component Layer: Image {
         id: layer
         anchors.fill: parent
-        fillMode: Image.PreserveAspectCrop
+        fillMode: backdrop.stretched ? Image.Stretch : Image.PreserveAspectCrop
         sourceSize: Qt.size(Math.max(1, backdrop.width), Math.max(1, backdrop.height))
         asynchronous: true
         cache: false
@@ -204,7 +207,7 @@ Item {
             VideoOutput {
                 id: output
                 anchors.fill: parent
-                fillMode: VideoOutput.PreserveAspectCrop
+                fillMode: backdrop.stretched ? VideoOutput.Stretch : VideoOutput.PreserveAspectCrop
             }
 
             Connections {
@@ -225,7 +228,7 @@ Item {
             readonly property bool ready: status === Image.Ready
 
             source: backdrop.playing
-            fillMode: Image.PreserveAspectCrop
+            fillMode: backdrop.stretched ? Image.Stretch : Image.PreserveAspectCrop
             asynchronous: true
             cache: false
             smooth: true

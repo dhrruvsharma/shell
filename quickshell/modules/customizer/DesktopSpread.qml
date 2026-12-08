@@ -81,12 +81,30 @@ Spread {
         Entry {
             width: parent.width
             key: "animateChoice"
-            label: "A new wallpaper grows in"
-            note: "In the picker (SUPER+W), the card you choose grows into the wallpaper; off, it's set at once."
+            label: "A new wallpaper comes in"
+            note: SettingsConfig.wallpaperChoice === "transition" ? "The picker (SUPER+W) closes first, and the wallpaper changes with its transition in plain view."
+                : SettingsConfig.wallpaperChoice === "stay" ? "Set at once under the picker (SUPER+W), which stays open."
+                : "In the picker (SUPER+W), the one you choose grows into the wallpaper."
 
-            InkSwitch {
-                checked: SettingsConfig.wallpaperAnimateChoice
-                onToggled: SettingsConfig.wallpaperAnimateChoice = !SettingsConfig.wallpaperAnimateChoice
+            InkChoice {
+                options: [{ id: "grow", label: "Grows in" }, { id: "transition", label: "Transition" }, { id: "stay", label: "At once" }]
+                current: SettingsConfig.wallpaperChoice
+                spacing: 14
+                onChosen: id => SettingsConfig.wallpaperSetStyle = id
+            }
+        }
+
+        Entry {
+            width: parent.width
+            key: "pickerDesign"
+            label: "The picker's look"
+            note: SettingsConfig.wallpaperPickerDesign === "fan" ? "Blades of whole wallpapers open from a dial on the right edge." : "A hand of paint-chip cards in each wallpaper's colours."
+
+            InkChoice {
+                options: [{ id: "deck", label: "Deck" }, { id: "fan", label: "Fan" }]
+                current: SettingsConfig.wallpaperPickerDesign === "fan" ? "fan" : "deck"
+                spacing: 14
+                onChosen: id => SettingsConfig.wallpaperPickerDesign = id
             }
         }
 

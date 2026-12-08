@@ -37,6 +37,7 @@
 //              apart along the cut and fall away, a spray of blood off the
 //              blade, and the new picture is behind them (Sekiro)
 // Only drawn while a transition runs; the wallpaper is a plain Image otherwise.
+// Either side may be transparent (see the end).
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -361,7 +362,12 @@ void main() {
         m = smoothstep(r, r - 0.04, length(c));
     }
 
+    // Premultiplied: a see-through side (a Wallpaper Engine wallpaper live
+    // under the window) stays see-through, its rims and veils glowing over
+    // it; two pictures are opaque as ever.
+    float alpha = mix(a.a, b.a, m);
     vec3 col = mix(a.rgb, b.rgb, m) + edge;
     col = mix(col, veil.rgb, veil.a);
-    fragColor = vec4(col, 1.0) * ubuf.qt_Opacity;
+    alpha = mix(alpha, 1.0, veil.a);
+    fragColor = vec4(col, alpha) * ubuf.qt_Opacity;
 }

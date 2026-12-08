@@ -1209,6 +1209,13 @@ ShellRoot {
             wallpaperLoader.item.open()
             wallpaperLoader.item.setMode("wallhaven")
         }
+        // The picker on its Wallpaper Engine tab.
+        function engine(): void {
+            if (!wallpaperLoader.active)
+                wallpaperLoader.active = true
+            wallpaperLoader.item.open()
+            wallpaperLoader.item.setMode("engine")
+        }
         function current(): string {
             return Services.WallpaperEngine.current
         }

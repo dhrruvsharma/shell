@@ -23,6 +23,9 @@ Item {
     property var scheme: null
     // Wallhaven's colours for the image, when there's no scheme.
     property var imageColors: []
+    // No colours to show (a Steam Workshop result: Steam has none): the
+    // picture runs down over the chips' place instead.
+    property bool bare: false
     // Pixels per design pixel (the deck scales with the screen).
     property real u: 1
     // How far this card is in front, 0..1.
@@ -65,7 +68,10 @@ Item {
     }
 
     implicitWidth: 212 * u
-    implicitHeight: pad + thumb.height + 8 * u + chipHeight * 5 + 9 * u + titleText.height + 2 * u + metaText.height + pad + 2 * u
+    // The picture's usual height (16:10), whether or not it runs on.
+    readonly property real thumbHeight: Math.round((width - pad * 2) * 10 / 16)
+
+    implicitHeight: pad + thumbHeight + 8 * u + chipHeight * 5 + 9 * u + titleText.height + 2 * u + metaText.height + pad + 2 * u
 
     // Ink that reads on `c`.
     function inkOn(c) {
@@ -118,7 +124,7 @@ Item {
             x: card.pad
             y: card.pad
             width: parent.width - card.pad * 2
-            height: Math.round(width * 10 / 16)
+            height: card.thumbHeight + (card.bare ? 8 * card.u + card.chipHeight * 5 : 0)
             color: card.dress.raised
             antialiasing: true
             radius: card.thumbRadius
@@ -276,8 +282,9 @@ Item {
         Column {
             id: chipColumn
             x: card.pad
-            y: thumbBase.y + thumbBase.height + 8 * card.u
+            y: thumbBase.y + card.thumbHeight + 8 * card.u
             width: thumbBase.width
+            visible: !card.bare
 
             Repeater {
                 model: 5
@@ -330,7 +337,8 @@ Item {
         StyledText {
             id: titleText
             x: card.pad + 2 * card.u
-            y: chipColumn.y + chipColumn.height + 9 * card.u
+            // (Where the chips end, shown or not.)
+            y: chipColumn.y + card.chipHeight * 5 + 9 * card.u
             width: thumbBase.width - 4 * card.u
             text: card.title
             elide: Text.ElideRight

@@ -14,7 +14,8 @@
 # services/WallpaperEngine.qml runs it; scripts/setwall too without the shell.
 
 file=$1
-[[ -f $file ]] || { echo "wallpaper-apply: '$file' not found" >&2; exit 1; }
+# A file, or a Wallpaper Engine wallpaper's folder.
+[[ -f $file || -f $file/project.json ]] || { echo "wallpaper-apply: '$file' not found" >&2; exit 1; }
 still=$("$(dirname "$0")/wallpaper-still" "$file") || { echo "wallpaper-apply: no still image for '$file'" >&2; exit 1; }
 
 ln -sfn "$file" "$HOME/.cache/current_wallpaper_source"

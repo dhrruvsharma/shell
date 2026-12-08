@@ -1,0 +1,1064 @@
+#!/usr/bin/env python3
+"""Wallpaper Engine (Steam app 431960) for the wallpaper picker's Engine tab
+(services/WorkshopWallpapers.qml), drawn by linux-wallpaperengine.
+
+    wallpaper-engine list                 installed wallpapers, as JSON
+    wallpaper-engine browse JSON          a page of the Steam Workshop
+    wallpaper-engine subscribe ID         subscribe and wait for the download
+    wallpaper-engine unsubscribe ID
+    wallpaper-engine play [--restart] DIR SCREEN...
+                                          draw DIR with linux-wallpaperengine
+    wallpaper-engine stop                 stop drawing it
+    wallpaper-engine status               the wallpaper being drawn, if any
+    wallpaper-engine stills [ID...]       make the missing stills (JSON lines)
+    wallpaper-engine health DIR           whether the run drawing DIR set up its main layers
+    wallpaper-engine shot PATH            wait for a first-run screenshot; drop it if blank
+    wallpaper-engine fetch-sdk            install Valve's libsteam_api.so
+
+Settings and the Steam Web API key live outside the dotfiles, in
+~/.local/share/wallpaper-engine/config.json:
+
+    {"steamApiKey": "...", "fps": 30, "volume": 0}
+
+volume 0 means silent. Browsing needs the key (https://steamcommunity.com/dev/apikey).
+
+Subscribing goes through the Steam client: the Steamworks API (Valve's
+libsteam_api.so, loaded with ctypes) starts as Wallpaper Engine itself, so
+the running, logged-in client subscribes the account to the item and
+downloads it into the workshop folder, as it would for the Windows app.
+Steam shows you as "in Wallpaper Engine" while that runs. The library is
+Valve's redistributable, as vendored by the steamworks-sys crate; fetch-sdk
+downloads it from crates.io and checks it against a pinned hash.
+"""
+
+import ctypes
+import hashlib
+import io
+import json
+import os
+import re
+import signal
+import struct
+import subprocess
+import sys
+import tarfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+APP_ID = 431960
+HOME = os.path.expanduser("~")
+DATA = os.path.join(HOME, ".local/share/wallpaper-engine")
+CONFIG = os.path.join(DATA, "config.json")
+SDK = os.path.join(DATA, "libsteam_api.so")
+RUNTIME = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+PIDFILE = os.path.join(RUNTIME, "quickshell-wallpaperengine.pid")
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "quickshell")
+FRAMES = os.path.join(CACHE, "wallpaper-frames")
+LOG = os.path.join(CACHE, "wallpaper-engine.log")
+STEAM_ROOTS = [os.path.join(HOME, ".local/share/Steam"), os.path.join(HOME, ".steam/steam")]
+
+# steamworks-sys 0.13.0 (Steamworks SDK 1.62): the linux64 library's hash.
+SDK_CRATE = "https://static.crates.io/crates/steamworks-sys/steamworks-sys-0.13.0.crate"
+SDK_MEMBER = "steamworks-sys-0.13.0/lib/steam/redistributable_bin/linux64/libsteam_api.so"
+SDK_SHA256 = "ec4797f76a206eb0af627af0f0788eb5a2eabf5dee38ee0a6affbaa44a645f4e"
+
+# Kinds linux-wallpaperengine can draw ("application" wallpapers are
+# Windows programs).
+DRAWABLE = ("scene", "video", "web")
+
+
+def out(obj):
+    print(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), flush=True)
+
+
+def fail(message, code=1):
+    out({"error": message})
+    sys.exit(code)
+
+
+def config():
+    try:
+        with open(CONFIG) as f:
+            c = json.load(f)
+            return c if isinstance(c, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+# ── Installed wallpapers ──────────────────────────────────────────────────
+def libraries():
+    """Every Steam library folder (the default one first)."""
+    found = []
+    for root in STEAM_ROOTS:
+        vdf = os.path.join(root, "steamapps/libraryfolders.vdf")
+        try:
+            with open(vdf, encoding="utf-8", errors="replace") as f:
+                found += re.findall(r'"path"\s+"([^"]+)"', f.read())
+        except OSError:
+            pass
+        found.append(root)
+    seen, libs = set(), []
+    for p in found:
+        real = os.path.realpath(p.replace("\\\\", "\\"))
+        if real not in seen and os.path.isdir(real):
+            seen.add(real)
+            libs.append(real)
+    return libs
+
+
+def project_dirs():
+    for lib in libraries():
+        for base in (os.path.join(lib, "steamapps/workshop/content", str(APP_ID)),
+                     os.path.join(lib, "steamapps/common/wallpaper_engine/projects/myprojects")):
+            try:
+                names = os.listdir(base)
+            except OSError:
+                continue
+            for n in names:
+                d = os.path.join(base, n)
+                if os.path.isfile(os.path.join(d, "project.json")):
+                    yield d
+
+
+def shot_path(d):
+    """linux-wallpaperengine's screenshot of a wallpaper (its first run)."""
+    return os.path.join(FRAMES, "we-%s.png" % os.path.basename(d))
+
+
+def scene_still_path(d):
+    """A scene's still, put together from its package (`stills`)."""
+    return os.path.join(FRAMES, "we-%s-scene.jpg" % os.path.basename(d))
+
+
+def frame_path(d, file):
+    """A video wallpaper's frame, where scripts/wallpaper-still keeps it."""
+    return os.path.join(FRAMES, hashlib.md5(os.path.join(d, file).encode()).hexdigest()[:16] + ".jpg")
+
+
+def fresh(path, source):
+    try:
+        return os.path.getsize(path) > 0 and os.path.getmtime(path) >= os.path.getmtime(source)
+    except OSError:
+        return False
+
+
+def still_of(d, kind, file, preview):
+    """The best still there is of a wallpaper: linux-wallpaperengine's own
+    screenshot of it (taken the first time it's drawn), a scene's layers
+    put together from its package, a video's grabbed frame, or the
+    workshop preview (small, often a GIF: `stills` makes the others)."""
+    shot = shot_path(d)
+    if os.path.isfile(shot) and os.path.getsize(shot) > 0:
+        return shot
+    if kind == "scene" and fresh(scene_still_path(d), os.path.join(d, "scene.pkg")):
+        return scene_still_path(d)
+    if kind == "video" and file and fresh(frame_path(d, file), os.path.join(d, file)):
+        return frame_path(d, file)
+    return preview
+
+
+def read_project(d):
+    try:
+        with open(os.path.join(d, "project.json"), encoding="utf-8-sig") as f:
+            p = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(p, dict):
+        return None
+    kind = str(p.get("type") or "").lower()
+    file = str(p.get("file") or "")
+    preview = os.path.join(d, str(p.get("preview") or ""))
+    if not p.get("preview") or not os.path.isfile(preview):
+        preview = next((os.path.join(d, n) for n in ("preview.jpg", "preview.png", "preview.gif") if os.path.isfile(os.path.join(d, n))), "")
+    try:
+        mtime = int(os.stat(os.path.join(d, "project.json")).st_mtime)
+    except OSError:
+        mtime = 0
+    tags = p.get("tags") if isinstance(p.get("tags"), list) else []
+    return {
+        "id": os.path.basename(d),
+        "dir": d,
+        "title": str(p.get("title") or os.path.basename(d)),
+        "type": kind,
+        "file": file,
+        "preview": preview,
+        "still": still_of(d, kind, file, preview),
+        "rating": str(p.get("contentrating") or ""),
+        "tags": [str(t) for t in tags],
+        "drawable": kind in DRAWABLE,
+        # Known before it's tried: what linux-wallpaperengine can't draw.
+        "problem": "linux-wallpaperengine can't draw 3D scenes" if kind == "scene" and perspective_scene(d)
+                   else "linux-wallpaperengine crashes on web wallpapers" if kind == "web" else "",
+        "modified": mtime,
+    }
+
+
+# ── Stills: a scene's layers from its package ─────────────────────────────
+# scene.pkg is a plain archive ("PKGV…", then name/offset/size entries). A
+# scene (scene.json) is a list of objects drawn in order on an orthographic
+# canvas; an image object names a model, the model a material, the
+# material its texture (materials/NAME.tex). A .tex holds either an image
+# file as it was imported (PNG, JPEG), or raw pixels: RGBA, or DXT1/3/5
+# blocks, often LZ4-compressed. The format, as RePKG reads it.
+TEX_RGBA8888, TEX_DXT5, TEX_DXT3, TEX_DXT1, TEX_RG88, TEX_R8 = 0, 4, 6, 7, 8, 9
+
+
+class Package:
+    def __init__(self, path):
+        self.f = open(path, "rb")
+        self.read_str()
+        count = self.u32()
+        self.entries = {}
+        for _ in range(count):
+            name = self.read_str()
+            offset, size = self.u32(), self.u32()
+            self.entries[name] = (offset, size)
+        self.base = self.f.tell()
+
+    def u32(self):
+        return struct.unpack("<I", self.f.read(4))[0]
+
+    def read_str(self):
+        return self.f.read(self.u32()).decode("utf-8", "replace")
+
+    def read(self, name):
+        if name not in self.entries:
+            return None
+        offset, size = self.entries[name]
+        self.f.seek(self.base + offset)
+        return self.f.read(size)
+
+    def json(self, name):
+        data = self.read(name)
+        try:
+            return json.loads(data.decode("utf-8-sig")) if data is not None else None
+        except ValueError:
+            return None
+
+
+def lz4_block(src, size):
+    """LZ4 block decompression (the format, without a frame)."""
+    out = bytearray()
+    i, n = 0, len(src)
+    while i < n:
+        token = src[i]
+        i += 1
+        lit = token >> 4
+        if lit == 15:
+            while True:
+                b = src[i]
+                i += 1
+                lit += b
+                if b != 255:
+                    break
+        out += src[i:i + lit]
+        i += lit
+        if i >= n or len(out) >= size:
+            break
+        off = src[i] | (src[i + 1] << 8)
+        i += 2
+        ml = token & 15
+        if ml == 15:
+            while True:
+                b = src[i]
+                i += 1
+                ml += b
+                if b != 255:
+                    break
+        ml += 4
+        start = len(out) - off
+        if off >= ml:
+            out += out[start:start + ml]
+        else:
+            # Overlapping: the match repeats what it's copying.
+            chunk = out[start:]
+            out += (chunk * (ml // off + 1))[:ml]
+    return bytes(out)
+
+
+def dds_header(width, height, fourcc):
+    """A minimal DDS header around DXT blocks, so ImageMagick reads them."""
+    block = 8 if fourcc == b"DXT1" else 16
+    linear = max(1, (width + 3) // 4) * max(1, (height + 3) // 4) * block
+    pf = struct.pack("<II4s5I", 32, 0x4, fourcc, 0, 0, 0, 0, 0)
+    head = struct.pack("<7I", 124, 0x1 | 0x2 | 0x4 | 0x1000 | 0x80000, height, width, linear, 0, 1)
+    return b"DDS " + head + b"\0" * 44 + pf + struct.pack("<5I", 0x1000, 0, 0, 0, 0)
+
+
+def read_tex(data, workdir, stem):
+    """A .tex's first image as ImageMagick input (its arguments), with
+    the image's own size (the pixels may be padded to whole blocks):
+    (args, width, height), or None."""
+    if not data or data[:8] != b"TEXV0005" or data[9:17] != b"TEXI0001":
+        return None
+    fmt, _flags, _tw, _th, iw, ih, _unk = struct.unpack_from("<iiiiiiI", data, 18)
+    pos = 18 + 28
+    container = data[pos:pos + 8]
+    pos += 9
+    count = struct.unpack_from("<i", data, pos)[0]
+    pos += 4
+    fif = -1
+    if container in (b"TEXB0003", b"TEXB0004"):
+        fif = struct.unpack_from("<i", data, pos)[0]
+        pos += 4
+    if container == b"TEXB0004":
+        mp4 = struct.unpack_from("<i", data, pos)[0]
+        pos += 4
+        if mp4:
+            return None
+    if count < 1:
+        return None
+    pos += 4  # mipmap count
+    w, h = struct.unpack_from("<ii", data, pos)
+    pos += 8
+    compressed, full = 0, 0
+    if container != b"TEXB0001":
+        compressed, full = struct.unpack_from("<ii", data, pos)
+        pos += 8
+    length = struct.unpack_from("<i", data, pos)[0]
+    pos += 4
+    blob = data[pos:pos + length]
+    if compressed:
+        blob = lz4_block(blob, full)
+    base = os.path.join(workdir, stem)
+    if fif != -1:
+        path = base + ".img"
+        with open(path, "wb") as f:
+            f.write(blob)
+        return [path + "[0]"], iw or w, ih or h
+    if fmt in (TEX_DXT1, TEX_DXT3, TEX_DXT5):
+        path = base + ".dds"
+        with open(path, "wb") as f:
+            f.write(dds_header(w, h, {TEX_DXT1: b"DXT1", TEX_DXT3: b"DXT3", TEX_DXT5: b"DXT5"}[fmt]) + blob)
+        return [path + "[0]"], iw or w, ih or h
+    if fmt == TEX_RGBA8888:
+        path = base + ".rgba"
+        with open(path, "wb") as f:
+            f.write(blob)
+        return ["-size", "%dx%d" % (w, h), "-depth", "8", "rgba:" + path], iw or w, ih or h
+    return None
+
+
+def floats(v, n):
+    try:
+        if isinstance(v, dict):
+            v = v.get("value")
+        parts = [float(x) for x in str(v).split()]
+        if len(parts) == 1 and n > 1:
+            # One number for all (an option's slider, say).
+            return parts * n
+        return (parts + [0.0] * n)[:n] if parts else None
+    except (TypeError, ValueError):
+        return None
+
+
+# A layer's colorBlendMode (Wallpaper Engine's shaders/common_blending.h)
+# as ImageMagick's compose operator: the ones ImageMagick mixes right for a
+# see-through layer (soft light, say, it overdoes). The rest are drawn over.
+BLEND_MODES = {
+    2: "multiply", 3: "color-burn", 6: "lighten", 7: "screen", 8: "color-dodge",
+    9: "linear-dodge", 10: "lighten", 11: "overlay", 13: "hard-light",
+    18: "difference", 19: "exclusion",
+}
+# Right only for an opaque layer.
+OPAQUE_BLEND_MODES = {1: "darken", 5: "darken"}
+
+
+class Scene:
+    """A scene's layers (scene.json in scene.pkg), as the wallpaper's
+    options have them by default: where they are, whether they show."""
+
+    def __init__(self, d):
+        self.pkg = Package(os.path.join(d, "scene.pkg"))
+        scene = self.pkg.json("scene.json") or {}
+        ortho = (scene.get("general") or {}).get("orthogonalprojection") or {}
+        self.cw, self.ch = int(ortho.get("width") or 1920), int(ortho.get("height") or 1080)
+        if self.cw <= 0 or self.ch <= 0 or ortho.get("auto"):
+            self.cw, self.ch = 1920, 1080
+        self.objects = [o for o in scene.get("objects") or [] if isinstance(o, dict)]
+        self.by_id = {o.get("id"): o for o in self.objects if o.get("id") is not None}
+        # The wallpaper's own options (project.json), which layers'
+        # visibility can be tied to: at their defaults, as
+        # linux-wallpaperengine has them.
+        try:
+            with open(os.path.join(d, "project.json"), encoding="utf-8-sig") as f:
+                self.options = ((json.load(f).get("general") or {}).get("properties")) or {}
+        except (OSError, ValueError, AttributeError):
+            self.options = {}
+
+    def value(self, v, default=None):
+        """A property's value: as written, a script's starting value, or
+        the wallpaper option it's tied to (a combo's: whether it's the
+        one chosen)."""
+        if not isinstance(v, dict):
+            return default if v is None else v
+        user = v.get("user")
+        options = self.options
+        if isinstance(user, dict):
+            opt = options.get(user.get("name"))
+            if isinstance(opt, dict) and "value" in opt:
+                return str(opt["value"]) == str(user.get("condition"))
+        elif isinstance(user, str) and isinstance(options.get(user), dict) and "value" in options[user]:
+            return options[user]["value"]
+        return v.get("value", default)
+
+    def shown(self, obj, depth=0):
+        vis = self.value(obj.get("visible"), True)
+        if vis is False or vis in (0, "0", "false"):
+            return False
+        parent = self.by_id.get(obj.get("parent"))
+        return parent is None or depth > 16 or self.shown(parent, depth + 1)
+
+    # (A parent's alpha isn't its children's: an invisible parent is
+    # often just a handle for a puppet's parts.)
+    def opacity(self, obj):
+        try:
+            return float(self.value(obj.get("alpha"), 1))
+        except (TypeError, ValueError):
+            return 1.0
+
+    # Where an object really is: a child's origin and scale are its
+    # parent's frame (groups, puppets' parts).
+    def placed(self, obj, depth=0):
+        origin = floats(self.value(obj.get("origin")), 3) or [self.cw / 2, self.ch / 2, 0]
+        scale = floats(self.value(obj.get("scale")), 3) or [1, 1, 1]
+        parent = self.by_id.get(obj.get("parent"))
+        if parent is None or depth > 16:
+            return origin, scale
+        po, ps = self.placed(parent, depth + 1)
+        return [po[0] + ps[0] * origin[0], po[1] + ps[1] * origin[1], 0], [ps[0] * scale[0], ps[1] * scale[1], 1]
+
+    def coverage(self, obj):
+        """How much of the canvas an image layer covers (0–1), unrotated."""
+        size = floats(self.value(obj.get("size")), 2)
+        if not size:
+            return 0.0
+        origin, scale = self.placed(obj)
+        w, h = abs(size[0] * scale[0]), abs(size[1] * scale[1])
+        x0, y0 = max(0.0, origin[0] - w / 2), max(0.0, origin[1] - h / 2)
+        x1, y1 = min(float(self.cw), origin[0] + w / 2), min(float(self.ch), origin[1] + h / 2)
+        return max(0.0, x1 - x0) * max(0.0, y1 - y0) / float(self.cw * self.ch)
+
+
+def scene_still(d, out):
+    """Puts a scene's image layers together on its canvas, in drawing
+    order, as a JPEG at `out` (effects, particles and puppets' motion
+    aside: a still). True when it made one."""
+    # (A 3D scene's layers aren't laid out on a flat canvas.)
+    if not os.path.isfile(os.path.join(d, "scene.pkg")) or perspective_scene(d):
+        return False
+    sc = Scene(d)
+    if not sc.objects:
+        return False
+    pkg, cw, ch, objects = sc.pkg, sc.cw, sc.ch, sc.objects
+    value, shown, opacity, placed = sc.value, sc.shown, sc.opacity, sc.placed
+    import tempfile
+
+    work = tempfile.mkdtemp(prefix="we-still-")
+    try:
+        # Drawn straight at the size it's kept at (2560 px at most), each
+        # layer cut to what's on the canvas before it's scaled: a scene's
+        # layers are often far bigger than the screen.
+        f = min(1.0, 2560.0 / max(cw, ch))
+        cmd = ["magick", "-limit", "thread", "2", "-size", "%dx%d" % (round(cw * f), round(ch * f)), "xc:black"]
+        layers = 0
+        for i, obj in enumerate(objects):
+            if not obj.get("image") or not shown(obj):
+                continue
+            model = pkg.json(obj["image"])
+            color = floats(value(obj.get("color")), 3) or [1.0, 1.0, 1.0]
+            if obj["image"] == "models/util/solidlayer.json" or (model or {}).get("solidlayer"):
+                # (One with effects is a shape they cut, a fade or bars:
+                # not a plain colour over everything.)
+                if any(value(e.get("visible"), True) not in (False, 0) for e in obj.get("effects") or [] if isinstance(e, dict)):
+                    continue
+                # A plain colour (Wallpaper Engine's own model).
+                src, tw, th = ["xc:rgb(%d,%d,%d)" % tuple(round(max(0.0, min(1.0, c)) * 255) for c in color)], 1, 1
+                color = [1.0, 1.0, 1.0]
+                size = floats(value(obj.get("size")), 2)
+                if not size:
+                    continue
+                src = ["-size", "1x1"] + src
+            else:
+                if not model or not model.get("material"):
+                    continue
+                material = pkg.json(model["material"])
+                try:
+                    tex_name = material["passes"][0]["textures"][0]
+                except (TypeError, KeyError, IndexError):
+                    continue
+                if not tex_name:
+                    continue
+                tex = read_tex(pkg.read("materials/%s.tex" % tex_name), work, "t%d" % i)
+                # (A few pixels stretched over the screen are a script's
+                # handle or a visualiser's, not a picture.)
+                if not tex or tex[1] < 8 or tex[2] < 8:
+                    continue
+                src, tw, th = tex
+                size = floats(value(obj.get("size")), 2) or [tw, th]
+            origin, scale = placed(obj)
+            angles = floats(value(obj.get("angles")), 3) or [0, 0, 0]
+            alpha = opacity(obj)
+            w, h = abs(size[0] * scale[0]), abs(size[1] * scale[1])
+            if w < 1 or h < 1:
+                continue
+            # The canvas's y goes up from the bottom.
+            x, y = origin[0] - w / 2, ch - origin[1] - h / 2
+            rotated = abs(angles[2]) > 1e-3
+            if rotated:
+                # Padded to blocks: the picture is the top left of the pixels.
+                crop = (0, 0, tw, th)
+                out_w, out_h = w * f, h * f
+            else:
+                vx0, vy0 = max(0.0, x), max(0.0, y)
+                vx1, vy1 = min(float(cw), x + w), min(float(ch), y + h)
+                if vx1 - vx0 < 1 or vy1 - vy0 < 1:
+                    continue
+                crop = ((vx0 - x) / w * tw, (vy0 - y) / h * th, (vx1 - vx0) / w * tw, (vy1 - vy0) / h * th)
+                out_w, out_h = (vx1 - vx0) * f, (vy1 - vy0) * f
+                x, y = vx0, vy0
+            if out_w < 1 or out_h < 1:
+                continue
+            layer = ["("] + src + ["-crop", "%dx%d+%d+%d" % (max(1, round(crop[2])), max(1, round(crop[3])), round(crop[0]), round(crop[1])),
+                                   "+repage", "-alpha", "on", "-resize", "%dx%d!" % (max(1, round(out_w)), max(1, round(out_h)))]
+            if alpha < 0.004:
+                continue
+            if alpha < 0.999:
+                layer += ["-channel", "A", "-evaluate", "multiply", "%.3f" % max(0.0, alpha), "+channel"]
+            # Tinted (multiplied by its colour).
+            for ch_name, c in zip("RGB", color):
+                if c < 0.999:
+                    layer += ["-channel", ch_name, "-evaluate", "multiply", "%.3f" % max(0.0, c)]
+            layer += ["+channel"]
+            if rotated:
+                import math
+                rot = -math.degrees(angles[2])
+                layer += ["-background", "none", "-rotate", "%.3f" % rot]
+                rad = math.radians(rot)
+                rw = abs(w * math.cos(rad)) + abs(h * math.sin(rad))
+                rh = abs(w * math.sin(rad)) + abs(h * math.cos(rad))
+                x, y = origin[0] - rw / 2, ch - origin[1] - rh / 2
+            try:
+                mode = int(value(obj.get("colorBlendMode"), 0))
+            except (TypeError, ValueError):
+                mode = 0
+            blend = BLEND_MODES.get(mode) or (OPAQUE_BLEND_MODES.get(mode) if alpha >= 0.999 else None) or "over"
+            layer += [")", "-geometry", "%+d%+d" % (round(x * f), round(y * f)), "-compose", blend, "-composite"]
+            cmd += layer
+            layers += 1
+        if not layers:
+            return False
+        tmp = out + ".part.jpg"
+        cmd += ["-quality", "90", tmp]
+        r = subprocess.run(cmd, capture_output=True, timeout=180)
+        if r.returncode != 0 or not os.path.isfile(tmp):
+            sys.stderr.write("still %s: %s\n" % (os.path.basename(d), r.stderr.decode(errors="replace")[-300:]))
+            return False
+        # Nothing drawn (a 3D scene's models, say): no still, the preview.
+        if blank(tmp):
+            os.unlink(tmp)
+            return False
+        os.replace(tmp, out)
+        return True
+    finally:
+        import shutil
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def blank(path):
+    """Whether a picture is all one colour (or can't be read)."""
+    try:
+        r = subprocess.run(["magick", path, "-resize", "64x64!", "-colorspace", "gray", "-format", "%[fx:standard_deviation]", "info:"],
+                           capture_output=True, text=True, timeout=30)
+        return float(r.stdout.strip()) < 0.03
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
+def perspective_scene(d):
+    """A 3D scene (a perspective camera: no orthographic projection), which
+    linux-wallpaperengine stops on ("Projection must have a width")."""
+    try:
+        if not os.path.isfile(os.path.join(d, "scene.pkg")):
+            return False
+        scene = Package(os.path.join(d, "scene.pkg")).json("scene.json") or {}
+        return not (scene.get("general") or {}).get("orthogonalprojection")
+    except (OSError, ValueError, struct.error):
+        return False
+
+
+def cmd_stills(args):
+    """Makes the stills there are none of yet, best first for what's to
+    hand: a scene's from its package, a video's frame (scripts/
+    wallpaper-still). One JSON line each: {"id", "still"} or {"id", "error"}."""
+    still_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wallpaper-still")
+    os.makedirs(FRAMES, exist_ok=True)
+    only = set(args)
+    for r in filter(None, map(read_project, project_dirs())):
+        if r["still"] != r["preview"] or not r["drawable"] or (only and r["id"] not in only):
+            continue
+        d = r["dir"]
+        try:
+            if r["type"] == "scene":
+                ok = scene_still(d, scene_still_path(d))
+            elif r["type"] == "video" and r["file"]:
+                ok = subprocess.run([still_script, os.path.join(d, r["file"])], capture_output=True, timeout=120).returncode == 0
+            else:
+                continue
+        except (OSError, ValueError, struct.error, subprocess.SubprocessError) as e:
+            sys.stderr.write("still %s: %s\n" % (r["id"], e))
+            ok = False
+        again = read_project(d)
+        if ok and again and again["still"] != again["preview"]:
+            out({"id": r["id"], "still": again["still"]})
+        else:
+            out({"id": r["id"], "error": "no still"})
+
+
+def cmd_list(_args):
+    items = [r for r in map(read_project, project_dirs()) if r]
+    items.sort(key=lambda r: r["title"].lower())
+    out(items)
+
+
+# ── The Workshop ──────────────────────────────────────────────────────────
+SORTS = {"trend": 3, "top": 0, "popular": 9, "recent": 1, "updated": 21, "search": 12}
+
+
+def cmd_browse(args):
+    """A page of results: JSON args {sort, days, search, types, ratings,
+    cursor, per} in; {total, next, items} out."""
+    try:
+        a = json.loads(args[0]) if args else {}
+    except ValueError:
+        fail("bad query")
+    key = str(config().get("steamApiKey") or "").strip()
+    if not key:
+        fail("no Steam Web API key (picker settings)")
+    search = str(a.get("search") or "").strip()
+    sort = "search" if search and a.get("sort") in (None, "", "trend") else a.get("sort") or "trend"
+    q = {
+        "key": key,
+        "appid": APP_ID,
+        "query_type": SORTS.get(sort, 3),
+        "numperpage": max(1, min(100, int(a.get("per") or 30))),
+        "cursor": a.get("cursor") or "*",
+        "return_tags": True,
+        "return_previews": True,
+        "return_short_description": True,
+        "excludedtags": ["Application"],
+        "taggroups": [],
+    }
+    if sort == "trend":
+        q["days"] = int(a.get("days") or 7)
+    if search:
+        q["search_text"] = search
+    types = [t for t in (a.get("types") or []) if t in ("Scene", "Video", "Web")]
+    q["taggroups"].append({"tags": types or ["Scene", "Video", "Web"]})
+    ratings = [r for r in (a.get("ratings") or []) if r in ("Everyone", "Questionable", "Mature")]
+    if ratings:
+        q["taggroups"].append({"tags": ratings})
+    url = "https://api.steampowered.com/IPublishedFileService/QueryFiles/v1/?" + urllib.parse.urlencode(
+        {"key": key, "input_json": json.dumps(q)})
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "quickshell-wallpapers"}), timeout=20) as r:
+            data = json.load(r)
+    except urllib.error.HTTPError as e:
+        fail("Steam said %d%s" % (e.code, " (is the API key right?)" if e.code in (401, 403) else ""))
+    except (OSError, ValueError) as e:
+        fail("couldn't reach Steam: %s" % getattr(e, "reason", e))
+    resp = data.get("response") or {}
+    items = []
+    for f in resp.get("publishedfiledetails") or []:
+        if f.get("result") != 1 or not f.get("title") or not f.get("preview_url"):
+            continue
+        tags = [t.get("tag", "") for t in f.get("tags") or []]
+        kind = next((t.lower() for t in tags if t in ("Scene", "Video", "Web")), "")
+        rating = next((t for t in tags if t in ("Everyone", "Questionable", "Mature")), "")
+        res = next((t for t in tags if re.fullmatch(r"\d+ x \d+", t)), "")
+        items.append({
+            "id": str(f["publishedfileid"]),
+            "title": f["title"],
+            "preview": f["preview_url"],
+            # Something sharper than the preview (a square of 192–1024 px)
+            # to try it on with: the author's own screenshots, or their
+            # video's thumbnail (checked below). Most have neither.
+            "full": next((p.get("url") for p in f.get("previews") or []
+                          if p.get("preview_type") == 0 and p.get("url")), ""),
+            "_youtube": next((p.get("youtubevideoid") for p in f.get("previews") or []
+                              if p.get("preview_type") == 1 and p.get("youtubevideoid")), ""),
+            "type": kind,
+            "rating": rating,
+            "resolution": res.replace(" x ", " × "),
+            "tags": [t for t in tags if t not in ("Wallpaper", "Approved") and t != res],
+            "size": int(f.get("file_size") or 0),
+            "subscriptions": int(f.get("lifetime_subscriptions") or f.get("subscriptions") or 0),
+            "favorited": int(f.get("lifetime_favorited") or f.get("favorited") or 0),
+            "updated": int(f.get("time_updated") or 0),
+            "description": (f.get("short_description") or "")[:400],
+        })
+    youtube_thumbnails(items)
+    nxt = resp.get("next_cursor") or ""
+    out({"total": int(resp.get("total") or 0), "next": "" if nxt == q["cursor"] or not items else nxt, "items": items})
+
+
+def youtube_thumbnails(items):
+    """A video's full-size thumbnail (1280×720) for results with no
+    screenshots, where YouTube has one (it answers 404 for videos uploaded
+    small): asked for all at once."""
+    import concurrent.futures
+
+    def check(item):
+        url = "https://i.ytimg.com/vi/%s/maxresdefault.jpg" % urllib.parse.quote(item["_youtube"])
+        try:
+            req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=4) as r:
+                return url if r.status == 200 else ""
+        except (OSError, ValueError):
+            return ""
+
+    wanted = [i for i in items if not i["full"] and i["_youtube"]]
+    if wanted:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            for item, url in zip(wanted, pool.map(check, wanted)):
+                item["full"] = url
+    for i in items:
+        del i["_youtube"]
+
+
+# ── Steamworks ────────────────────────────────────────────────────────────
+STATE_SUBSCRIBED, STATE_INSTALLED, STATE_NEEDS_UPDATE, STATE_DOWNLOADING, STATE_PENDING = 1, 4, 8, 16, 32
+
+
+class Steam:
+    """Just enough of the flat Steamworks API for workshop subscriptions."""
+
+    def __init__(self):
+        if not os.path.isfile(SDK):
+            fail("Steamworks library missing: run `wallpaper-engine fetch-sdk`", 3)
+        os.environ["SteamAppId"] = os.environ["SteamGameId"] = str(APP_ID)
+        # The library prints its own chatter on stdout: keep ours clean.
+        saved = os.dup(1)
+        os.dup2(2, 1)
+        try:
+            self.lib = lib = ctypes.CDLL(SDK)
+            err = ctypes.create_string_buffer(1024)
+            lib.SteamAPI_InitFlat.restype = ctypes.c_int
+            code = lib.SteamAPI_InitFlat(err)
+        finally:
+            os.dup2(saved, 1)
+            os.close(saved)
+        if code != 0:
+            fail("Steam isn't running, or isn't logged in to an account that owns Wallpaper Engine (%s)"
+                 % (err.value.decode(errors="replace") or code), 4)
+        v, p = ctypes.c_void_p, ctypes.POINTER
+        u64, u32, b = ctypes.c_uint64, ctypes.c_uint32, ctypes.c_bool
+        lib.SteamAPI_SteamUser_v023.restype = v
+        lib.SteamAPI_ISteamUser_BLoggedOn.argtypes = [v]
+        lib.SteamAPI_ISteamUser_BLoggedOn.restype = b
+        lib.SteamAPI_SteamUGC_v021.restype = v
+        for name, args, res in (
+            ("SubscribeItem", [v, u64], u64),
+            ("UnsubscribeItem", [v, u64], u64),
+            ("GetItemState", [v, u64], u32),
+            ("DownloadItem", [v, u64, b], b),
+            ("GetItemDownloadInfo", [v, u64, p(u64), p(u64)], b),
+            ("GetItemInstallInfo", [v, u64, p(u64), ctypes.c_char_p, u32, p(u32)], b),
+        ):
+            fn = getattr(lib, "SteamAPI_ISteamUGC_" + name)
+            fn.argtypes, fn.restype = args, res
+        self.ugc = lib.SteamAPI_SteamUGC_v021()
+        if not lib.SteamAPI_ISteamUser_BLoggedOn(lib.SteamAPI_SteamUser_v023()):
+            self.close()
+            fail("Steam is offline", 4)
+
+    def call(self, name, *args):
+        return getattr(self.lib, "SteamAPI_ISteamUGC_" + name)(self.ugc, *args)
+
+    def pump(self):
+        self.lib.SteamAPI_RunCallbacks()
+
+    def close(self):
+        self.lib.SteamAPI_Shutdown()
+
+
+def cmd_subscribe(args):
+    """Subscribes, then reports the download as JSON lines until it's in:
+    {"state": "subscribing"|"downloading"|"installed", "done", "total", "dir"}."""
+    if not args or not args[0].isdigit():
+        fail("usage: wallpaper-engine subscribe ID")
+    item = int(args[0])
+    steam = Steam()
+    try:
+        state = steam.call("GetItemState", item)
+        if not state & STATE_SUBSCRIBED:
+            out({"state": "subscribing"})
+            steam.call("SubscribeItem", item)
+        steam.call("DownloadItem", item, True)
+        done, total = ctypes.c_uint64(), ctypes.c_uint64()
+        started, last, kicked = time.time(), None, time.time()
+        while True:
+            steam.pump()
+            state = steam.call("GetItemState", item)
+            if state & STATE_INSTALLED and not state & (STATE_NEEDS_UPDATE | STATE_DOWNLOADING | STATE_PENDING):
+                size, ts = ctypes.c_uint64(), ctypes.c_uint32()
+                folder = ctypes.create_string_buffer(4096)
+                steam.call("GetItemInstallInfo", item, ctypes.byref(size), folder, 4096, ctypes.byref(ts))
+                out({"state": "installed", "dir": folder.value.decode(errors="replace"), "total": size.value})
+                return
+            steam.call("GetItemDownloadInfo", item, ctypes.byref(done), ctypes.byref(total))
+            now = (done.value, total.value, state)
+            if now != last:
+                out({"state": "downloading", "done": done.value, "total": total.value})
+                last = now
+            # Nothing moving: ask again (the client sometimes drops the
+            # first request while the subscription settles).
+            if not state & (STATE_DOWNLOADING | STATE_PENDING) and time.time() - kicked > 10:
+                steam.call("DownloadItem", item, True)
+                kicked = time.time()
+            if time.time() - started > 1800:
+                fail("download timed out", 5)
+            time.sleep(0.25)
+    finally:
+        steam.close()
+
+
+def cmd_unsubscribe(args):
+    """Unsubscribes from a workshop item. Steam deletes its folder once
+    the "app" (this) lets go: waited for (ten seconds at most), so a list
+    read after doesn't still have it. The stills kept of it go too.
+    Prints {"state": "unsubscribed", "removed": bool}."""
+    if not args or not args[0].isdigit():
+        fail("usage: wallpaper-engine unsubscribe ID")
+    item = args[0]
+    dirs = [d for d in project_dirs() if os.path.basename(d) == item and "/workshop/content/" in d]
+    steam = Steam()
+    try:
+        steam.call("UnsubscribeItem", int(item))
+        for _ in range(20):
+            steam.pump()
+            if not steam.call("GetItemState", int(item)) & STATE_SUBSCRIBED:
+                break
+            time.sleep(0.25)
+        else:
+            fail("Steam didn't take the unsubscription (is the client running?)")
+    finally:
+        steam.close()
+    for _ in range(40):
+        if not any(os.path.isdir(d) for d in dirs):
+            break
+        time.sleep(0.25)
+    for f in os.listdir(FRAMES) if os.path.isdir(FRAMES) else []:
+        if f.startswith("we-%s." % item) or f.startswith("we-%s-" % item):
+            try:
+                os.unlink(os.path.join(FRAMES, f))
+            except OSError:
+                pass
+    out({"state": "unsubscribed", "removed": not any(os.path.isdir(d) for d in dirs)})
+
+
+def cmd_fetch_sdk(_args):
+    os.makedirs(DATA, exist_ok=True)
+    try:
+        req = urllib.request.Request(SDK_CRATE, headers={"User-Agent": "quickshell-wallpapers"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            blob = r.read()
+        with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as t:
+            lib = t.extractfile(SDK_MEMBER).read()
+    except (OSError, KeyError, tarfile.TarError, AttributeError) as e:
+        fail("couldn't fetch the Steamworks library: %s" % e)
+    if hashlib.sha256(lib).hexdigest() != SDK_SHA256:
+        fail("the Steamworks library didn't match its pinned hash; not installed")
+    tmp = SDK + ".part"
+    with open(tmp, "wb") as f:
+        f.write(lib)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, SDK)
+    out({"installed": SDK})
+
+
+# ── Drawing with linux-wallpaperengine ────────────────────────────────────
+def running():
+    """(pid, dir) of the linux-wallpaperengine we started, or (0, "")."""
+    try:
+        with open(PIDFILE) as f:
+            pid_s, d = (f.read().split("\n", 1) + [""])[:2]
+        pid = int(pid_s)
+        with open("/proc/%d/cmdline" % pid, "rb") as f:
+            argv = f.read().split(b"\0")
+        if not argv or not os.path.basename(argv[0].decode(errors="replace")).startswith("linux-wallpaper"):
+            return 0, ""
+        return pid, d.strip()
+    except (OSError, ValueError):
+        return 0, ""
+
+
+def stop():
+    pid, _ = running()
+    if pid:
+        try:
+            # Paused (SIGSTOP while covered) it wouldn't see the TERM.
+            os.kill(pid, signal.SIGCONT)
+            os.kill(pid, signal.SIGTERM)
+            for _ in range(30):
+                time.sleep(0.05)
+                os.kill(pid, 0)
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+    try:
+        os.unlink(PIDFILE)
+    except OSError:
+        pass
+
+
+def cmd_play(args):
+    """Draws DIR on the given screens (all of them when none are named),
+    under the shell's wallpaper layer. Already drawing it: nothing to do
+    (unless --restart: settings changed).
+    Prints {"state": "running"|"started", "pid", "shot"}; "shot" is where
+    the first run of a wallpaper leaves its screenshot (the still)."""
+    restart = bool(args) and args[0] == "--restart"
+    if restart:
+        args = args[1:]
+    if not args or not os.path.isfile(os.path.join(args[0], "project.json")):
+        fail("usage: wallpaper-engine play [--restart] DIR [SCREEN...]")
+    d = os.path.realpath(args[0])
+    screens = args[1:]
+    if perspective_scene(d):
+        fail("linux-wallpaperengine can't draw 3D scenes (this one has a perspective camera)")
+    pid, current = running()
+    if pid and current == d and not restart:
+        out({"state": "running", "pid": pid})
+        return
+    stop()
+    if not screens:
+        try:
+            mons = json.loads(subprocess.run(["hyprctl", "-j", "monitors"], capture_output=True, text=True, timeout=5).stdout)
+            screens = [m["name"] for m in mons]
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+            screens = []
+    c = config()
+    cmd = ["linux-wallpaperengine", "--layer", "background", "--fps", str(int(c.get("fps") or 30))]
+    vol = int(c.get("volume") or 0)
+    cmd += ["--volume", str(vol)] if vol > 0 else ["--silent"]
+    if c.get("noAutomute") and vol > 0:
+        cmd.append("--noautomute")
+    for s in screens:
+        cmd += ["--screen-root", s, "--bg", d, "--scaling", scaling(c)]
+    shot = os.path.join(FRAMES, "we-%s.png" % os.path.basename(d))
+    if not os.path.isfile(shot):
+        os.makedirs(FRAMES, exist_ok=True)
+        cmd += ["--screenshot", shot, "--screenshot-delay", "45"]
+    else:
+        shot = ""
+    os.makedirs(CACHE, exist_ok=True)
+    with open(LOG, "ab") as log:
+        log.write(("\n--- %s %s\n" % (time.strftime("%F %T"), " ".join(cmd))).encode())
+        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                                start_new_session=True, close_fds=True)
+    with open(PIDFILE, "w") as f:
+        f.write("%d\n%s" % (proc.pid, d))
+    out({"state": "started", "pid": proc.pid, "shot": shot})
+
+
+# How a wallpaper meets a screen of another shape: "stretch", all of it
+# (as Wallpaper Engine draws scenes on Windows), or "fill", cut to cover.
+# (linux-wallpaperengine's "fit" and "default" draw part of a scene,
+# smeared, in the build of 2026-12.)
+SCALINGS = ("stretch", "fill")
+
+
+def scaling(c):
+    return c.get("scaling") if c.get("scaling") in SCALINGS else "stretch"
+
+
+def cmd_health(args):
+    """Whether the latest run drawing DIR set up its layers: an image layer
+    covering much of the canvas that linux-wallpaperengine couldn't set up
+    (a shader it can't compile) leaves its clear colour where the picture
+    should be. {"ok": true} or {"ok": false, "layers": [names]}."""
+    if not args:
+        fail("usage: wallpaper-engine health DIR")
+    d = os.path.realpath(args[0])
+    try:
+        with open(LOG, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 4 * 1024 * 1024))
+            text = f.read().decode("utf-8", "replace")
+    except OSError:
+        out({"ok": True})
+        return
+    start = text.rfind("\n--- ")
+    run = text[start:] if start >= 0 else text
+    if (" --bg %s " % d) not in run.split("\n", 2)[1] + " ":
+        out({"ok": True})
+        return
+    failed = set(int(m) for m in re.findall(r"Failed to setup object (\d+)", run))
+    if not failed or not os.path.isfile(os.path.join(d, "scene.pkg")):
+        out({"ok": True})
+        return
+    sc = Scene(d)
+    lost, covered = [], 0.0
+    for o in sc.objects:
+        if o.get("id") in failed and o.get("image") and sc.shown(o):
+            c = sc.coverage(o)
+            if c > 0.05:
+                lost.append(str(o.get("name") or o.get("id")))
+                covered += c
+    out({"ok": covered < 0.3, "layers": lost})
+
+
+def cmd_shot(args):
+    """Waits (a minute at most) for linux-wallpaperengine's first-run
+    screenshot at PATH, and drops it if it's blank: it can be taken before
+    anything's drawn, or of a scene whose picture it couldn't set up (its
+    clear colour). Exit status 0 when there's a usable one."""
+    if not args:
+        fail("usage: wallpaper-engine shot PATH")
+    path = args[0]
+    for _ in range(120):
+        if os.path.isfile(path) and os.path.getsize(path) > 0:
+            break
+        time.sleep(0.5)
+    else:
+        sys.exit(1)
+    time.sleep(0.5)
+    if blank(path):
+        os.replace(path, path + ".blank")
+        out({"blank": True})
+        sys.exit(1)
+    out({"blank": False})
+
+
+def cmd_stop(_args):
+    stop()
+    out({"state": "stopped"})
+
+
+def cmd_status(_args):
+    """{"pid", "dir", "scaling"}: what's drawing, and how."""
+    pid, d = running()
+    mode = ""
+    if pid:
+        try:
+            with open("/proc/%d/cmdline" % pid, "rb") as f:
+                argv = f.read().decode(errors="replace").split("\0")
+            mode = argv[argv.index("--scaling") + 1]
+        except (OSError, ValueError, IndexError):
+            pass
+    out({"pid": pid, "dir": d, "scaling": mode})
+
+
+COMMANDS = {
+    "list": cmd_list, "browse": cmd_browse, "subscribe": cmd_subscribe, "unsubscribe": cmd_unsubscribe,
+    "play": cmd_play, "stop": cmd_stop, "status": cmd_status, "fetch-sdk": cmd_fetch_sdk, "stills": cmd_stills,
+    "health": cmd_health, "shot": cmd_shot,
+}
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
+        sys.exit(__doc__)
+    COMMANDS[sys.argv[1]](sys.argv[2:])

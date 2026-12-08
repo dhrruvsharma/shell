@@ -20,6 +20,12 @@ import qs.services as Services
 // theme layer that reworks the wallpaper itself (Broadsheet's halftone) gets
 // a texture of all this, transitions included, which exists only while it's
 // wanted.
+//
+// A Wallpaper Engine wallpaper (a folder) is drawn by linux-wallpaperengine
+// under this window: its slot shows a still of it, which fades away once
+// the live one is up (WallpaperEngine.engineShowing), and is transparent
+// from then on, so a transition away from it runs over the live wallpaper.
+// The window itself is transparent for that; its colour is an item.
 Scope {
     Variants {
         // None while another program draws the wallpaper (a wallpaper
@@ -47,6 +53,12 @@ Scope {
             readonly property HyprlandWorkspace workspace: Hyprland.monitorFor(modelData)?.activeWorkspace ?? null
             readonly property bool covered: !!workspace && (workspace.hasFullscreen || Services.Hyprland.windowList.some(w => w.workspace?.id === workspace.id && !w.floating))
             readonly property bool playing: !covered
+            // linux-wallpaperengine shows through (now, or as a transition
+            // goes to or from it).
+            readonly property bool seeThrough: front.kind === "engine" || (!!back.path && back.kind === "engine")
+
+            // linux-wallpaperengine pauses when every screen is covered.
+            onCoveredChanged: Services.WallpaperEngine.setCovered(modelData.name, covered)
 
             function show(path) {
                 if (!path)
@@ -109,10 +121,19 @@ Scope {
             anchors.bottom: true
             anchors.left: true
             anchors.right: true
-            color: Colors.background
+            color: "transparent"
             mask: Region {}
 
-            Component.onCompleted: show(Services.WallpaperEngine.current)
+            Component.onCompleted: {
+                Services.WallpaperEngine.setCovered(modelData.name, covered);
+                show(Services.WallpaperEngine.current);
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                visible: !win.seeThrough
+                color: Colors.background
+            }
 
             Connections {
                 target: Services.WallpaperEngine
@@ -164,7 +185,44 @@ Scope {
                 Loader {
                     id: loader
                     anchors.fill: parent
-                    sourceComponent: !wall.path ? null : wall.kind === "video" ? video : wall.kind === "animated" ? animated : still
+                    // (The kind worked out here, from the path, not read
+                    // from wall.kind: that can still be the last path's
+                    // when this re-evaluates, and a Wallpaper Engine folder
+                    // was opened as an image.)
+                    sourceComponent: {
+                        const kind = Services.WallpaperEngine.kind(wall.path);
+                        return !wall.path ? null : kind === "engine" ? engine : kind === "video" ? video : kind === "animated" ? animated : still;
+                    }
+                }
+
+                // A Wallpaper Engine wallpaper: its still, until it's live
+                // underneath (then nothing: it's let go once faded).
+                Component {
+                    id: engine
+
+                    Image {
+                        id: engineStill
+
+                        readonly property bool revealed: wall === win.front && Services.WallpaperEngine.engineShowing === wall.path
+                        readonly property string stillPath: Services.WorkshopWallpapers.stillOf(wall.path)
+                        readonly property bool ready: revealed || status === Image.Ready || status === Image.Error
+                            || (!stillPath && Services.WorkshopWallpapers.scanned)
+                        readonly property bool failed: false
+
+                        source: stillPath && !(revealed && opacity === 0) ? "file://" + stillPath : ""
+                        // As linux-wallpaperengine will draw it.
+                        fillMode: Services.WorkshopWallpapers.scaling === "fill" ? Image.PreserveAspectCrop : Image.Stretch
+                        sourceSize: Qt.size(Math.max(1, win.width), Math.max(1, win.height))
+                        asynchronous: true
+                        cache: false
+                        smooth: true
+                        visible: opacity > 0
+                        opacity: revealed ? 0 : 1
+
+                        Behavior on opacity {
+                            NumberAnimation { duration: 600; easing.type: Easing.InOutQuad }
+                        }
+                    }
                 }
 
                 Component {

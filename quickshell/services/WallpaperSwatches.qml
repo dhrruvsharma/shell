@@ -40,7 +40,9 @@ Singleton {
     signal scanFinished
 
     property bool _loaded: false
-    property var _files: null
+    // Group -> its files: "local" (the folder's, by name) and "engine"
+    // (Wallpaper Engine stills, by absolute path).
+    property var _groups: ({})
     property bool _again: false
     property var _batch: ({})
     // Failed reads retried this session: a failure may have been matugen's
@@ -124,24 +126,39 @@ Singleton {
         };
     }
 
-    // Reads whatever isn't cached yet. `files`: every local wallpaper, as
-    // [{ fileName, modified }] (`modified` a Date), the ones wanted first
-    // first. Cache entries for files that are gone are dropped.
-    function ensure(files) {
-        _files = files;
+    // Reads whatever isn't cached yet. `files`: every wallpaper of a group,
+    // as [{ fileName, modified }] (`modified` a Date), the ones wanted first
+    // first: the folder's ("local", by name) or Wallpaper Engine's stills
+    // ("engine", absolute paths). Cache entries for a group's files that
+    // are gone are dropped.
+    function ensure(files, group) {
+        const g = Object.assign({}, _groups);
+        g[group ?? "local"] = files;
+        _groups = g;
+        _ensure();
+    }
+
+    function groupOf(name) {
+        return name.startsWith("/") ? "engine" : "local";
+    }
+
+    function _ensure() {
         if (!_loaded)
             return;
         if (worker.running) {
             _again = true;
             return;
         }
+        const files = [];
+        for (const k in _groups)
+            files.push(..._groups[k]);
         const keep = {};
         for (const f of files)
             keep[f.fileName] = true;
         const kept = {};
         let pruned = false;
         for (const k in entries) {
-            if (keep[k])
+            if (keep[k] || !_groups[groupOf(k)])
                 kept[k] = entries[k];
             else
                 pruned = true;
@@ -180,8 +197,7 @@ Singleton {
         entries = ({});
         revision++;
         saveTimer.restart();
-        if (_files)
-            ensure(_files);
+        _ensure();
     }
 
     // Moves these names (still waiting to be read) to the front of the queue.
@@ -231,7 +247,7 @@ Singleton {
             root.scanFinished();
             if (root._again) {
                 root._again = false;
-                Qt.callLater(() => root.ensure(root._files));
+                Qt.callLater(root._ensure);
             }
         }
     }
@@ -263,13 +279,11 @@ Singleton {
             }
             root.revision++;
             root._loaded = true;
-            if (root._files)
-                root.ensure(root._files);
+            root._ensure();
         }
         onLoadFailed: {
             root._loaded = true;
-            if (root._files)
-                root.ensure(root._files);
+            root._ensure();
         }
     }
 }

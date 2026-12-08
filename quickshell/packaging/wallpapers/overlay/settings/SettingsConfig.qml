@@ -15,6 +15,15 @@ Singleton {
     property alias wallpaperCommand: settingsAdapter.wallpaperCommand
     property alias wallpaperLivePreview: settingsAdapter.wallpaperLivePreview
     property alias wallpaperAnimateChoice: settingsAdapter.wallpaperAnimateChoice
+    property alias wallpaperPickerDesign: settingsAdapter.wallpaperPickerDesign
+    property alias wallpaperSetStyle: settingsAdapter.wallpaperSetStyle
+    // How a wallpaper chosen in the picker is set: "grow" (it grows into
+    // the wallpaper, then the picker closes), "transition" (the picker
+    // closes first and the wallpaper changes with its transition, in plain
+    // view) or "stay" (set at once, the picker stays open). Unset, it
+    // follows the older switch, wallpaperAnimateChoice.
+    readonly property string wallpaperChoice: ["grow", "transition", "stay"].indexOf(wallpaperSetStyle) >= 0
+        ? wallpaperSetStyle : (wallpaperAnimateChoice ? "grow" : "stay")
     property alias wallhavenApiKey: settingsAdapter.wallhavenApiKey
     property alias wallhavenCategories: settingsAdapter.wallhavenCategories
     property alias wallhavenPurity: settingsAdapter.wallhavenPurity
@@ -57,6 +66,11 @@ Singleton {
             // The card set grows into the wallpaper (false: set straight
             // away, the deck stays open)
             property bool wallpaperAnimateChoice: true
+            // The picker's look: "deck" (swatch cards held as a hand) or
+            // "fan" (blades of whole wallpapers opening from a hub)
+            property string wallpaperPickerDesign: "deck"
+            // "grow", "transition" or "stay" ("" = from the switch above)
+            property string wallpaperSetStyle: ""
             property string wallhavenApiKey: ""
             property string wallhavenCategories: "111"
             property string wallhavenPurity: "100"
