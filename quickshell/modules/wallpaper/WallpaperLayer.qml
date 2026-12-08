@@ -74,6 +74,9 @@ Scope {
                     finish();
                 }
                 back.path = path;
+                // (The one retired under the picker, picked again: the
+                // same path, so onPathChanged doesn't clear it.)
+                back.retired = false;
                 waiting = true;
                 if (back.ready)
                     start();
@@ -94,6 +97,7 @@ Scope {
             function finish() {
                 const old = front;
                 front = back;
+                front.retired = false;
                 progress = 0;
                 // Under the picker's chosen card the old one only pauses:
                 // unloading a video stalls the shell for a moment, which
@@ -160,7 +164,10 @@ Scope {
                 id: wall
 
                 property string path: ""
-                // Replaced under the picker, paused till it's unloaded.
+                // Replaced under the picker, paused till it's unloaded,
+                // and not drawn meanwhile: a Wallpaper Engine still in
+                // front fades once the live one is up, and the old
+                // wallpaper must not show through it.
                 property bool retired: false
                 readonly property string kind: Services.WallpaperEngine.kind(path)
                 // Something to show (a video: its first frame is decoded).
@@ -168,6 +175,7 @@ Scope {
                 readonly property bool failed: !!loader.item && loader.item.failed
 
                 anchors.fill: parent
+                visible: !retired
 
                 onPathChanged: retired = false
                 onReadyChanged: {
