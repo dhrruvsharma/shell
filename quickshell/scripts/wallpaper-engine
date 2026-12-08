@@ -968,10 +968,20 @@ def cmd_play(args):
     else:
         shot = ""
     os.makedirs(CACHE, exist_ok=True)
+    # The shell pauses linux-wallpaperengine with SIGSTOP while it's covered.
+    # A native PipeWire stream (libmpv's audio output for video wallpapers,
+    # SDL's) lives inside the process, so a stopped one can't answer when the
+    # output changes (earbuds connect or switch to headset mode): its links
+    # hang half-made and the whole device stays silent, Spotify and calls
+    # included. With no native PipeWire, libmpv and SDL fall back to the
+    # PulseAudio protocol, whose streams pipewire-pulse runs on its own; a
+    # stopped client just stops sending. linux-wallpaperengine's own audio
+    # (the recorder for audio-reactive wallpapers) is PulseAudio already.
+    env = dict(os.environ, PIPEWIRE_REMOTE=os.path.join(RUNTIME, "no-pipewire-for-lwe"))
     with open(LOG, "ab") as log:
         log.write(("\n--- %s %s\n" % (time.strftime("%F %T"), " ".join(cmd))).encode())
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                                start_new_session=True, close_fds=True)
+                                start_new_session=True, close_fds=True, env=env)
     with open(PIDFILE, "w") as f:
         f.write("%d\n%s" % (proc.pid, d))
     out({"state": "started", "pid": proc.pid, "shot": shot})
