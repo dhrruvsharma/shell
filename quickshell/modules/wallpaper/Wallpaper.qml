@@ -51,7 +51,8 @@ import qs.settings
 // front opens over the screen); a Wallhaven result waits in the middle
 // while it downloads (Esc sends it back to the deck). "transition" — the
 // picker closes first and the wallpaper is set as it's gone, so its
-// transition plays in plain view (a download is set when it's in).
+// transition plays in plain view (one still to download keeps the picker
+// open, its progress showing, till it's in; Esc stops waiting).
 // "stay" — set straight away, the picker stays open for more browsing.
 //
 // Keys: ←→ (↑↓) browse, Home/End, PgUp/PgDn, R a random card, Enter set, F
@@ -145,6 +146,9 @@ Item {
     readonly property string choiceStyle: SettingsConfig.wallpaperChoice
     // "transition": the wallpaper to set once the picker has gone.
     property string pendingSet: ""
+    // "transition": the remote entry whose download the picker waits for
+    // before it goes (null the rest of the time).
+    property var leaving: null
 
     // ── The hand ─────────────────────────────────────────────────────────
     // Design pixels scale with the screen (1920×1200 is 1).
@@ -630,27 +634,51 @@ Item {
 
     // "transition": the picker goes first, and the wallpaper is set the
     // moment it's gone (closeAnim), so its transition plays in plain view.
-    // One still to download is fetched meanwhile and set once it's in,
-    // after the picker has gone anyway.
+    // One still to download is fetched first, the picker staying open with
+    // its progress till it's in (leaveDone()).
     function leaveAndSet(e, downloading) {
         let path = "";
         if (e.engine) {
             path = e.engine.dir;
-        } else if (e.workshop) {
-            if (isSaved(e)) {
-                path = WorkshopWallpapers.byId[e.fileName].dir;
-            } else if (downloading === "") {
-                lastDownload = e.fileName;
-                WorkshopWallpapers.subscribeAndSet(e.workshop);
-            }
-        } else if (!e.item) {
+        } else if (e.workshop && isSaved(e)) {
+            path = WorkshopWallpapers.byId[e.fileName].dir;
+        } else if (!e.item && !e.workshop) {
             path = e.fileUrl;
-        } else if (isSaved(e)) {
+        } else if (e.item && isSaved(e)) {
             path = Wallhaven.savePathFor(e.item);
-        } else if (downloading === "") {
-            lastDownload = e.fileName;
-            Wallhaven.downloadAndSetWallpaper(e.item);
+        } else {
+            // Not here yet: downloaded (not set: that's done as the picker
+            // goes), and waited for.
+            if (downloading === "") {
+                lastDownload = e.fileName;
+                if (e.workshop)
+                    WorkshopWallpapers.subscribeAndSet(e.workshop, false);
+                else
+                    Wallhaven.downloadAndSetWallpaper(e.item, false);
+            }
+            leaving = e;
+            return;
         }
+        leave(path);
+    }
+
+    // A download the picker waited for is over: set it as the picker
+    // goes, or (it failed) stay, the failure showing.
+    function leaveDone() {
+        const e = leaving;
+        leaving = null;
+        // (A Wallhaven file is checked by the error alone: the folder's
+        // list may not have caught up with it yet.)
+        if (!e || closing || fetcherOf(e).downloadError !== "" || (e.workshop && !WorkshopWallpapers.byId[e.fileName]))
+            return;
+        if (isSet(e))
+            leave("");
+        else
+            leave(e.workshop ? WorkshopWallpapers.byId[e.fileName].dir : Wallhaven.savePathFor(e.item));
+    }
+
+    // The picker goes, and `path` is set as it does.
+    function leave(path) {
         pendingSet = path;
         // A video playing in the preview is let go now, while the picker
         // fades, rather than as it's destroyed in the middle of the
@@ -876,6 +904,8 @@ Item {
     }
 
     function close() {
+        // A download waited for is still fetched, but not set.
+        leaving = null;
         openAnim.stop();
         closeAnim.restart();
     }
@@ -1010,20 +1040,26 @@ Item {
     Connections {
         target: Wallhaven
 
-        // A chosen Wallhaven result whose download failed goes back.
+        // A chosen Wallhaven result whose download failed goes back; one
+        // waited for ("transition") is set as the picker goes.
         function onDownloadingWallpaperIdChanged() {
             if (window.choosing && window.chosen.item && Wallhaven.downloadingWallpaperId === "" && Wallhaven.downloadError !== "")
                 window.returnCard();
+            if (window.leaving && window.leaving.item && Wallhaven.downloadingWallpaperId === "")
+                window.leaveDone();
         }
     }
 
     Connections {
         target: WorkshopWallpapers
 
-        // So does a Workshop one Steam couldn't get.
+        // So does a Workshop one Steam couldn't get (and one waited for
+        // is set as the picker goes).
         function onDownloadingWallpaperIdChanged() {
             if (window.choosing && window.chosen.workshop && WorkshopWallpapers.downloadingWallpaperId === "" && WorkshopWallpapers.downloadError !== "")
                 window.returnCard();
+            if (window.leaving && window.leaving.workshop && WorkshopWallpapers.downloadingWallpaperId === "")
+                window.leaveDone();
         }
     }
 
@@ -1457,7 +1493,9 @@ Item {
                 return;
             }
             if (k === Qt.Key_Escape) {
-                if (window.settingsOpen)
+                if (window.leaving)
+                    window.leaving = null;
+                else if (window.settingsOpen)
                     window.setSettingsOpen(false);
                 else if (window.peekKept)
                     window.peekKept = false;
@@ -2943,13 +2981,35 @@ Item {
         }
     }
 
-    // A Wallhaven result in the middle while it downloads.
+    // A Wallhaven result in the middle while it downloads, or (above the
+    // action row) one the picker waits for before it goes.
     Glass {
+        id: waitPill
+
+        // The entry downloading: the chosen one, or the one waited for.
+        readonly property var entry: window.awaiting ? window.chosen : window.leaving
+        // Kept as it fades out (entry is null by then).
+        property bool wasLeaving: false
+
+        Connections {
+            target: window
+
+            function onLeavingChanged() {
+                if (window.leaving)
+                    waitPill.wasLeaving = true;
+            }
+            function onAwaitingChanged() {
+                if (window.awaiting)
+                    waitPill.wasLeaving = false;
+            }
+        }
+
         z: 21
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: window.fan ? window.height - height - 48 * window.u : flight.y + flight.height / 2 + flight.height * flight.scale / 2 + 28 * window.u
+        x: wasLeaving ? (window.fan ? actions.x : Math.round((parent.width - width) / 2)) : Math.round((parent.width - width) / 2)
+        y: wasLeaving ? actions.y - height - 12 * window.u
+            : window.fan ? window.height - height - 48 * window.u : flight.y + flight.height / 2 + flight.height * flight.scale / 2 + 28 * window.u
         visible: opacity > 0.01
-        opacity: window.awaiting ? window.shown : 0
+        opacity: window.awaiting || !!window.leaving ? window.shown : 0
         width: waitRow.implicitWidth + 28 * window.u
         height: 36 * window.u
 
@@ -2966,13 +3026,14 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 14 * window.u
                 arcColor: tint.accent
-                running: window.awaiting
+                running: window.awaiting || !!window.leaving
             }
 
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: !!window.chosen && !!window.chosen.workshop && WorkshopWallpapers.subscribing ? "Subscribing on Steam…"
-                    : "Downloading " + Math.round(window.fetcherOf(window.chosen).downloadProgress * 100) + "%"
+                text: !!waitPill.entry && !!waitPill.entry.workshop && WorkshopWallpapers.subscribing ? "Subscribing on Steam…"
+                    : "Downloading " + Math.round(window.fetcherOf(waitPill.entry).downloadProgress * 100) + "%"
+                    + (waitPill.wasLeaving ? " — set as the picker closes" : "")
                 font.pixelSize: 13 * window.u
                 font.weight: Font.DemiBold
                 color: tint.ink
@@ -2980,7 +3041,8 @@ Item {
 
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: window.fan ? "Esc: back to the fan" : "Esc: back to the deck"
+                text: waitPill.wasLeaving ? "Esc: stop waiting"
+                    : window.fan ? "Esc: back to the fan" : "Esc: back to the deck"
                 font.pixelSize: 12 * window.u
                 color: tint.muted
             }

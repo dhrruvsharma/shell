@@ -16,6 +16,7 @@ Singleton {
 
     property string currentSearchText: ""
     property string _pendingDownloadPath: ""
+    property bool _setWhenDone: true
     property string downloadingWallpaperId: ""
     // 0..1 while a download runs (from curl's progress bar).
     property real downloadProgress: 0
@@ -182,13 +183,17 @@ Singleton {
         fetchWallhaven(true)
     }
 
-    function downloadAndSetWallpaper(wallpaper) {
+    // Downloads a result and sets it as the wallpaper once it's in (unless
+    // `setIt` is false: the wallpaper picker's "transition" style sets it
+    // itself, after it has closed).
+    function downloadAndSetWallpaper(wallpaper, setIt) {
         if (_pendingDownloadPath.length > 0) {
             console.warn("[ServiceWallpaper] Download already in progress")
             return
         }
         const savePath = savePathFor(wallpaper)
         _pendingDownloadPath = savePath
+        _setWhenDone = setIt !== false
         downloadingWallpaperId = wallpaper.id
         downloadProgress = 0
         downloadError = ""
@@ -246,7 +251,8 @@ Singleton {
             if (exitCode === 0) {
                 console.log("[ServiceWallpaper] Download complete:", root._pendingDownloadPath)
                 root.downloadProgress = 1
-                WallpaperEngine.set(root._pendingDownloadPath)
+                if (root._setWhenDone)
+                    WallpaperEngine.set(root._pendingDownloadPath)
             } else {
                 root.downloadError = "Download failed (curl exit " + exitCode + ")"
                 console.error("[ServiceWallpaper] Download failed for:", root._pendingDownloadPath)
