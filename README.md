@@ -42,6 +42,10 @@ Parts of this shell are ported from [zesis-shell](https://github.com/zesis-shell
 
 Each of these files has a header that names its upstream source.
 
+The panorama's shader and its projection maths come from [Panaroma Workspace Switcher](https://github.com/hawike22405/Panaroma-Workspace-Switcher) by hawike22405 (MIT): `quickshell/shaders/panorama.frag` and `quickshell/modules/panorama/Projection.js` keep its copyright and permission notice. The rest of the panorama (taking the pictures, switching, the swipe, the overview) is written for this shell.
+
+The wallpaper picker's fan design (blades of wallpapers opening from a numbered hub on the right edge) is modelled on a view mode shown in [skwd-wall](https://github.com/liixini/skwd-wall) by liixini (MIT). No code is taken from it: `quickshell/modules/wallpaper/FanWedge.qml`, `FanHub.qml` and `quickshell/shaders/fan_wedge.frag` are written for this shell.
+
 ## License
 
 Copyright (C) 2026 dhrruvsharma
