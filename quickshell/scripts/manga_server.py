@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Part of dhrruvsharma/shell
+#   https://github.com/dhrruvsharma/shell
+# Copyright (C) 2026 dhrruvsharma
+#
+# Licensed under the GNU General Public License, version 3 or (at your
+# option) any later version. See the LICENSE file at the repository root.
 """
 Manga backend server for QuickShell ServiceManga.
 Scrapes WeebCentral and serves clean JSON on http://127.0.0.1:5150
