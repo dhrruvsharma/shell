@@ -11,6 +11,10 @@ layout {
         inactive-gradient from="{{colors.surface_container.default.hex}}" to="{{colors.outline.default.hex}}" angle=45 relative-to="workspace-view"
         urgent-color "{{colors.error.default.hex}}"
     }
+    // The focused window's glow, if shadows are on.
+    shadow {
+        color "{{colors.primary.default.hex}}80"
+    }
     tab-indicator {
         active-color "{{colors.primary.default.hex}}"
         inactive-color "{{colors.outline.default.hex}}"

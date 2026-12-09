@@ -63,19 +63,29 @@ Singleton {
     // ── Workspaces ───────────────────────────────────────────────────────────
     // The focused workspace's number (below 0 on a special one).
     readonly property int focusedId: root.isNiri ? Niri.focusedIdx : Hypr.Hyprland.focusedWorkspace?.id ?? 1
-    // The numbers of those there are, in order.
-    readonly property var workspaceIds: root.isNiri ? Niri.spaces.map(w => w.idx)
+    // The numbers of those there are, in order. (Named in niri's config, they
+    // are there while empty too: those count once they're used, as Hyprland's
+    // do. Kept as text between, so that the list only changes when it differs.)
+    readonly property string _niriIds: {
+        if (!root.isNiri)
+            return "";
+        const used = Niri.spaces.filter(w => w.focused || Niri.windowsOn(w.idx).length > 0).map(w => w.idx);
+        const next = Math.max(0, ...used) + 1;
+        return Niri.spaces.filter(w => used.includes(w.idx) || !w.name && w.idx <= next).map(w => w.idx).join(" ");
+    }
+    readonly property var workspaceIds: root.isNiri ? root._niriIds.split(" ").filter(s => s !== "").map(Number)
         : Hypr.Hyprland.workspaces.values.map(w => w.id).filter(id => id > 0).sort((a, b) => a - b)
     readonly property int lastId: root.workspaceIds.length > 0 ? root.workspaceIds[root.workspaceIds.length - 1] : 1
 
     // How many to draw, where a view has room for `least` at least.
     function slots(least) {
-        return root.anyWorkspace ? Math.max(least, root.focusedId, root.lastId) : Math.max(1, root.lastId);
+        const n = Math.max(least, root.focusedId, root.lastId);
+        return root.anyWorkspace ? n : Math.max(1, Math.min(n, Niri.spaces.length));
     }
 
     // Can be gone to.
     function exists(id) {
-        return root.anyWorkspace || root.workspaceIds.includes(id);
+        return root.anyWorkspace || Niri.spaces.some(w => w.idx === id);
     }
 
     function goTo(id) {

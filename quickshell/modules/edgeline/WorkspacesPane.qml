@@ -17,7 +17,7 @@ PaneSection {
     readonly property int focused: pane.comp.focusedId
     // Whole rows of three, at least two of them (on niri, only those there
     // are).
-    readonly property int count: pane.comp.anyWorkspace ? Math.ceil(pane.comp.slots(6) / 3) * 3 : pane.comp.slots(1)
+    readonly property int count: pane.comp.anyWorkspace ? Math.ceil(pane.comp.slots(6) / 3) * 3 : pane.comp.slots(6)
 
     function iconOf(t) {
         const cls = pane.comp.appIdOf(t);
