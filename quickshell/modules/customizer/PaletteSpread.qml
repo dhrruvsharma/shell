@@ -29,7 +29,7 @@ Spread {
     Leaf {
         kicker: "§ 2"
         title: "The palette"
-        intro: "Every colour on the desktop comes from the wallpaper. Change how it's drawn out and the shell, Hyprland, the terminal and the rest take the new colours in a moment."
+        intro: "Every colour on the desktop comes from the wallpaper. Change how it's drawn out and the shell, " + Services.Compositor.name + ", the terminal and the rest take the new colours in a moment."
         spacing: 18
 
         Entry {

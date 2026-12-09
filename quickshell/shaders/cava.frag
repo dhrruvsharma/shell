@@ -6,7 +6,8 @@
 // Copyright (C) 2026 Squirrel Modeller (zesis-shell)
 //   https://github.com/zesis-shell/zesis  (widgets/cava/cavashader/cava.frag)
 //
-// This shader is taken verbatim from zesis-shell and is used here with the
+// This shader is taken from zesis-shell, unchanged but for one integer clamp
+// written out (2026-12-10, for GLSL ES 100), and is used here with the
 // author's permission under the GNU General Public License, version 3 or (at
 // your option) any later version. The compiled cava.frag.qsb produced from this
 // file is a derivative of it and covered by the same license. See the full
@@ -47,7 +48,7 @@ layout(binding = 1) uniform sampler2D dataTex;
 
 float sampleBar(int i) {
     int n = ubuf.barCount;
-    int ci = clamp(i, 0, n - 1);
+    int ci = i < 0 ? 0 : i > n - 1 ? n - 1 : i; // (GLSL ES 100 has no integer clamp)
     float u = (float(ci) + 0.5) / float(n);
     return texture(dataTex, vec2(u, 0.5)).r;
 }

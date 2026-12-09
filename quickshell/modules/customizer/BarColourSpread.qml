@@ -171,8 +171,9 @@ Spread {
         Entry {
             id: form
 
-            // Hyprland's outer gap, where the windows' own sides stand.
-            readonly property var gap: Services.WindowLook.value("general.gaps_out")
+            // Hyprland's outer gap, where the windows' own sides stand
+            // (niri doesn't say).
+            readonly property var gap: Services.Compositor.canSetOptions ? Services.WindowLook.value("general.gaps_out") : undefined
 
             width: parent.width
             key: "form"

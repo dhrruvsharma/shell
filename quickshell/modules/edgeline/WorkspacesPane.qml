@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Quickshell.Hyprland
 import qs.colors
 import qs.services as Services
 import qs.modules.control
@@ -14,19 +13,20 @@ PaneSection {
     title: EdgeWords.word("workspaces")
     preferredWidth: 316
 
-    readonly property var spaces: Hyprland.workspaces.values.filter(w => w.id > 0)
-    readonly property int focused: Hyprland.focusedWorkspace?.id ?? 1
-    // Whole rows of three, at least two of them.
-    readonly property int count: Math.ceil(Math.max(6, pane.focused, ...pane.spaces.map(w => w.id)) / 3) * 3
+    readonly property var comp: Services.Compositor
+    readonly property int focused: pane.comp.focusedId
+    // Whole rows of three, at least two of them (on niri, only those there
+    // are).
+    readonly property int count: pane.comp.anyWorkspace ? Math.ceil(pane.comp.slots(6) / 3) * 3 : pane.comp.slots(1)
 
     function iconOf(t) {
-        const cls = t?.wayland?.appId || t?.lastIpcObject?.class || "";
+        const cls = pane.comp.appIdOf(t);
         return cls ? Services.AppRegistry.iconForClass(cls) : "";
     }
 
     trailing: [
         Text {
-            text: pane.spaces.reduce((n, w) => n + w.toplevels.values.length, 0) + " windows"
+            text: pane.comp.workspaceIds.reduce((n, id) => n + pane.comp.windowsOn(id).length, 0) + " windows"
             font.family: ControlStyle.mono
             font.pixelSize: 11
             color: Colors.withAlpha(ControlStyle.ink, 0.55)
@@ -47,15 +47,14 @@ PaneSection {
                 id: card
                 required property int index
                 readonly property int ws: card.index + 1
-                readonly property var space: pane.spaces.find(w => w.id === card.ws) ?? null
-                readonly property var windows: card.space ? card.space.toplevels.values : []
+                readonly property var windows: pane.comp.windowsOn(card.ws)
                 readonly property bool here: card.ws === pane.focused
 
                 width: (board.width - 2 * board.columnSpacing) / 3
                 height: 62
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: Services.Hyprland.changeWorkspace(card.ws)
+                onClicked: pane.comp.goTo(card.ws)
 
                 Rectangle {
                     anchors.fill: parent
@@ -138,7 +137,7 @@ PaneSection {
         visible: text !== ""
         width: parent.width
         elide: Text.ElideRight
-        text: Hyprland.activeToplevel?.title ?? ""
+        text: pane.comp.activeTitle
         font.family: ControlStyle.body
         font.pixelSize: 11
         color: Colors.withAlpha(ControlStyle.ink, 0.6)

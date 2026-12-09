@@ -17,7 +17,8 @@ ShaderEffect {
     property real screenH: 1
     property real hubX: 0
     property real hubY: 0
-    // The upper and lower rays: radians from leftward, positive down.
+    // The blade's rays, the anticlockwise one first: radians from
+    // leftward, positive down (clockwise), a0 < a1 < a0 + pi.
     property real a0: 0
     property real a1: 0
     // See the shader.
@@ -37,6 +38,8 @@ ShaderEffect {
         let t = 1e9;
         if (dx < -1e-6)
             t = Math.min(t, hubX / -dx);
+        else if (dx > 1e-6)
+            t = Math.min(t, (screenW - hubX) / dx);
         if (dy < -1e-6)
             t = Math.min(t, hubY / -dy);
         else if (dy > 1e-6)
@@ -45,14 +48,17 @@ ShaderEffect {
     }
 
     // The blade's corners on the screen: the hub, where its rays leave,
-    // and the screen's left corners between them.
+    // and the screen's corners between them.
     readonly property rect box: {
         const pts = [Qt.point(hubX, hubY), exit(a0), exit(a1)];
-        const corner = (x, y) => Math.atan2(y - hubY, hubX - x);
-        if (corner(0, 0) > a0 && corner(0, 0) < a1)
-            pts.push(Qt.point(0, 0));
-        if (corner(0, screenH) > a0 && corner(0, screenH) < a1)
-            pts.push(Qt.point(0, screenH));
+        const am = (a0 + a1) / 2;
+        for (const c of [Qt.point(0, 0), Qt.point(screenW, 0), Qt.point(0, screenH), Qt.point(screenW, screenH)]) {
+            // The corner's angle round the hub, from the blade's middle.
+            let psi = Math.atan2(c.y - hubY, hubX - c.x) - am;
+            psi = Math.atan2(Math.sin(psi), Math.cos(psi));
+            if (psi > a0 - am && psi < a1 - am)
+                pts.push(c);
+        }
         let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
         for (const p of pts) {
             x0 = Math.min(x0, p.x);

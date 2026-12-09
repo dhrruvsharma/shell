@@ -8,6 +8,7 @@ import QtQuick
 Item {
     id: plate
 
+    // (both as numbered in the whole book: BookContents)
     property int chapter: 1
     property string title: ""
     property string epigraph: ""
@@ -41,7 +42,7 @@ Item {
 
         BookText {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: plate.opening ? BookStyle.roman(plate.chapter).toUpperCase() : BookStyle.roman(plate.chapter).toUpperCase() + "  ·  " + plate.title
+            text: BookStyle.roman(BookContents.number(plate.chapter)).toUpperCase() + (plate.opening ? "" : "  ·  " + plate.title)
             font.family: plate.opening ? BookStyle.numeral : BookStyle.ui
             font.pixelSize: plate.opening ? 64 : 12
             font.letterSpacing: plate.opening ? 2 : 3
@@ -108,7 +109,7 @@ Item {
         anchors.bottom: parent.bottom
         width: parent.width
         horizontalAlignment: Text.AlignHCenter
-        text: (plate.figure ? plate.figure + "  " : "") + plate.caption
+        text: (plate.figure ? BookContents.figure(plate.figure) + "  " : "") + plate.caption
         wrapMode: Text.WordWrap
         maximumLineCount: 2
         elide: Text.ElideRight

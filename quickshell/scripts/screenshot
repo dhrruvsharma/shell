@@ -16,6 +16,39 @@
 dir=${SCREENSHOT_DIR:-$HOME/Pictures/screenshots}
 drafts=${XDG_CACHE_HOME:-$HOME/.cache}/quickshell/screenshots
 
+# Niri or Hyprland, as services/Compositor.qml tells them apart.
+on_niri() {
+    [[ -n $NIRI_SOCKET ]] && { [[ -z $HYPRLAND_INSTANCE_SIGNATURE ]] || [[ ${XDG_CURRENT_DESKTOP,,} =~ (^|:)niri(:|$) ]]; }
+}
+
+# grimblast for niri: take save|copysave TARGET FILE.
+niri_shot() {
+    local how=$1 target=$2 file=$3 area out i
+    case $target in
+        area)
+            area=$(slurp) || return 1
+            # (slurp's own frame off the screen first)
+            sleep 0.1
+            grim -g "$area" "$file" || return 1 ;;
+        output)
+            out=$(niri msg -j focused-output | jq -r '.name // empty')
+            grim ${out:+-o "$out"} "$file" || return 1 ;;
+        screen)
+            grim "$file" || return 1 ;;
+        active)
+            # niri pictures the window itself (and copies it as well): it
+            # doesn't say where on the screen a window is. The file comes a
+            # moment after.
+            niri msg action screenshot-window --path "$file" >/dev/null || return 1
+            for ((i = 0; i < 40; i++)); do
+                [[ -s $file && $(tail -c 8 "$file" | head -c 4) == IEND ]] && return 0
+                sleep 0.05
+            done
+            return 1 ;;
+    esac
+    [[ $how != copysave ]] || wl-copy --type image/png <"$file"
+}
+
 usage() {
     echo "usage: screenshot save|copysave|copy [output|area|active|screen]" >&2
     echo "       screenshot notify FILE [SUMMARY]" >&2
@@ -99,5 +132,10 @@ while [[ -e $file ]]; do
 done
 
 # (copy keeps a file too, for the editor)
-grimblast "$([[ $1 == copy ]] && echo copysave || echo "$1")" "$target" "$file" >/dev/null || exit 0
+how=$([[ $1 == copy ]] && echo copysave || echo "$1")
+if on_niri; then
+    niri_shot "$how" "$target" "$file" || exit 0
+else
+    grimblast "$how" "$target" "$file" >/dev/null || exit 0
+fi
 announce "$file" "$summary"

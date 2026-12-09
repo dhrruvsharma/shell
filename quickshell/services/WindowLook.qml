@@ -16,6 +16,10 @@ import Quickshell.Hyprland
 // here after a reload. Letting one go back to the theme's or the config's
 // takes a reload (which DesktopTheme answers by applying itself again).
 //
+// Hyprland only (Compositor.canSetOptions): niri takes its options from its
+// config alone, so there nothing is applied and the book has no chapter on
+// windows.
+//
 // Settings: ~/.config/quickshell/windowlook.json ({ "decoration.rounding":
 // 12, … }).
 Singleton {
@@ -139,7 +143,7 @@ Singleton {
     }
 
     function apply() {
-        if (!root.manage)
+        if (!root.manage || !Compositor.canSetOptions)
             return;
         const lua = root.lua();
         if (lua)
@@ -163,7 +167,7 @@ Singleton {
     property bool _reloading: false
 
     function _reload() {
-        if (!root.manage)
+        if (!root.manage || !Compositor.canSetOptions)
             return;
         root._reloading = true;
         reloadGuard.restart();
@@ -172,6 +176,8 @@ Singleton {
 
     // Reads what Hyprland has for each option now.
     function refresh() {
+        if (!Compositor.canSetOptions)
+            return;
         const names = Object.keys(root.options).map(k => k.split(".").join(":"));
         reader.exec(["sh", "-c", "printf '['; s=; for o in \"$@\"; do printf '%s' \"$s\"; s=,; hyprctl -j getoption \"$o\"; done; printf ']'", "sh"].concat(names));
     }

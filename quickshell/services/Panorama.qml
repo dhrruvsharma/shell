@@ -39,6 +39,10 @@ import Quickshell.Hyprland as Hypr
 // off (the binds and the swipe stay Hyprland's). "hyprland" reloads the
 // config, which puts every bind, gesture and animation back as the files
 // say; a reload made elsewhere has the overrides put back.
+//
+// Hyprland only (Compositor.canRouteSwitches): niri's binds and animations
+// can't be changed while it runs. The shell doesn't touch this there; niri
+// slides between workspaces itself, and has an overview of its own.
 Singleton {
     id: root
 
@@ -54,7 +58,7 @@ Singleton {
     readonly property real depth: root._clamp(adapter.depth, 0.15, 0.7)
 
     // The surfaces are built while anything here needs them.
-    readonly property bool wanted: root.transitions || root.view === "panorama"
+    readonly property bool wanted: Compositor.canRouteSwitches && (root.transitions || root.view === "panorama")
 
     // QS_PANORAMA_DEBUG=1 in the shell's environment logs each step ("PANO").
     readonly property bool debug: Quickshell.env("QS_PANORAMA_DEBUG") === "1"
@@ -505,6 +509,7 @@ Singleton {
     //   qs ipc call panorama view panorama|grid ; state
     IpcHandler {
         target: "panorama"
+        enabled: Compositor.canRouteSwitches
 
         function overview(): void {
             if (!root.toggleOverview())

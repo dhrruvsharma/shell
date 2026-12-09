@@ -1,6 +1,6 @@
 #version 440
 // One blade of the wallpaper picker's fan (modules/wallpaper/FanWedge.qml):
-// a wedge between two rays from the hub on the right of the screen, the
+// a wedge between two rays from the hub on the screen's edge, the
 // wallpaper seen through it at full-screen size (cut to cover the screen,
 // as the desktop would show it), so the blades are slits onto whole
 // wallpapers. A hairline of light runs along the upper edge (both edges

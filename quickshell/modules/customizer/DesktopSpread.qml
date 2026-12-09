@@ -98,11 +98,13 @@ Spread {
             width: parent.width
             key: "pickerDesign"
             label: "The picker's look"
-            note: SettingsConfig.wallpaperPickerDesign === "fan" ? "Blades of whole wallpapers open from a dial on the right edge." : "A hand of paint-chip cards in each wallpaper's colours."
+            note: SettingsConfig.wallpaperPickerDesign === "fan" ? "Blades of whole wallpapers open from a dial you can drag anywhere along the screen's edge."
+                : SettingsConfig.wallpaperPickerDesign === "carousel" ? "Whole wallpapers on a ring in 3D, the one in front flat in the middle."
+                : "A hand of paint-chip cards in each wallpaper's colours."
 
             InkChoice {
-                options: [{ id: "deck", label: "Deck" }, { id: "fan", label: "Fan" }]
-                current: SettingsConfig.wallpaperPickerDesign === "fan" ? "fan" : "deck"
+                options: [{ id: "deck", label: "Deck" }, { id: "fan", label: "Fan" }, { id: "carousel", label: "Carousel" }]
+                current: ["fan", "carousel"].indexOf(SettingsConfig.wallpaperPickerDesign) >= 0 ? SettingsConfig.wallpaperPickerDesign : "deck"
                 spacing: 14
                 onChosen: id => SettingsConfig.wallpaperPickerDesign = id
             }

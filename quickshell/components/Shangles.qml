@@ -1,7 +1,6 @@
 import Quickshell
 import QtQuick
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import qs.colors
 import qs.components
 

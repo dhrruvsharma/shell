@@ -1,0 +1,39 @@
+// Quickshell integration for niri, brought into config.kdl by
+//     include "quickshell.kdl"
+// at its end, so that these keys win over earlier binds of the same ones.
+// The same keys as Hyprland's, in ../hypr/quickshell.lua.
+// ~/.config/quickshell/scripts/gen-ipc-commands.py reads the binds here to
+// label the notes drawer's "IPC Toggle" entries with their keys.
+//
+// Panels are sized for scale 1: set `scale 1` in your output section.
+
+binds {
+    Mod+R repeat=false hotkey-overlay-title="Launcher" { spawn "qs" "ipc" "call" "launcherWindow" "toggle"; }
+    Mod+A repeat=false hotkey-overlay-title="Avatars" { spawn "qs" "ipc" "call" "avatarPicker" "toggle"; }
+    Mod+P repeat=false hotkey-overlay-title="Power Menu" { spawn "qs" "ipc" "call" "powerMenu" "toggle"; }
+    Mod+N repeat=false hotkey-overlay-title="Notepad" { spawn "qs" "ipc" "call" "notepad" "toggle"; }
+    Mod+W repeat=false hotkey-overlay-title="Wallpapers" { spawn "qs" "ipc" "call" "wallpaper" "toggle"; }
+    Mod+T repeat=false hotkey-overlay-title="Move the Cava Widget" { spawn "qs" "ipc" "call" "cavaWidget" "edit"; }
+    Mod+Space repeat=false hotkey-overlay-title="Pet Hub" { spawn "qs" "ipc" "call" "pet" "toggle"; }
+    Mod+I repeat=false hotkey-overlay-title="Customizer" { spawn "qs" "ipc" "call" "customizer" "toggle"; }
+    Mod+Grave repeat=false hotkey-overlay-title="Edge Line" { spawn "qs" "ipc" "call" "edgeLine" "toggle"; }
+    Mod+Shift+Grave repeat=false hotkey-overlay-title="Minimal Mode" { spawn "qs" "ipc" "call" "edgeLine" "minimal"; }
+    // niri's own overview, without going through the shell.
+    Alt+Tab repeat=false { toggle-overview; }
+    Alt+Shift+N repeat=false hotkey-overlay-title="Network" { spawn "qs" "ipc" "call" "networkPanel" "changeVisible"; }
+    Alt+Shift+C repeat=false hotkey-overlay-title="Control Centre" { spawn "qs" "ipc" "call" "controlCenter" "changeVisible"; }
+    Alt+H repeat=false hotkey-overlay-title="Lock the Screen" { spawn-sh "quickshell -p ~/.config/quickshell/Lock.qml"; }
+    Alt+Shift+H repeat=false hotkey-overlay-title="Lock Screen Themes" { spawn "qs" "ipc" "call" "lockscreen" "toggle"; }
+    Alt+Shift+W repeat=false hotkey-overlay-title="Desktop Widgets" { spawn "qs" "ipc" "call" "widgets" "toggle"; }
+}
+
+// niri has Alt+Tab for its recent windows switcher otherwise.
+recent-windows {
+    binds {
+        Mod+Tab       { next-window; }
+        Mod+Shift+Tab { previous-window; }
+    }
+}
+
+// The wallpaper's colours (matugen writes them with every new one).
+include optional=true "colors.kdl"

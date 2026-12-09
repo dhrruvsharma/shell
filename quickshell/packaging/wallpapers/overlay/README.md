@@ -15,7 +15,7 @@ The picker's own colours change to match it as you browse.
 - **Wallhaven:** search [wallhaven.cc](https://wallhaven.cc) and download a wallpaper
   into your folder as you set it.
 - Images, animated GIF/WebP and videos (mp4, webm, mkv, mov). A video wallpaper pauses
-  while windows cover it (on Hyprland). With the live preview on (the play button, or `V`),
+  while windows cover it (on Hyprland and niri). With the live preview on (the play button, or `V`),
   they play in the preview too.
 - The card you set comes slowly to the middle of the screen, lights up, and grows into
   the wallpaper (a switch in the settings turns this off: the wallpaper then changes

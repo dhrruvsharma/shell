@@ -687,15 +687,18 @@ Rectangle {
             accentInk: card.accentInk
             options: [
                 { key: "deck", label: "Deck of swatches", icon: "style" },
-                { key: "fan", label: "Fan from a hub", icon: "pie_chart" }
+                { key: "fan", label: "Fan from a hub", icon: "pie_chart" },
+                { key: "carousel", label: "Carousel", icon: "view_carousel" }
             ]
-            value: SettingsConfig.wallpaperPickerDesign === "fan" ? "fan" : "deck"
+            value: ["fan", "carousel"].indexOf(SettingsConfig.wallpaperPickerDesign) >= 0 ? SettingsConfig.wallpaperPickerDesign : "deck"
             onPicked: key => card.designPicked(key)
         }
 
         Note {
             text: SettingsConfig.wallpaperPickerDesign === "fan"
-                ? "Blades of whole wallpapers open from a dial on the right edge; the one in front is widest. D switches."
+                ? "Blades of whole wallpapers open from a dial you can drag along the screen's edge; the one in front is widest. D switches."
+                : SettingsConfig.wallpaperPickerDesign === "carousel"
+                ? "Whole wallpapers on a ring in 3D, the one in front flat in the middle. D switches."
                 : "Paint-chip cards dressed in each wallpaper's colours, held as a hand. D switches."
         }
 

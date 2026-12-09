@@ -946,11 +946,14 @@ def cmd_play(args):
         out({"state": "running", "pid": pid})
         return
     stop()
-    if not screens:
+    # (the shell names them; by hand, whichever of the two answers)
+    for ask in (["niri", "msg", "-j", "outputs"], ["hyprctl", "-j", "monitors"]):
+        if screens:
+            break
         try:
-            mons = json.loads(subprocess.run(["hyprctl", "-j", "monitors"], capture_output=True, text=True, timeout=5).stdout)
-            screens = [m["name"] for m in mons]
-        except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+            mons = json.loads(subprocess.run(ask, capture_output=True, text=True, timeout=5).stdout)
+            screens = [m["name"] for m in (mons.values() if isinstance(mons, dict) else mons)]
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
             screens = []
     c = config()
     cmd = ["linux-wallpaperengine", "--layer", "background", "--fps", str(int(c.get("fps") or 30))]

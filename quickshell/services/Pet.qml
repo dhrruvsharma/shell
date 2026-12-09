@@ -267,7 +267,8 @@ Singleton {
     function _loadShellActions(text) {
         try {
             // (Its own commands are left out: the hub has them already.)
-            const list = JSON.parse(text).filter(e => !e.text.startsWith("qs ipc call pet "));
+            const list = JSON.parse(text).filter(e => !e.text.startsWith("qs ipc call pet ")
+                && Compositor.takesCalls(e.text.split(" ")[3]));
             shellActions = list.map(e => {
                 const parts = (e.subtext || e.text).split(" · ");
                 return { key: "ipc:" + e.text, title: parts[0], subtitle: "Shell" + (parts[1] ? " · " + parts[1] : ""), icon: iconForCommand(e.text), type: "cmd", value: e.text };

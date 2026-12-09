@@ -27,6 +27,8 @@ PanelWindow {
     // interactivity, wherever the cursor is, so the clock pill missed the
     // next click (closing the calendar) until the mouse moved. Turning it on
     // after mapping grabs nothing; clicking into the calendar then focuses it.
+    // (On niri too, where mapping with it would take the keyboard from the
+    // window you're in.)
     property bool keyboardReady: false
     WlrLayershell.keyboardFocus: keyboardReady ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 

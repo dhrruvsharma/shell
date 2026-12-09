@@ -12,7 +12,6 @@ import qs.services as Services
 import qs.components
 import qs.Osd
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import qs.modules.launcher
 import qs.modules.wallpaper
 import qs.modules.manga
@@ -51,7 +50,10 @@ ShellRoot {
         Services.FirefoxTheme.manage = true
         Services.WindowLook.manage = true
         // The panorama's runtime binds, swipe and animation (services/Panorama).
-        Services.Panorama.manage = true
+        Services.Panorama.manage = Services.Compositor.canRouteSwitches
+        // Takes `expose` calls: on niri nothing else here needs it, and a
+        // service is only made once something does.
+        Services.ExposeState.open
         // A night light left on comes back with the shell.
         Services.NightLight.checkAvailable()
         // DNS set from the edge line is kept an eye on (a notification if
@@ -105,10 +107,7 @@ ShellRoot {
             if (!clipboardLoader.item.visible)
                 clipboardLoader.item.open()
         } else if (what === "keybinds") {
-            if (!keybindsLoader.active)
-                keybindsLoader.active = true
-            if (!keybindsLoader.item.visible)
-                keybindsLoader.item.open()
+            root.openKeybinds()
         } else if (what === "notepad") {
             notepadLoader.ensure().open()
         } else if (what === "network" || what === "bluetooth") {
@@ -116,6 +115,18 @@ ShellRoot {
         } else if (what === "updates") {
             root.setUpdatesOpen(true)
         }
+    }
+
+    // The keybinds manager; on niri, niri's own list of its binds.
+    function openKeybinds() {
+        if (!Services.Compositor.canEditBinds) {
+            Services.Niri.action("ShowHotkeyOverlay")
+            return
+        }
+        if (!keybindsLoader.active)
+            keybindsLoader.active = true
+        if (!keybindsLoader.item.visible)
+            keybindsLoader.item.open()
     }
 
     // The customizer's book (SUPER+I; SUPER+B and the gear on the bar open
@@ -277,8 +288,12 @@ ShellRoot {
     // A screenshot opened from its notification (scripts/screenshot), over
     // everything while it's open.
     ScreenshotEditor {}
-    // The screen-share picker, while an app is asking (scripts/share-picker).
-    SharePicker {}
+    // The screen-share picker, while an app is asking (scripts/share-picker;
+    // Hyprland's portal).
+    LazyLoader {
+        active: Services.Compositor.canPickShares
+        SharePicker {}
+    }
     // Built for each opening, and dropped once it has animated out.
     LazyLoader {
         active: Services.CalendarState.open || calendarLinger.running
@@ -303,7 +318,11 @@ ShellRoot {
         DesktopWidgetsLayer {}
     }
     WorkspaceDiscWindow {}
-    Expose {}
+    // The grid of live windows (niri has its overview: services/ExposeState).
+    LazyLoader {
+        active: Services.Compositor.canPictureWindows
+        Expose {}
+    }
     // The workspaces on a strip round you, between switches and in the
     // overview (services/Panorama); built while either is wanted.
     LazyLoader {
@@ -311,7 +330,10 @@ ShellRoot {
         PanoramaLayer {}
     }
     CavaWidget { id: cavaWidget }
-    WindowSwitcher{}
+    LazyLoader {
+        active: Services.Compositor.canPictureWindows
+        WindowSwitcher {}
+    }
     Visualizer {
         id: visBottom
         anchorBottom: true
@@ -473,7 +495,27 @@ ShellRoot {
             right: needed
         }
         color: "transparent"
-        focusable: true
+
+        // The panels you type in as they open, until they start to close.
+        readonly property bool typing: (launcherWindow.isOpen && !launcherWindow.closing)
+            || (wallpaperLoader.item !== null && wallpaperLoader.item.visible && !wallpaperLoader.item.closing)
+            || (clipboardLoader.item !== null && clipboardLoader.item.visible)
+            || (notepadLoader.item !== null && notepadLoader.item.visible)
+            || (notesLoader.item !== null && notesLoader.item.opened)
+            || (chatLoader.item !== null && chatLoader.item.visible)
+            || (aikiraLoader.item !== null && aikiraLoader.item.visible)
+            || (avatarLoader.item !== null && avatarLoader.item.visible)
+            || (lockThemesLoader.item !== null && lockThemesLoader.item.visible)
+            || (customizerLoader.item !== null && customizerLoader.item.visible)
+            || powerMenu.visible
+        // niri only gives a surface that's already there the keyboard when
+        // it's clicked or claims it (Compositor.focusNeedsClaim), and would
+        // give it to this one for being there as the shell starts. So there
+        // these panels claim it; the others (network, media, the readers…)
+        // have it once clicked.
+        WlrLayershell.keyboardFocus: !Services.Compositor.focusNeedsClaim ? WlrKeyboardFocus.OnDemand
+            : !needed ? WlrKeyboardFocus.None
+            : typing ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
 
         // The panels, laid out on the whole screen whatever the surface's
         // size at the moment (it grows from and shrinks to the top-left
@@ -1112,6 +1154,7 @@ ShellRoot {
     // of the socket it's listening on (see services/ScreenShare.qml).
     IpcHandler {
         target: "sharePicker"
+        enabled: Services.Compositor.canPickShares
         function open(path: string): string {
             return Services.ScreenShare.open(path)
         }
@@ -1141,7 +1184,7 @@ ShellRoot {
         }
     }
 
-    // Night light (hyprsunset): toggle, or a temperature in kelvin (2500-6500).
+    // Night light (services/NightLight): toggle, or a temperature in kelvin (2500-6500).
     IpcHandler {
         target: "nightLight"
         function toggle(): void {
@@ -1356,15 +1399,16 @@ ShellRoot {
     IpcHandler {
         target: "keybinds"
         function toggle(): void {
+            if (!Services.Compositor.canEditBinds) {
+                root.openKeybinds()
+                return
+            }
             if (!keybindsLoader.active)
                 keybindsLoader.active = true
             keybindsLoader.item.toggle()
         }
         function open(): void {
-            if (!keybindsLoader.active)
-                keybindsLoader.active = true
-            if (!keybindsLoader.item.visible)
-                keybindsLoader.item.open()
+            root.openKeybinds()
         }
         function close(): void {
             if (keybindsLoader.item?.visible)
@@ -1426,6 +1470,7 @@ ShellRoot {
     // the theme's or the config's.
     IpcHandler {
         target: "windowLook"
+        enabled: Services.Compositor.canSetOptions
         function set(key: string, value: string): void {
             Services.WindowLook.setText(key, value)
         }

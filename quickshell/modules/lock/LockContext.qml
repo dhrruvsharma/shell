@@ -572,8 +572,15 @@ Scope {
         onTriggered: if (capsFile.path.length > 0) capsFile.reload()
     }
 
+    // niri says which layout it is, and when that changes.
+    Binding {
+        when: Services.Compositor.isNiri
+        ctx.layout: ctx._shortLayout(Services.Compositor.isNiri ? Services.Niri.layoutName : "")
+        ctx.multiLayout: Services.Compositor.isNiri && Services.Niri.layoutNames.length > 1
+    }
+
     Process {
-        running: true
+        running: Services.Compositor.isHyprland
         command: ["hyprctl", "devices", "-j"]
         stdout: StdioCollector {
             onStreamFinished: {

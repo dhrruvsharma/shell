@@ -36,12 +36,14 @@ Singleton {
     // Dispatch a command to Hyprland.
     //
     // Hyprland 0.56+ replaced the legacy string dispatch API with a Lua one
-    // (`hl.dsp.*` / `hl.get_active_monitor():set_workspace{...}`), so both
+    // (`hl.dsp.*`), so both
     // Quickshell's `Hyprland.dispatch("cmd args")` and `hyprctl dispatch cmd
     // args` fail with "expected a dispatcher". We translate the handful of
     // legacy dispatch strings this config uses into the new Lua form and run
     // them via `hyprctl eval`, so existing call sites keep working unchanged.
     function dispatch(request: string): void {
+        if (!Compositor.isHyprland)
+            return
         const lua = translateDispatch(request)
         if (lua === "") {
             console.warn("Hyprland.dispatch: unmapped command:", request)
@@ -59,7 +61,7 @@ Singleton {
         const cmd = parts[0]
         switch (cmd) {
         case "workspace":
-            return 'hl.get_active_monitor():set_workspace({workspace="' + parts[1] + '"})'
+            return 'hl.dispatch(hl.dsp.focus({workspace="' + parts[1] + '"}))'
         case "focuswindow":
             return 'hl.dispatch(hl.dsp.focus({window="' + parts[1] + '"}))'
         case "closewindow":
@@ -108,6 +110,8 @@ Singleton {
 
     // update all hyprctl processes
     function updateAll() {
+        if (!Compositor.isHyprland)
+            return
         getClients.running = true
         getLayers.running = true
         getMonitors.running = true
@@ -127,6 +131,8 @@ Singleton {
 
     // refresh keyboard layout
     function refreshKeyboardLayout() {
+        if (!Compositor.isHyprland)
+            return
         hyprctlDevices.running = true
     }
 

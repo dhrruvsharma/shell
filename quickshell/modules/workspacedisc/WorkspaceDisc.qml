@@ -55,17 +55,13 @@ Item {
     readonly property int maskShape: RegionShape.Ellipse
 
     // Live, ascending list of real workspace ids.
-    readonly property var sortedWsIds: {
-        var ids = (Hyprland.workspaceIds || []).filter(n => !isNaN(n) && n > 0)
-        ids.sort((a, b) => a - b)
-        return ids
-    }
+    readonly property var sortedWsIds: Compositor.workspaceIds
 
     readonly property int effectiveN: WorkspaceDiscService.expressive
         ? Math.max(WorkspaceDiscService.minWorkSpaceAmount, root.sortedWsIds.length)
         : root.workSpaceAmount
 
-    readonly property int activeId: Hyprland.focusedWorkspaceId
+    readonly property int activeId: Compositor.focusedId
 
     readonly property int activeIndex: {
         if (WorkspaceDiscService.expressive) {
@@ -242,7 +238,11 @@ Item {
                     ? (root.sortedWsIds[wsItem.index] ?? wsItem.index + 1)
                     : wsItem.index + 1
                 property bool isActive: wsItem.index === root.activeIndex
-                property bool hasWindows: Hyprland.isWorkspaceOccupied(wsItem.wsIndex)
+                property bool hasWindows: Compositor.occupied(wsItem.wsIndex)
+
+                // A fixed number of chambers can be more than niri has
+                // workspaces.
+                opacity: root.still || Compositor.exists(wsItem.wsIndex) ? 1 : 0.35
 
                 readonly property real _orbit: root._skinOrbitRadius
 
@@ -281,9 +281,19 @@ Item {
                     cursorShape: Qt.PointingHandCursor
                 }
 
+                // Without pictures of the windows: their icons.
+                DiscWindowsPopup {
+                    shown: wsPopup.wanted && !Compositor.canPictureWindows
+                    workspace: wsItem.wsIndex
+                    anchor.item: wsItem
+                }
+
                 PopupWindow {
                     id: wsPopup
-                    visible: chamberMouseArea.containsMouse && root.expanded && wsItem.hasWindows && !root.moving
+
+                    readonly property bool wanted: chamberMouseArea.containsMouse && root.expanded && wsItem.hasWindows && !root.moving
+
+                    visible: wsPopup.wanted && Compositor.canPictureWindows
                     color: "transparent"
 
                     anchor.item: wsItem
@@ -293,6 +303,8 @@ Item {
                     anchor.margins.left: 8
 
                     property var wsMonitor: {
+                        if (!Compositor.canPictureWindows)
+                            return null
                         var ws = (Hyprland.workspaces.values || []).find(w => w && w.id === wsItem.wsIndex)
                         return (ws && ws.monitor) ? ws.monitor : Hyprland.focusedMonitor
                     }
@@ -375,7 +387,10 @@ Item {
             const q = c.mapFromItem(grip, p.x, p.y)
             if (Math.hypot(q.x - c.width / 2, q.y - c.height / 2) <= c.width / 2) {
                 // through the panorama when it plays (services/Panorama)
-                Panorama.switchTo(c.wsIndex)
+                if (Compositor.canRouteSwitches)
+                    Panorama.switchTo(c.wsIndex)
+                else
+                    Compositor.goTo(c.wsIndex)
                 return
             }
         }

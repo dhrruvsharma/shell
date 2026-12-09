@@ -37,7 +37,7 @@ Spread {
             visible: spread.cur !== null
 
             Repeater {
-                model: spread.cur ? spread.cur.changes.slice(0, 5) : []
+                model: spread.dt.changesOf(spread.cur).slice(0, 5)
 
                 Row {
                     required property var modelData
@@ -69,6 +69,7 @@ Spread {
 
         Entry {
             width: parent.width
+            visible: Services.Compositor.canShadeScreen
             key: "effect"
             label: "Screen effect"
             note: spread.cur ? (spread.dt.screenEffect === "strong" ? spread.cur.effects.strong : spread.cur.effects.subtle) : "A theme's grade over the whole screen."

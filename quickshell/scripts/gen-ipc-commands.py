@@ -7,6 +7,8 @@ Sources:
   * `qs ipc` / `quickshell -p` commands bound in the Hyprland config: every
     *.lua in ~/.config/hypr (hyprland.lua, quickshell.lua, ...), or
     hyprland.conf when there is no Lua config (Hyprland then ignores it)
+  * the same in niri's: every *.kdl in ~/.config/niri. With both, each
+    command's keys are listed once, as they're usually the same.
 
 Services/Notes.qml merges the result into the notes drawer's "IPC Toggle"
 category. Run again after adding handlers or binds.
@@ -18,7 +20,9 @@ import sys
 from pathlib import Path
 
 SHELL_DIR = Path(__file__).resolve().parent.parent
-HYPR_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "hypr"
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+HYPR_DIR = CONFIG / "hypr"
+NIRI_DIR = CONFIG / "niri"
 OUT = SHELL_DIR / "ipc-commands.json"
 
 IS_SHELL_CMD = re.compile(r"^(qs|quickshell)\s+(ipc\s+call|-p)\s")
@@ -106,16 +110,34 @@ def hypr_binds():
         yield from conf_binds(HYPR_DIR / "hyprland.conf")
 
 
+KEY_NAMES = {"mod": "SUPER", "super": "SUPER", "alt": "ALT", "shift": "SHIFT", "ctrl": "CTRL", "control": "CTRL", "tab": "TAB"}
+
+
+def kdl_binds(path):
+    """Mod+R { spawn "qs" "ipc" …; } and spawn-sh "…", as Hyprland's are written."""
+    src = path.read_text(errors="ignore")
+    src = re.sub(r"^\s*(//|/-).*$", "", src, flags=re.M)
+    string = r'"(?:[^"\\]|\\.)*"'
+    for m in re.finditer(r"^\s*([\w+]+)((?:\s+[\w-]+=(?:%s|\S+))*)\s*\{\s*spawn(?:-sh)?((?:\s+%s)+)" % (string, string), src, re.M):
+        keys = [KEY_NAMES.get(k.lower(), k) for k in m.group(1).split("+")]
+        yield "+".join(keys), " ".join(json.loads(s) for s in re.findall(string, m.group(3)))
+
+
+def niri_binds():
+    for path in sorted(NIRI_DIR.glob("*.kdl")):
+        yield from kdl_binds(path)
+
+
 def main():
     cmds = qml_commands()
     keys = {}
 
-    for key, cmd in hypr_binds():
+    for key, cmd in (*hypr_binds(), *niri_binds()):
         cmd = norm(cmd)
         if not IS_SHELL_CMD.match(cmd):
             continue
         keys.setdefault(cmd, [])
-        if key not in keys[cmd]:
+        if key.lower() not in (k.lower() for k in keys[cmd]):
             keys[cmd].append(key)
         if cmd not in cmds:
             ipc = re.match(r"qs ipc call (\S+) (\S+)$", cmd)

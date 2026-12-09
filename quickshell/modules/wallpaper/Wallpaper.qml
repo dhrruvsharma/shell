@@ -39,10 +39,15 @@ import qs.settings
 //
 // Two looks (SettingsConfig.wallpaperPickerDesign, the gear's settings, or
 // D): the deck above, or the fan, after skwd-wall's: blades of whole
-// wallpapers opening leftwards from a numbered dial on the right edge
-// (FanHub), each a slit onto its wallpaper at full-screen size (FanWedge),
-// the one in front widest and the rest narrowing towards the dial's top and
-// bottom; browsing turns the fan.
+// wallpapers opening from a numbered dial on the screen's edge (FanHub;
+// on the right by default, drag it anywhere along the edge, double-click
+// it to send it back; the fan opens towards the middle of the screen),
+// each a slit onto its wallpaper at full-screen size (FanWedge), the one in
+// front widest and the rest narrowing towards the dial's sides; browsing
+// turns the fan. Or the carousel: cards of whole wallpapers round a ring
+// seen in perspective, the one in front flat in the middle, the rest
+// turning away round its sides and sinking, darker, behind it (after
+// Wallestile's 3D layout); browsing turns the ring.
 //
 // Choosing (SettingsConfig.wallpaperChoice): "grow" — a card leaves the
 // hand for the middle of the screen while the rest of the hand is put
@@ -57,9 +62,11 @@ import qs.settings
 //
 // Keys: ←→ (↑↓) browse, Home/End, PgUp/PgDn, R a random card, Enter set, F
 // favourite, S sort, Space peek (hold, or tap to keep: the deck steps aside
-// for a clear look), V live preview, D deck/fan, Tab next source, / search
+// for a clear look), V live preview, D next look (deck, fan, carousel),
+// Tab next source, / search
 // (Wallhaven, the Workshop), I installed/Workshop (Wallpaper Engine), Esc
-// close. Mouse: wheel or drag anywhere to browse (up and down in the fan),
+// close. Mouse: wheel or drag anywhere to browse (up and down in the fan;
+// dragging its dial moves it along the edge),
 // click a card or blade to bring it to the front, click the front card (or
 // double-click any) to set it, click the picture itself to peek.
 //
@@ -139,9 +146,16 @@ Item {
     property bool modeChanging: false
 
     // ── The look, and what choosing does ────────────────────────────────
-    // "deck" (the hand of swatch cards) or "fan" (blades from a hub).
-    readonly property string design: SettingsConfig.wallpaperPickerDesign === "fan" ? "fan" : "deck"
+    // "deck" (the hand of swatch cards), "fan" (blades from a hub) or
+    // "carousel" (cards round a ring in 3D).
+    readonly property var designs: ["deck", "fan", "carousel"]
+    readonly property string design: designs.indexOf(SettingsConfig.wallpaperPickerDesign) >= 0 ? SettingsConfig.wallpaperPickerDesign : "deck"
     readonly property bool fan: design === "fan"
+    readonly property bool carousel: design === "carousel"
+    // Each look's name and glyph (the header, the hints).
+    readonly property var designNames: ({ deck: "deck", fan: "fan", carousel: "carousel" })
+    readonly property var designIcons: ({ deck: "style", fan: "pie_chart", carousel: "view_carousel" })
+    readonly property string nextDesign: designs[(designs.indexOf(design) + 1) % designs.length]
     // "grow", "transition" or "stay" (see the top).
     readonly property string choiceStyle: SettingsConfig.wallpaperChoice
     // "transition": the wallpaper to set once the picker has gone.
@@ -174,14 +188,32 @@ Item {
     readonly property real frontTop: pivotY - handR - lift - cardH * frontScale / 2
 
     // ── The fan ──────────────────────────────────────────────────────────
-    // The hub on the right edge, the blades opening leftwards from it: the
-    // one in front widest (its edges leave the screen's top and bottom on
-    // the far left), each of the rest about two thirds of the one before,
-    // the last reaching nearly straight up and down from the hub.
-    readonly property real hubX: width - 66 * u
-    readonly property real hubY: height / 2
+    // The hub on the screen's edge, the blades opening from it towards the
+    // middle of the screen: the one in front widest (on the right edge,
+    // its edges leave the screen's top and bottom on the far left), each of
+    // the rest about two thirds of the one before, the last reaching
+    // nearly square to the way the fan faces.
+    //
+    // The hub rides a track round the screen, 66 px in from the sides and
+    // the foot and below the head at the top; it's dragged anywhere along
+    // it, and its place is kept (SettingsConfig.wallpaperFanHubX/Y,
+    // fractions of the screen, put back on the track).
+    readonly property real hubInset: 66 * u
+    readonly property real hubTop: 210 * u
+    // The dial's radius (FanHub's size), to keep things clear of it.
+    readonly property real hubR: 59 * u
+    property bool hubDragging: false
+    property real hubDragX: 0
+    property real hubDragY: 0
+    readonly property point hubAt: hubDragging ? hubTrack(hubDragX, hubDragY)
+        : hubTrack(SettingsConfig.wallpaperFanHubX * width, SettingsConfig.wallpaperFanHubY * height)
+    property real hubX: hubAt.x
+    property real hubY: hubAt.y
+    // The way the fan faces, at the middle of the screen (radians from
+    // leftward, positive down, as the blades' rays: 0 on the right edge).
+    readonly property real fanAim: Math.atan2(height / 2 - hubY, hubX - width / 2)
     readonly property real fanMax: 88 * Math.PI / 180
-    readonly property real fanFocus: Math.atan(0.55 * height / Math.max(1, hubX))
+    readonly property real fanFocus: Math.min(0.6 * fanMax, Math.atan(0.55 * Math.min(width, height) / Math.max(1, rayLength(fanAim))))
     readonly property real fanRatio: 0.68
     // Dragging this far turns the fan by a blade.
     readonly property real fanPitch: 110 * u
@@ -190,9 +222,69 @@ Item {
     readonly property real fold: deal * (1 - peek)
     // The blade in front opening over the whole screen as it's chosen.
     property real fanOpen: 0
+    // The caption and the buttons sit at the foot on the left, or on the
+    // right with the hub low on the left half, and keep clear of a hub
+    // low on their side.
+    readonly property bool footRight: hubY > height * 0.55 && hubX < width / 2
+    readonly property real footRoom: Math.max(160 * u, Math.min(width * 0.5,
+        hubY > height * 0.55 ? (footRight ? width - hubX : hubX) - hubR - 72 * u : width))
+
+    // Moving the hub smoothly while it's dragged (it jumps when the
+    // pointer crosses to another side of the track).
+    Behavior on hubX {
+        enabled: window.hubDragging
+        NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+    }
+    Behavior on hubY {
+        enabled: window.hubDragging
+        NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+    }
+
+    // The point of the hub's track nearest (x, y).
+    function hubTrack(x, y) {
+        const l = hubInset, r = Math.max(l, width - hubInset);
+        const t = Math.min(hubTop, height / 2), b = Math.max(t, height - hubInset);
+        x = Math.max(l, Math.min(r, x));
+        y = Math.max(t, Math.min(b, y));
+        const dl = x - l, dr = r - x, dt = y - t, db = b - y;
+        const m = Math.min(dl, dr, dt, db);
+        if (m === dr)
+            return Qt.point(r, y);
+        if (m === dl)
+            return Qt.point(l, y);
+        if (m === db)
+            return Qt.point(x, b);
+        return Qt.point(x, t);
+    }
+
+    // How far a ray from the hub goes before it leaves the screen.
+    function rayLength(a) {
+        const dx = -Math.cos(a), dy = Math.sin(a);
+        let t = 1e9;
+        if (dx < -1e-6)
+            t = Math.min(t, hubX / -dx);
+        else if (dx > 1e-6)
+            t = Math.min(t, (width - hubX) / dx);
+        if (dy < -1e-6)
+            t = Math.min(t, hubY / -dy);
+        else if (dy > 1e-6)
+            t = Math.min(t, (height - hubY) / dy);
+        return t;
+    }
+
+    // Keeps the hub where it was let go.
+    function placeHub() {
+        if (!hubDragging)
+            return;
+        const p = hubTrack(hubDragX, hubDragY);
+        SettingsConfig.wallpaperFanHubX = p.x / Math.max(1, width);
+        SettingsConfig.wallpaperFanHubY = p.y / Math.max(1, height);
+        hubDragging = false;
+    }
 
     // The ray `t` blades from the middle of the one in front (its edges
-    // are at ±0.5), in radians from leftward, negative upwards.
+    // are at ±0.5), in radians from the way the fan faces (fanAim),
+    // negative anticlockwise.
     function fanAngle(t) {
         const a = Math.abs(t);
         const F = fanFocus, M = fanMax;
@@ -206,6 +298,25 @@ Item {
         }
         return (t < 0 ? -1 : 1) * r * fold;
     }
+
+    // ── The carousel ─────────────────────────────────────────────────────
+    // Cards round a ring of radius ringR, a card every ringStep, seen from
+    // ringFocal in front of the ring's front: the one in front flat in the
+    // middle, the others turning away round its sides, the ring's back
+    // half sinking (ringSink of its depth) behind and below it. The card
+    // in front has the screen's shape, so choosing it is a plain zoom.
+    readonly property real ringCardW: 520 * u
+    readonly property real ringCardH: ringCardW * height / Math.max(1, width)
+    readonly property real ringR: 1020 * u
+    readonly property real ringStep: 2 * Math.PI / 15
+    readonly property real ringFocal: 2.5 * ringR
+    readonly property real ringSink: 0.34
+    readonly property real ringCX: width / 2
+    readonly property real ringCY: height * 0.47
+    // Dragging this far turns the ring by a card.
+    readonly property real ringPitch: 200 * u
+    // The card in front opening over the whole screen as it's chosen.
+    property real ringOpen: 0
 
     // The preview behind shows this entry's picture (so the blade in front
     // can give way to it: it's sharper, or moving).
@@ -774,6 +885,8 @@ Item {
     function startBloom() {
         if (fan)
             fanBloomAnim.restart();
+        else if (carousel)
+            ringBloomAnim.restart();
         else
             bloomAnim.restart();
     }
@@ -819,8 +932,8 @@ Item {
         backdropTimer.stop();
         hiresTimer.stop();
         motionTimer.stop();
-        if (fan) {
-            // The blades open again for it.
+        if (fan || carousel) {
+            // The blades (cards) open again for it.
             peekKept = false;
             peekHeld = false;
         }
@@ -855,6 +968,8 @@ Item {
         chosen = e;
         if (fan)
             fanRiseAnim.restart();
+        else if (carousel)
+            ringRiseAnim.restart();
         else
             riseAnim.restart();
     }
@@ -895,7 +1010,7 @@ Item {
 
     // Back into the hand (its download failed, or Esc while it waited).
     function returnCard() {
-        if (!choosing || backAnim.running || fanBackAnim.running)
+        if (!choosing || backAnim.running || fanBackAnim.running || ringBackAnim.running)
             return;
         // Steam carries on downloading it; it's just not set when done.
         if (chosen.workshop)
@@ -909,6 +1024,12 @@ Item {
             fanRiseAnim.stop();
             fanBloomAnim.stop();
             fanBackAnim.restart();
+            return;
+        }
+        if (carousel) {
+            ringRiseAnim.stop();
+            ringBloomAnim.stop();
+            ringBackAnim.restart();
             return;
         }
         const to = frontPlace();
@@ -926,6 +1047,10 @@ Item {
         fanBloomAnim.stop();
         fanBackAnim.stop();
         fanOpen = 0;
+        ringRiseAnim.stop();
+        ringBloomAnim.stop();
+        ringBackAnim.stop();
+        ringOpen = 0;
         revealTimer.stop();
         chosen = null;
         awaiting = false;
@@ -1292,6 +1417,39 @@ Item {
         }
     }
 
+    // ── Choosing in the carousel ─────────────────────────────────────────
+    // 1. The ring comes round to the card (a double-click may have started
+    // it turning), which grows a little as the picker steps back;
+    // 2. it opens over the whole screen, the rest of the ring fading.
+    ParallelAnimation {
+        id: ringRiseAnim
+        NumberAnimation { target: window; property: "shown"; to: 1; duration: 300; easing.type: Easing.OutCubic }
+        NumberAnimation { target: window; property: "deal"; to: 1; duration: 420; easing.type: Easing.OutCubic }
+        NumberAnimation { target: window; property: "hush"; to: 1; duration: 420; easing.type: Easing.OutCubic }
+        NumberAnimation { target: window; property: "pos"; to: window.currentIndex; duration: 380; easing.type: Easing.OutCubic }
+        NumberAnimation { target: window; property: "ringOpen"; to: 0.1; duration: 620; easing.type: Easing.OutCubic }
+        onFinished: window.arrived()
+    }
+
+    SequentialAnimation {
+        id: ringBloomAnim
+        ScriptAction { script: window.chosenSet = true }
+        NumberAnimation { target: window; property: "ringOpen"; to: 1; duration: 950; easing.type: Easing.InOutCubic }
+        ScriptAction { script: window.bloomed() }
+    }
+
+    // Back into the ring.
+    ParallelAnimation {
+        id: ringBackAnim
+        NumberAnimation { target: window; property: "ringOpen"; to: 0; duration: 520; easing.type: Easing.OutCubic }
+        NumberAnimation { target: window; property: "hush"; to: 0; duration: 420; easing.type: Easing.OutCubic }
+        onFinished: {
+            window.chosen = null;
+            window.chosenLive = false;
+            motionTimer.restart();
+        }
+    }
+
     // Waiting on the wallpaper to be drawn under the picture, not forever.
     Timer {
         id: revealTimer
@@ -1432,6 +1590,7 @@ Item {
         readonly property bool wanted: picture !== "" && !window.choosing
         readonly property real roomTop: window.notesY + 8 * window.u
         readonly property real roomBottom: window.fan ? window.height - 190 * window.u
+            : window.carousel ? window.ringCY - window.ringCardH / 2 - 24 * window.u + window.peek * window.height * 0.4
             : window.frontTop - 28 * window.u + window.peek * (window.cardH * 1.25 + 120 * window.u)
         readonly property real nativeW: Math.max(1, framedPicture.implicitWidth)
         readonly property real nativeH: Math.max(1, framedPicture.implicitHeight)
@@ -1555,7 +1714,7 @@ Item {
                 if (k === Qt.Key_Escape && !event.isAutoRepeat) {
                     if (window.awaiting)
                         window.returnCard();
-                    else if (!backAnim.running && !fanBackAnim.running)
+                    else if (!backAnim.running && !fanBackAnim.running && !ringBackAnim.running)
                         window.close();
                 }
                 event.accepted = true;
@@ -1602,7 +1761,7 @@ Item {
             } else if (k === Qt.Key_R) {
                 window.random();
             } else if (k === Qt.Key_D) {
-                window.setDesign(window.fan ? "deck" : "fan");
+                window.setDesign(window.nextDesign);
             } else if (k === Qt.Key_V && window.hasMotion) {
                 SettingsConfig.wallpaperLivePreview = !SettingsConfig.wallpaperLivePreview;
             } else if (k === Qt.Key_Tab || k === Qt.Key_Backtab) {
@@ -1630,7 +1789,7 @@ Item {
     Item {
         id: deck
         anchors.fill: parent
-        visible: !window.fan
+        visible: window.design === "deck"
 
         // Drag anywhere to turn the deck.
         DragHandler {
@@ -1661,7 +1820,7 @@ Item {
 
         Repeater {
             id: hand
-            model: window.fan ? 0 : window.slots
+            model: window.design === "deck" ? window.slots : 0
 
             Item {
                 id: slot
@@ -1740,6 +1899,149 @@ Item {
         }
     }
 
+    // ── The carousel ─────────────────────────────────────────────────────
+    Item {
+        id: ringLayer
+
+        anchors.fill: parent
+        visible: window.carousel && window.shown > 0
+
+        // The picture behind a little darker, so the ring stands out.
+        Rectangle {
+            anchors.fill: parent
+            color: "black"
+            opacity: 0.3 * (1 - window.peek) * (1 - window.hush)
+        }
+
+        // Drag sideways to turn the ring.
+        DragHandler {
+            id: ringDrag
+
+            property real from: 0
+
+            target: null
+            yAxis.enabled: false
+            enabled: !window.choosing
+            onActiveChanged: {
+                if (active) {
+                    posAnim.stop();
+                    from = window.pos;
+                } else {
+                    // A flick carries on a little.
+                    window.go(Math.round(window.pos - centroid.velocity.x / window.ringPitch * 0.2));
+                }
+            }
+            onActiveTranslationChanged: {
+                if (!active || window.count === 0)
+                    return;
+                window.pos = Math.max(-0.45, Math.min(window.count - 0.55, from - activeTranslation.x / window.ringPitch));
+                window.currentIndex = Math.max(0, Math.min(window.count - 1, Math.round(window.pos)));
+            }
+        }
+
+        Repeater {
+            id: ring
+            model: window.carousel ? window.slots : 0
+
+            CarouselCard {
+                id: rcard
+
+                required property int index
+                // As the deck's slots: the card nearest the ring's position
+                // of those this slot can hold.
+                readonly property int idx: index + window.slots * Math.round((window.pos - index) / window.slots)
+                readonly property real d: idx - window.pos
+                readonly property real ad: Math.abs(d)
+                readonly property bool live: idx >= 0 && idx < window.count && ad < window.side + 1
+                readonly property var entry: live ? window.displayedWallpapers[idx] : null
+                readonly property bool chosenOne: window.choosing && !!entry && entry.fileName === window.chosen.fileName
+                readonly property bool playing: !!entry && backdrop.playing !== "" && backdrop.playing === window.motionOf(entry)
+                // Dealt from the middle out, the ring opening as it is.
+                readonly property real dealt: {
+                    const t = Math.max(0, Math.min(1, window.deal * (1 + 0.09 * window.side) - 0.09 * ad));
+                    return 1 - Math.pow(1 - t, 3);
+                }
+                // Round the ring, and how far back that is.
+                readonly property real phi: d * window.ringStep * (0.3 + 0.7 * dealt)
+                readonly property real depth: window.ringR * (1 - Math.cos(phi))
+                readonly property real persp: window.ringFocal / (window.ringFocal + depth)
+                // Opening over the screen (the chosen one).
+                readonly property real open: chosenOne ? window.ringOpen : 0
+                property real lit: hovered && front < 0.5 && !window.choosing ? 1 : 0
+                // Below its place while dealt or peeking.
+                readonly property real lower: (1 - dealt) * (window.ringCardH + 220 * window.u) + window.peek * window.height * 0.75
+                readonly property real ringX: window.ringCX + window.ringR * Math.sin(phi) * persp
+                readonly property real ringY: window.ringCY + window.ringSink * depth * persp + lower - 16 * window.u * lit
+                readonly property real ringScale: persp * (1 + 0.04 * front)
+
+                Behavior on lit {
+                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                }
+
+                x: ringX + (window.width / 2 - ringX) * open - width / 2
+                y: ringY + (window.height / 2 - ringY) * open - height / 2
+                width: window.ringCardW
+                height: window.ringCardH
+                scale: ringScale + (window.width / window.ringCardW - ringScale) * open
+                // Along the ring's curve on the screen.
+                rotation: Math.sin(2 * phi) * 14 * (1 - open)
+                transform: Rotation {
+                    origin.x: rcard.width / 2
+                    origin.y: rcard.height / 2
+                    axis { x: 0; y: 1; z: 0 }
+                    angle: -Math.sin(rcard.phi) * 50 * (1 - rcard.open)
+                }
+                z: chosenOne ? 1000 : 100 - depth / 10
+                // (Fading as the chosen one opens; it gives way at the end
+                // to the preview under it, which is the same picture.)
+                opacity: Math.max(0, Math.min(1, window.side + 1 - ad)) * Math.min(1, dealt * 2)
+                    * (chosenOne ? (window.backdropShows(entry) ? 1 - Math.max(0, (open - 0.85) / 0.15) : 1) : 1 - Math.pow(window.ringOpen, 2))
+                visible: live && opacity > 0.01 && y < window.height
+
+                u: window.u
+                source: playing && backdrop.motionShown > 0.99 ? liveTexture : pic
+                sourceAspect: playing && backdrop.motionShown > 0.99 ? window.width / Math.max(1, window.height)
+                    : window.stretchedOf(entry) ? width / Math.max(1, height) : pic.implicitWidth / Math.max(1, pic.implicitHeight)
+                ready: pic.status === Image.Ready || (playing && backdrop.motionShown > 0.99)
+                pixelScale: scale
+                radius: 16 * window.u * (1 - open)
+                front: Math.max(0, 1 - ad) * (1 - open)
+                dim: Math.min(0.7, depth / (2 * window.ringR) * 0.8 + 0.06 * Math.min(ad, 1)) * (1 - 0.6 * lit)
+                dress: 1 - Math.min(1, open * 4)
+                accent: tint.accent
+                fill: {
+                    const sw = entry ? window.swatchOf(entry) : "";
+                    return sw !== "" ? Qt.darker(sw, 2.2) : "#14161a";
+                }
+                title: window.titleOf(entry)
+                meta: window.metaOf(entry)
+                current: window.isActive(entry)
+                favourite: window.localFiles && !!entry && WallpaperFavorites.favorites.indexOf(entry.fileName) >= 0
+                enabled: !window.choosing
+                onClicked: {
+                    if (idx === window.currentIndex)
+                        window.pickCurrent();
+                    else
+                        window.go(idx);
+                }
+                onDoubleClicked: {
+                    window.go(idx);
+                    window.pickCurrent();
+                }
+
+                Image {
+                    id: pic
+                    visible: false
+                    source: rcard.entry ? window.pictureOf(rcard.entry) : ""
+                    sourceSize: Qt.size(Math.ceil(window.width * 0.6), Math.ceil(window.height * 0.6))
+                    fillMode: window.stretchedOf(rcard.entry) ? Image.Stretch : Image.PreserveAspectCrop
+                    asynchronous: true
+                    smooth: true
+                }
+            }
+        }
+    }
+
     // ── The fan ──────────────────────────────────────────────────────────
     Item {
         id: fanLayer
@@ -1782,14 +2084,14 @@ Item {
             property int hoveredIdx: -1
             property int clickedIdx: -1
 
-            // The blade under a point: by its angle round the hub.
+            // The blade under a point: by its angle round the hub, from
+            // the way the fan faces.
             function bladeAt(x, y) {
-                const psi = Math.atan2(y - window.hubY, window.hubX - x);
-                if (x > window.hubX)
-                    return -1;
+                let psi = Math.atan2(y - window.hubY, window.hubX - x) - window.fanAim;
+                psi = Math.atan2(Math.sin(psi), Math.cos(psi));
                 for (let i = 0; i < blades.count; i++) {
                     const b = blades.itemAt(i);
-                    if (b && b.visible && psi >= b.a0 && psi < b.a1)
+                    if (b && b.visible && psi >= b.a0 - window.fanAim && psi < b.a1 - window.fanAim)
                         return b.idx;
                 }
                 return -1;
@@ -1869,8 +2171,8 @@ Item {
                     screenH: window.height
                     hubX: window.hubX
                     hubY: window.hubY
-                    a0: window.fanAngle(d - 0.5)
-                    a1: window.fanAngle(d + 0.5)
+                    a0: window.fanAim + window.fanAngle(d - 0.5)
+                    a1: window.fanAim + window.fanAngle(d + 0.5)
                     visible: live && a1 - a0 > 0.0004 && opacity > 0.01
                     // (A chosen one's neighbours are squeezed out to the hub
                     // rather than faded.)
@@ -1921,12 +2223,16 @@ Item {
         }
 
         FanHub {
+            id: hub
+
             x: window.hubX - width / 2
             y: window.hubY - height / 2
             visible: opacity > 0.01
             opacity: Math.min(1, window.deal * 1.5) * (1 - window.peek) * (1 - window.fanOpen)
-            scale: 0.55 + 0.45 * Math.min(1, window.deal * 1.3)
+            scale: (0.55 + 0.45 * Math.min(1, window.deal * 1.3)) * (window.hubDragging ? 1.08 : hubGrip.containsMouse ? 1.03 : 1)
             u: window.u
+            aim: window.fanAim
+            held: window.hubDragging
             number: window.count > 0 ? window.currentIndex + 1 : 0
             total: window.count + ((window.wallhaven && Wallhaven.hasMorePages) || (window.workshop && WorkshopWallpapers.hasMore) ? "+" : "")
             label: window.favoritesOnly ? "Favourites" : window.wallhaven ? "Wallhaven" : window.workshop ? "Workshop" : window.engine ? "Engine" : "All wallpapers"
@@ -1935,19 +2241,65 @@ Item {
             ink: tint.ink
             muted: tint.muted
             surface: tint.surface
+
+            Behavior on scale {
+                enabled: window.deal >= 1
+                NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+            }
+
+            // Drag the dial along the screen's edge; a double-click sends
+            // it back to the right edge's middle.
+            MouseArea {
+                id: hubGrip
+
+                // Where on the dial it was taken, from its middle.
+                property real grabX: 0
+                property real grabY: 0
+
+                anchors.centerIn: parent
+                width: hub.size
+                height: width
+                hoverEnabled: true
+                preventStealing: true
+                enabled: !window.choosing
+                cursorShape: window.hubDragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                onPressed: mouse => {
+                    const p = mapToItem(fanLayer, mouse.x, mouse.y);
+                    grabX = p.x - window.hubX;
+                    grabY = p.y - window.hubY;
+                    window.hubDragX = window.hubX;
+                    window.hubDragY = window.hubY;
+                    window.hubDragging = true;
+                }
+                onPositionChanged: mouse => {
+                    if (!pressed)
+                        return;
+                    const p = mapToItem(fanLayer, mouse.x, mouse.y);
+                    window.hubDragX = p.x - grabX;
+                    window.hubDragY = p.y - grabY;
+                }
+                onReleased: window.placeHub()
+                onCanceled: window.placeHub()
+                onDoubleClicked: {
+                    window.hubDragging = false;
+                    SettingsConfig.wallpaperFanHubX = 1;
+                    SettingsConfig.wallpaperFanHubY = 0.5;
+                }
+            }
         }
 
         // The blade in front: its name, and what it is.
         Column {
-            x: 48 * window.u
+            x: window.footRight ? window.width - width - 48 * window.u : 48 * window.u
             y: actions.y - height - 16 * window.u
-            width: Math.min(implicitWidth, window.width * 0.5)
+            width: Math.min(implicitWidth, window.footRoom)
             spacing: 4 * window.u
             visible: window.count > 0 && opacity > 0.01
             opacity: Math.max(0, window.deal * 1.6 - 0.6) * (1 - window.peek) * (1 - window.hush)
 
             StyledText {
-                width: Math.min(implicitWidth, window.width * 0.5)
+                x: window.footRight ? parent.width - width : 0
+                width: Math.min(implicitWidth, window.footRoom)
                 text: window.titleOf(window.currentEntry)
                 elide: Text.ElideRight
                 font.pixelSize: 26 * window.u
@@ -1956,7 +2308,8 @@ Item {
             }
 
             StyledText {
-                width: Math.min(implicitWidth, window.width * 0.5)
+                x: window.footRight ? parent.width - width : 0
+                width: Math.min(implicitWidth, window.footRoom)
                 text: window.metaOf(window.currentEntry)
                 elide: Text.ElideRight
                 font.pixelSize: 12 * window.u
@@ -1982,8 +2335,10 @@ Item {
         readonly property bool subscribing: mine && !!entry.workshop && WorkshopWallpapers.subscribing
 
         // Over the card in front, or the fan's foot on the left.
-        x: window.fan ? 48 * window.u : Math.round((parent.width - width) / 2)
+        x: !window.fan ? Math.round((parent.width - width) / 2)
+            : window.footRight ? parent.width - width - 48 * window.u : 48 * window.u
         y: window.fan ? window.height - height - 44 * window.u + (1 - window.deal) * 40 * window.u + window.peek * 30 * window.u
+            : window.carousel ? window.ringCY + window.ringCardH * 0.54 + 26 * window.u + (1 - window.deal) * 40 * window.u + window.peek * 30 * window.u
             : window.frontTop - height - 20 * window.u + (1 - window.deal) * 60 * window.u + window.peek * 40 * window.u
         spacing: 8 * window.u
         // Faded out is gone too: no clicking a button you can't see.
@@ -2379,7 +2734,7 @@ Item {
 
             Glyph {
                 anchors.verticalCenter: parent.verticalCenter
-                text: window.fan ? "pie_chart" : "style"
+                text: window.designIcons[window.design]
                 filled: true
                 font.pixelSize: 28 * window.u
                 color: tint.accent
@@ -2516,12 +2871,13 @@ Item {
                 onClicked: SettingsConfig.wallpaperLivePreview = !SettingsConfig.wallpaperLivePreview
             }
 
-            // The look: lit for the fan, plain for the deck (D).
+            // The look: on to the next (D): its glyph the one shown, lit
+            // for any but the deck.
             RoundButton {
                 anchors.verticalCenter: parent.verticalCenter
-                icon: "pie_chart"
-                checked: window.fan
-                onClicked: window.setDesign(window.fan ? "deck" : "fan")
+                icon: window.designIcons[window.design]
+                checked: window.design !== "deck"
+                onClicked: window.setDesign(window.nextDesign)
             }
 
             RoundButton {
@@ -2766,7 +3122,7 @@ Item {
             id: hints
             anchors.centerIn: parent
             text: (window.fan ? "↑↓" : "←→") + " or wheel browse  ·  Enter set  ·  " + (window.localFiles ? "F favourite  ·  S sort  ·  " : "") + "R random  ·  Space peek  ·  "
-                + (window.hasMotion ? "V live preview  ·  " : "") + (window.engine ? "I Workshop  ·  C copy link  ·  Del unsubscribe  ·  " : "") + "D " + (window.fan ? "deck" : "fan") + "  ·  Tab source  ·  Esc close"
+                + (window.hasMotion ? "V live preview  ·  " : "") + (window.engine ? "I Workshop  ·  C copy link  ·  Del unsubscribe  ·  " : "") + "D " + window.designNames[window.nextDesign] + "  ·  Tab source  ·  Esc close"
             font.pixelSize: 12 * window.u
             color: Colors.withAlpha(tint.ink, 0.78)
         }
@@ -3052,7 +3408,7 @@ Item {
 
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: (window.fan ? "↑↓ browse  ·  Space or Esc: back to the fan" : "←→ browse  ·  Space or Esc: back to the deck")
+                text: (window.fan ? "↑↓" : "←→") + " browse  ·  Space or Esc: back to the " + window.designNames[window.design]
                 font.pixelSize: 12 * window.u
                 color: tint.muted
             }
@@ -3107,7 +3463,7 @@ Item {
         z: 20
         width: window.cardW
         height: window.cardH
-        visible: window.choosing && !window.fan
+        visible: window.choosing && window.design === "deck"
         opacity: window.shown
 
         RectangularShadow {
@@ -3212,7 +3568,9 @@ Item {
         z: 21
         x: wasLeaving ? (window.fan ? actions.x : Math.round((parent.width - width) / 2)) : Math.round((parent.width - width) / 2)
         y: wasLeaving ? actions.y - height - 12 * window.u
-            : window.fan ? window.height - height - 48 * window.u : flight.y + flight.height / 2 + flight.height * flight.scale / 2 + 28 * window.u
+            : window.fan ? window.height - height - 48 * window.u
+            : window.carousel ? window.ringCY + window.ringCardH * 0.72 + 24 * window.u
+            : flight.y + flight.height / 2 + flight.height * flight.scale / 2 + 28 * window.u
         visible: opacity > 0.01
         opacity: window.awaiting || !!window.leaving ? window.shown : 0
         width: waitRow.implicitWidth + 28 * window.u
@@ -3247,7 +3605,7 @@ Item {
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
                 text: waitPill.wasLeaving ? "Esc: stop waiting"
-                    : window.fan ? "Esc: back to the fan" : "Esc: back to the deck"
+                    : "Esc: back to the " + window.designNames[window.design]
                 font.pixelSize: 12 * window.u
                 color: tint.muted
             }

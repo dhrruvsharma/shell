@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installer for this Quickshell config (Arch Linux + Hyprland).
+# Installer for this Quickshell config (Arch Linux + Hyprland or niri).
 #
 #   ./install.sh                 install packages, link config, set up helpers
 #   ./install.sh --copy          copy the config instead of symlinking it
@@ -8,12 +8,16 @@
 #                                and the Python venvs for anime/manga/novel
 #   ./install.sh --no-hypr       don't add the Quickshell keybinds/blur/animations/scale
 #                                to ~/.config/hypr
+#   ./install.sh --no-niri       don't add the Quickshell keybinds and colours to
+#                                ~/.config/niri
+#   ./install.sh --compositor C  hyprland, niri or both: which to install and set up
+#                                (otherwise those already installed, or Hyprland)
 #   ./install.sh --github USER   GitHub username for the contributions widget
 #                                (asked interactively otherwise; blank disables it)
 #   ./install.sh --yes           don't prompt for confirmation
 #   ./install.sh --update        pull the latest changes and redo the setup steps
 #                                they need, keeping your settings (combines with
-#                                --no-deps, --no-hypr, --extras, --yes)
+#                                --no-deps, --no-hypr, --no-niri, --extras, --yes)
 set -euo pipefail
 
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,19 +30,24 @@ DEPS=1
 EXTRAS=0
 ASSUME_YES=0
 HYPR=1
+NIRI=1
+COMPOSITOR=
 GITHUB_USER=
 UPDATE=0
 FINISH_FROM=
 ORIG_ARGS=("$@")
 
 PACMAN_PKGS=(
-    hyprland qt6-5compat qt6-imageformats qt6-multimedia qt6-multimedia-ffmpeg
+    qt6-5compat qt6-imageformats qt6-multimedia qt6-multimedia-ffmpeg
     pipewire wireplumber libpulse networkmanager bluez bluez-utils
-    brightnessctl playerctl cava cliphist wl-clipboard grim slurp wf-recorder hyprsunset power-profiles-daemon
+    brightnessctl playerctl cava cliphist wl-clipboard grim slurp wf-recorder power-profiles-daemon
     matugen libnotify pacman-contrib jq curl lm_sensors python python-gobject mpv kitty
     ttf-jetbrains-mono-nerd ttf-iosevka-nerd ttf-nerd-fonts-symbols
     noto-fonts noto-fonts-emoji
 )
+# The compositors, with what the shell uses on each (the night light).
+HYPR_PKGS=(hyprland hyprsunset)
+NIRI_PKGS=(niri gammastep xwayland-satellite xdg-desktop-portal-gnome)
 AUR_PKGS=(ttf-material-symbols-variable-git)
 EXTRA_PKGS=(ollama github-cli go)
 
@@ -103,7 +112,7 @@ confirm() {
 
 cancelled() { warn "Cancelled, nothing was changed (answer y to proceed, or pass --yes)"; exit 1; }
 
-usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
+usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
 
 while (($#)); do
     case $1 in
@@ -111,6 +120,8 @@ while (($#)); do
         --no-deps) DEPS=0 ;;
         --extras)  EXTRAS=1 ;;
         --no-hypr) HYPR=0 ;;
+        --no-niri) NIRI=0 ;;
+        --compositor) COMPOSITOR=${2-}; shift ;;
         --github)  GITHUB_USER=${2-}; shift ;;
         -y|--yes)  ASSUME_YES=1 ;;
         --update)  UPDATE=1 ;;
@@ -124,10 +135,27 @@ done
 
 [[ $EUID -eq 0 ]] && die "run as your normal user, not root"
 
+# Which compositors to set up: the ones asked for, else the ones there are,
+# else Hyprland.
+ON_HYPR=0
+ON_NIRI=0
+case ${COMPOSITOR,,} in
+    hyprland|hypr) ON_HYPR=1 ;;
+    niri) ON_NIRI=1 ;;
+    both) ON_HYPR=1 ON_NIRI=1 ;;
+    '')
+        if command -v Hyprland >/dev/null; then ON_HYPR=1; fi
+        if command -v niri >/dev/null; then ON_NIRI=1; fi
+        ((ON_HYPR || ON_NIRI)) || ON_HYPR=1 ;;
+    *) die "--compositor takes hyprland, niri or both" ;;
+esac
+
 install_packages() {
     command -v pacman >/dev/null || die "pacman not found; this installer targets Arch Linux"
 
     local pkgs=("${PACMAN_PKGS[@]}")
+    ((ON_HYPR)) && pkgs+=("${HYPR_PKGS[@]}")
+    ((ON_NIRI)) && pkgs+=("${NIRI_PKGS[@]}")
     ((EXTRAS)) && pkgs+=("${EXTRA_PKGS[@]}")
     # quickshell and quickshell-git conflict; keep whichever is already installed
     command -v qs >/dev/null || pkgs+=(quickshell)
@@ -230,8 +258,8 @@ seed_state() {
     done < <(find "$TARGET/defaults" -type f -print0)
 }
 
-# Files outside quickshell/ that each install owns: hyprland.lua and the colour
-# files matugen writes. Created from the repo's dotfiles-defaults/ when
+# Files outside quickshell/ that each install owns: hyprland.lua, niri's
+# config.kdl and the colour files matugen writes. Created from the repo's dotfiles-defaults/ when
 # missing, never touched again (git ignores them).
 seed_dotfiles() {
     local base src rel
@@ -241,9 +269,12 @@ seed_dotfiles() {
         rel=${src#"$base/"}
         [[ -e $CONFIG_HOME/$rel ]] && continue
         if [[ $rel == hypr/* ]]; then
-            ((HYPR)) || continue
+            ((HYPR && ON_HYPR)) || continue
             # Hyprland prefers hyprland.lua, so a new one would hide your hyprland.conf
             [[ $rel == hypr/hyprland.lua && -e $CONFIG_HOME/hypr/hyprland.conf ]] && continue
+        fi
+        if [[ $rel == niri/* ]]; then
+            ((NIRI && ON_NIRI)) || continue
         fi
         info "Creating $CONFIG_HOME/$rel from dotfiles-defaults/"
         mkdir -p "$(dirname "$CONFIG_HOME/$rel")"
@@ -311,6 +342,51 @@ install_hypr() {
         warn "$dst/hyprland.lua doesn't seem to autostart the shell; see the next steps below"
 }
 
+# The same for niri: niri/quickshell.kdl (keybinds, and the colours matugen
+# writes) next to the user's config.kdl, included at its end.
+install_niri() {
+    local src dst="$CONFIG_HOME/niri" tpl
+    src=$(realpath -m "$SRC_DIR/../niri/quickshell.kdl")
+    if [[ ! -f $src ]]; then
+        warn "the dotfiles repo is missing its niri/quickshell.kdl template ($src);"
+        warn "skipping niri setup"
+        return
+    fi
+    if [[ ! -f $dst/config.kdl ]]; then
+        warn "no $dst/config.kdl found; start niri once, or include $src from your config yourself"
+        return
+    fi
+    if [[ $src != "$(realpath -m "$dst/quickshell.kdl")" ]]; then
+        confirm "Add Quickshell keybinds and colours to $dst/config.kdl?" || return 0
+        if [[ -f $dst/quickshell.kdl ]] && ! cmp -s "$src" "$dst/quickshell.kdl"; then
+            local backup
+            backup="$dst/quickshell.kdl.bak-$(date +%Y%m%d-%H%M%S)"
+            info "Backing up existing $dst/quickshell.kdl -> $backup"
+            mv "$dst/quickshell.kdl" "$backup"
+        fi
+        info "Copying quickshell.kdl -> $dst"
+        cp "$src" "$dst/"
+    fi
+    if ! grep -qsE '^\s*include .*"(\./)?quickshell\.kdl"' "$dst/config.kdl"; then
+        info "Including quickshell.kdl in $dst/config.kdl"
+        printf '\n// Quickshell keybinds, and the wallpaper'"'"'s colours\ninclude "quickshell.kdl"\n' >>"$dst/config.kdl"
+    fi
+
+    tpl=$(realpath -m "$SRC_DIR/../matugen/templates/niri.kdl")
+    if [[ -f $tpl ]]; then
+        [[ -e $CONFIG_HOME/matugen/templates/niri.kdl ]] || cp "$tpl" "$CONFIG_HOME/matugen/templates/"
+        register_matugen_template niri \
+            "~/.config/matugen/templates/niri.kdl" "~/.config/niri/colors.kdl"
+    fi
+
+    if command -v niri >/dev/null; then
+        niri validate -c "$dst/config.kdl" >/dev/null 2>&1 ||
+            warn "niri reports errors; check with: niri validate"
+    fi
+    grep -qsE '^\s*spawn.*(\bqs\b|quickshell)' "$dst/config.kdl" ||
+        warn "$dst/config.kdl doesn't seem to autostart the shell; see the next steps below"
+}
+
 install_ipc_commands() {
     info "Collecting IPC commands for the notes drawer"
     python3 "$TARGET/scripts/gen-ipc-commands.py"
@@ -334,9 +410,18 @@ configure_github() {
 }
 
 check_scale() {
-    command -v hyprctl >/dev/null && command -v jq >/dev/null || return 0
+    command -v jq >/dev/null || return 0
     local scaled
-    scaled=$(hyprctl monitors -j 2>/dev/null | jq -r '.[] | select(.scale != 1) | "\(.name) (\(.scale)x)"') || return 0
+    if [[ -n ${NIRI_SOCKET-} ]]; then
+        scaled=$(niri msg -j outputs 2>/dev/null | jq -r '.[] | select(.logical and .logical.scale != 1) | "\(.name) (\(.logical.scale)x)"') || return 0
+        [[ -z $scaled ]] && return
+        warn "monitor scale is not 1 on: $scaled"
+        warn "panels are sized for scale 1 and will look larger; set \`scale 1\` in that output's section"
+        warn "of $CONFIG_HOME/niri/config.kdl"
+        return
+    fi
+    command -v hyprctl >/dev/null || return 0
+    scaled=$(hyprctl monitors -j 2>/dev/null | jq -r '.[] | select(.scale != 1) | "\(.name) (\(.scale)x)"' 2>/dev/null) || return 0
     [[ -z $scaled ]] && return
     warn "monitor scale is not 1 on: $scaled"
     warn "panels are sized for scale 1 and will look larger; set it in your Hyprland monitor rule, e.g."
@@ -505,9 +590,13 @@ finish_update() {
     ((DEPS)) && install_packages
     ((DEPS)) && install_theme_fonts
     install_helpers
-    if ((HYPR)) && ! git -C "$SRC_DIR" diff --quiet "$from" HEAD -- ../hypr/quickshell.lua; then
+    if ((HYPR && ON_HYPR)) && ! git -C "$SRC_DIR" diff --quiet "$from" HEAD -- ../hypr/quickshell.lua; then
         info "hypr/quickshell.lua changed"
         install_hypr
+    fi
+    if ((NIRI && ON_NIRI)) && ! git -C "$SRC_DIR" diff --quiet "$from" HEAD -- ../niri/quickshell.kdl; then
+        info "niri/quickshell.kdl changed"
+        install_niri
     fi
     install_ipc_commands
     ((EXTRAS)) && install_venvs
@@ -537,6 +626,7 @@ cat <<EOF
 Quickshell config installer
   source:  $SRC_DIR
   target:  $TARGET ($MODE)
+  compositor: $( ((ON_HYPR)) && printf 'Hyprland ' ; ((ON_NIRI)) && printf niri )
   packages: $( ((DEPS)) && echo yes || echo skipped )
   extras:   $( ((EXTRAS)) && echo yes || echo no )
 EOF
@@ -546,26 +636,33 @@ confirm "Proceed?" || cancelled
 ((DEPS)) && install_theme_fonts
 install_config
 install_helpers
-((HYPR)) && install_hypr
+((HYPR && ON_HYPR)) && install_hypr
+((NIRI && ON_NIRI)) && install_niri
 install_ipc_commands
 configure_github
 ((EXTRAS)) && install_venvs
 check_scale
 
-cat <<EOF
-
-Done. Next steps:
-  1. Make sure your Hyprland config autostarts the shell and clipboard history,
+printf '\nDone. Next steps:\n'
+((ON_HYPR)) && cat <<EOF
+  *  Make sure your Hyprland config autostarts the shell and clipboard history,
      e.g. inside hl.on("hyprland.start", function() ... end):
        hl.exec_cmd("wl-paste --watch cliphist store")
        hl.exec_cmd("qs")
-     then log into Hyprland (or run: hyprctl reload).
-  2. Quickshell keybinds, blur, animations and scale live in
-     ~/.config/hypr/quickshell.lua.
-  3. Put a wallpaper in ~/Pictures/wallpapers and run: setwall <file>
+     then log into Hyprland (or run: hyprctl reload). Quickshell keybinds, blur,
+     animations and scale live in ~/.config/hypr/quickshell.lua.
+EOF
+((ON_NIRI)) && cat <<EOF
+  *  Make sure your niri config autostarts the shell and clipboard history:
+       spawn-sh-at-startup "wl-paste --watch cliphist store"
+       spawn-at-startup "qs"
+     then log into niri. Quickshell keybinds live in ~/.config/niri/quickshell.kdl.
+EOF
+cat <<EOF
+  *  Put a wallpaper in ~/Pictures/wallpapers and run: setwall <file>
      This sets the wallpaper and generates colours with matugen.
-  4. After adding IPC handlers or Hyprland binds, refresh the notes drawer's
+  *  After adding IPC handlers or binds, refresh the notes drawer's
      "IPC Toggle" list with: ~/.config/quickshell/scripts/gen-ipc-commands.py
-  5. Change the GitHub widget's user later with:
+  *  Change the GitHub widget's user later with:
        qs ipc call github setUser <name>     (empty string disables it)
 EOF

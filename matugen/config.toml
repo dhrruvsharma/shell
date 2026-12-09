@@ -34,10 +34,13 @@ output_path = "~/.config/kitty/colors.conf"
 [templates.hyprland]
 input_path = "~/.config/matugen/templates/hyprland.conf"
 output_path = "~/.config/hypr/colors.conf"
-post_hook = "hyprctl reload"
+post_hook = "hyprctl reload >/dev/null 2>&1 || true"
 
 [templates.hyprland_lua]
 input_path = "~/.config/matugen/templates/hyprland.lua"
 output_path = "~/.config/hypr/colors.lua"
-post_hook = "hyprctl reload"
+post_hook = "hyprctl reload >/dev/null 2>&1 || true"
 
+[templates.niri]
+input_path = "~/.config/matugen/templates/niri.kdl"
+output_path = "~/.config/niri/colors.kdl"

@@ -130,7 +130,8 @@ Item {
 
         readonly property real s: width / 1920
         readonly property var look: desk.dt.lookFor(desk.selId)
-        readonly property var hypr: desk.info ? desk.info.hypr : null
+        // (what the theme does to windows, where it can)
+        readonly property var hypr: desk.info && Services.Compositor.canSetOptions ? desk.info.hypr : null
         readonly property color glow: hypr ? (hypr.glow ? desk.dt.roleColor(hypr.glow, desk.selId) : "black") : "transparent"
         readonly property real rounding: (hypr ? hypr.rounding : 35) * s * 1.4
 
@@ -525,7 +526,7 @@ Item {
 
             StyledText {
                 width: parent.width
-                text: desk.info ? desk.info.description : "No desktop theme: Hyprland runs your config exactly as written, and the bar and wallpaper look as they always do."
+                text: desk.info ? desk.info.description : "No desktop theme: " + Services.Compositor.name + " runs your config exactly as written, and the bar and wallpaper look as they always do."
                 font.pixelSize: 13
                 lineHeight: 1.2
                 wrapMode: Text.WordWrap
@@ -682,6 +683,7 @@ Item {
 
                 // Screen effect
                 Column {
+                    visible: Services.Compositor.canShadeScreen
                     width: parent.width
                     spacing: 8
 
@@ -749,7 +751,7 @@ Item {
                     spacing: 7
 
                     Repeater {
-                        model: desk.info ? desk.info.changes : []
+                        model: desk.dt.changesOf(desk.info)
 
                         Row {
                             id: changeRow
@@ -778,7 +780,7 @@ Item {
             StyledText {
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: "Nothing animates while you're idle: the desktop layer is still once it has switched on, and widgets redraw only their own small patch when they change. The screen effect adds one light pass to frames Hyprland draws anyway. Switching themes or turning them off reloads your Hyprland config exactly as written."
+                text: "Nothing animates while you're idle: the desktop layer is still once it has switched on, and widgets redraw only their own small patch when they change." + (!Services.Compositor.canSetOptions ? " Your windows stay as " + Services.Compositor.name + "'s config has them." : " The screen effect adds one light pass to frames Hyprland draws anyway. Switching themes or turning them off reloads your Hyprland config exactly as written.")
                 font.pixelSize: 12
                 lineHeight: 1.2
                 color: Colors.on_surface_variant

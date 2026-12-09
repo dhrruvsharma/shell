@@ -1,15 +1,41 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import qs.services
 
 // What's in the customizer's book: its chapters, and its spreads in order
 // (each a pair of facing pages, the plate and the settings). The contents
 // spread comes first; a spread's pages are numbered from its place: the
 // n-th spread's left page is 2n + 2 (so the contents are ii and iii).
+//
+// On niri the book is without what only Hyprland can do (the windows'
+// chapter and the panorama's), its chapters and figures numbered without.
 Singleton {
     id: root
 
-    readonly property var chapters: [
+    // The spreads the compositor has no use for.
+    readonly property var without: []
+        .concat(Compositor.canSetOptions ? [] : ["gaps", "glass"])
+        .concat(Compositor.canRouteSwitches ? [] : ["panorama"])
+    readonly property var spreads: root.allSpreads.filter(s => !root.without.includes(s.id))
+        .map(s => Object.assign({}, s, { chapter: root.number(s.chapter) }))
+    readonly property var chapters: root.allChapters.filter(c => !root.without.includes(c.id))
+        .map(c => Object.assign({}, c, { n: root.number(c.n) }))
+
+    // A chapter's number in this copy, from its number in the whole book.
+    function number(n) {
+        return n - root.allChapters.filter(c => c.n < n && root.without.includes(c.id)).length;
+    }
+
+    // "Fig. 9." likewise: each spread but the contents has one figure.
+    function figure(text) {
+        const n = parseInt(String(text).replace(/\D/g, ""));
+        if (!(n > 0))
+            return text;
+        return "Fig. " + (n - root.allSpreads.slice(1, n).filter(s => root.without.includes(s.id)).length) + ".";
+    }
+
+    readonly property var allChapters: [
         { n: 1, id: "opening", title: "How Things Open", icon: "ads_click" },
         { n: 2, id: "bar", title: "The Bar", icon: "toolbar" },
         { n: 3, id: "disc", title: "The Workspace Disc", icon: "donut_large" },
@@ -22,7 +48,7 @@ Singleton {
         { n: 10, id: "panorama", title: "The Panorama", icon: "view_carousel" }
     ]
 
-    readonly property var spreads: [
+    readonly property var allSpreads: [
         { id: "contents", chapter: 0, section: "Contents" },
         { id: "opening", chapter: 1, section: "Hover or click" },
         { id: "bar", chapter: 2, section: "What it shows" },

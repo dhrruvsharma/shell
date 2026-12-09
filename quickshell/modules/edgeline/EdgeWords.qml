@@ -2,13 +2,14 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import qs.modules.control
+import qs.services
 
 // What the edge line's tiles are called under each desktop theme ("" = no
 // theme), in the spirit of the widgets' words (WidgetStyle.words); the
 // control centre's own sections bring theirs.
 Singleton {
     readonly property var words: ({
-            workspaces: { "": "Workspaces", hud: "Sectors", terminal: "~ $ hyprctl workspaces", cosmos: "Orbits", zen: "spaces", xianxia: "洞府 · Cave chambers", cyberpunk: "Districts // 地区", wabisabi: "間 · rooms", artdeco: "The floors", gothic: "The chapels", newspaper: "Departments", wasteland: "Outposts", observatory: "The houses", abyss: "Compartments", devaloka: "लोक · Realms", siege: "The keeps", sekiro: "Regions" },
+            workspaces: { "": "Workspaces", hud: "Sectors", terminal: Compositor.isNiri ? "~ $ niri msg workspaces" : "~ $ hyprctl workspaces", cosmos: "Orbits", zen: "spaces", xianxia: "洞府 · Cave chambers", cyberpunk: "Districts // 地区", wabisabi: "間 · rooms", artdeco: "The floors", gothic: "The chapels", newspaper: "Departments", wasteland: "Outposts", observatory: "The houses", abyss: "Compartments", devaloka: "लोक · Realms", siege: "The keeps", sekiro: "Regions" },
             calendar: { "": "Calendar", hud: "Mission clock", terminal: "~ $ cal", cosmos: "Star date", zen: "today", xianxia: "历 · Almanac", cyberpunk: "Timeline // 時間", wabisabi: "暦 · the days", artdeco: "The engagement book", gothic: "Book of hours", newspaper: "Dateline", wasteland: "Logbook", observatory: "The almanac", abyss: "Dive log", devaloka: "पञ्चाङ्ग · Panchang", siege: "The siege diary", sekiro: "暦 · Seasons" },
             network: { "": "Wi-Fi", hud: "Comms", terminal: "~ $ nmcli", cosmos: "Relays", zen: "connection", xianxia: "传音 · Sound transmission", cyberpunk: "Net // ネット", wabisabi: "縁 · ties", artdeco: "The wireless", gothic: "The bell tower", newspaper: "The wire", wasteland: "Radio", observatory: "The aether", abyss: "Surface link", devaloka: "आकाश · Ether", siege: "Beacons", sekiro: "Messengers" },
             bluetooth: { "": "Bluetooth", hud: "Paired gear", terminal: "~ $ bluetoothctl", cosmos: "Docked craft", zen: "nearby", xianxia: "法器 · Bound artifacts", cyberpunk: "Linked chrome // 接続", wabisabi: "近く · nearby", artdeco: "The valet", gothic: "The vestry", newspaper: "Correspondents", wasteland: "Salvage", observatory: "Instruments", abyss: "Sonar contacts", devaloka: "वाहन · Vahanas", siege: "The retinue", sekiro: "Prosthetic tools" },

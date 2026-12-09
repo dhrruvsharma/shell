@@ -85,7 +85,7 @@ Item {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: Services.Hyprland.changeWorkspace(slot.ws)
+                onClicked: Services.Compositor.goTo(slot.ws)
             }
         }
     }
@@ -101,9 +101,9 @@ Item {
                 return;
             const d = dots.wheelSum > 0 ? -1 : 1;
             dots.wheelSum = 0;
-            const next = Math.max(1, Math.min(dots.wsCount + 1, dots.focusedWs + d));
+            const next = Math.max(1, Math.min(dots.wsCount + (Services.Compositor.anyWorkspace ? 1 : 0), dots.focusedWs + d));
             if (next !== dots.focusedWs)
-                Services.Hyprland.changeWorkspace(next);
+                Services.Compositor.goTo(next);
         }
     }
 }

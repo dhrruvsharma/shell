@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
-import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.services as Services
 
@@ -13,7 +12,7 @@ Scope {
         active: Services.Screenshot.session !== null
 
         PanelWindow {
-            screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0]
+            screen: Services.Compositor.focusedScreen
             anchors {
                 top: true
                 bottom: true

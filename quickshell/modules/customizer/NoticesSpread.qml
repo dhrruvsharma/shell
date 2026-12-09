@@ -182,7 +182,7 @@ Spread {
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.top: parent.bottom
                     anchors.topMargin: 10
-                    text: spread.nl.available ? (spread.nl.enabled ? "On, at " + spread.nl.temperature + " K" : "Off; it would be " + spread.nl.temperature + " K") : "Needs hyprsunset"
+                    text: spread.nl.available ? (spread.nl.enabled ? "On, at " + spread.nl.temperature + " K" : "Off; it would be " + spread.nl.temperature + " K") : "Needs " + spread.nl.tool
                     font.italic: true
                     font.pixelSize: 13
                     color: BookStyle.inkSoft
@@ -236,7 +236,7 @@ Spread {
             width: parent.width
             key: "night"
             label: "Night light"
-            note: spread.nl.available ? "Warms the whole screen, through hyprsunset." : "It needs hyprsunset: sudo pacman -S hyprsunset"
+            note: spread.nl.available ? "Warms the whole screen, through " + spread.nl.tool + "." : "It needs " + spread.nl.tool + ": sudo pacman -S " + spread.nl.tool
             dim: !spread.nl.available
 
             InkSwitch {

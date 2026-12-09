@@ -84,7 +84,7 @@ Column {
         QuickToggle {
             width: smalls.cell
             icon: "nightlight"
-            label: !Services.NightLight.available ? "Needs hyprsunset" : on ? Services.NightLight.temperature + " K" : "Night light"
+            label: !Services.NightLight.available ? "Needs " + Services.NightLight.tool : on ? Services.NightLight.temperature + " K" : "Night light"
             on: Services.NightLight.available && Services.NightLight.enabled
             muted: !Services.NightLight.available
             onClicked: {

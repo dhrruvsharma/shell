@@ -4,15 +4,18 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Night light: warms the screen through hyprsunset, which sets Hyprland's
-// colour transform (applied on scanout, so it costs no rendering and sits
-// under the desktop theme's screen effect). On, it sets hyprsunset's
+// Night light: warms the screen. On Hyprland through hyprsunset, which sets
+// its colour transform (applied on scanout, so it costs no rendering and
+// sits under the desktop theme's screen effect): on, it sets hyprsunset's
 // temperature, starting the daemon when it isn't running; off, it puts the
-// screen back and stops the daemon. The choice and the temperature live in
-// nightlight.json and are put back when the shell starts.
+// screen back and stops the daemon. niri hasn't that transform: there
+// gammastep holds the screen's gamma at the temperature for as long as it
+// runs, and is run again for another one. The choice and the temperature
+// live in nightlight.json and are put back when the shell starts.
 //
-// Needs hyprsunset (`sudo pacman -S hyprsunset`); `available` says whether
-// it's installed, and is checked again whenever the control centre opens.
+// Needs that `tool` (`sudo pacman -S hyprsunset`, or gammastep); `available`
+// says whether it's installed, and is checked again whenever the control
+// centre opens.
 Singleton {
     id: root
 
@@ -20,6 +23,7 @@ Singleton {
     readonly property int temperature: adapter.temperature
     readonly property int coolest: 6500
     readonly property int warmest: 2500
+    readonly property string tool: Compositor.isNiri ? "gammastep" : "hyprsunset"
     property bool available: false
 
     function setEnabled(on: bool): void {
@@ -49,7 +53,7 @@ Singleton {
             probeProc.running = true;
     }
 
-    // At startup the settings and the check for hyprsunset both have to be
+    // At startup the settings and the check for the tool both have to be
     // in before a night light left on is put back.
     property bool _loaded: false
     property bool _probed: false
@@ -75,6 +79,10 @@ Singleton {
     function _apply(): void {
         if (!available)
             return;
+        if (Compositor.isNiri) {
+            gammaDelay.restart();
+            return;
+        }
         if (_working) {
             _pending = true;
             return;
@@ -85,6 +93,39 @@ Singleton {
             setProc.exec(["hyprctl", "hyprsunset", "temperature", String(adapter.temperature)]);
         else
             offProc.running = true;
+    }
+
+    // gammastep takes one temperature and keeps to it, and the screen is
+    // plain between two runs: a drag of the fader waits until it rests.
+    property bool _again: false
+
+    Timer {
+        id: gammaDelay
+        interval: 250
+        onTriggered: {
+            if (gammaProc.running) {
+                root._again = adapter.enabled;
+                gammaProc.running = false;
+            } else if (adapter.enabled) {
+                root._hold();
+            }
+        }
+    }
+
+    function _hold(): void {
+        gammaProc.exec(["gammastep", "-m", "wayland", "-P", "-O", String(adapter.temperature)]);
+    }
+
+    Process {
+        id: gammaProc
+        onExited: code => {
+            if (root._again) {
+                root._again = false;
+                Qt.callLater(root._hold);
+            } else if (code !== 0 && adapter.enabled) {
+                console.warn("night light: gammastep stopped with code", code);
+            }
+        }
     }
 
     // hyprctl fails when nothing listens on hyprsunset's socket: start it.
@@ -132,7 +173,7 @@ Singleton {
     Process {
         id: probeProc
         running: true
-        command: ["sh", "-c", "command -v hyprsunset"]
+        command: ["sh", "-c", 'command -v "$1"', "sh", root.tool]
         onExited: (code, status) => {
             const was = root.available;
             root.available = code === 0;

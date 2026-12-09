@@ -3,10 +3,10 @@ import QtQuick
 import qs.colors
 import qs.components
 
-// The hub of the wallpaper picker's fan: the dot on the right edge the
+// The hub of the wallpaper picker's fan: the dial on the screen's edge the
 // blades converge into. It reads the place of the blade in front ("03"),
 // the source, and how many there are; a ring of ticks round it turns as
-// the fan does, and a diamond on its left points at the blade in front.
+// the fan does, and a diamond on its rim points at the blade in front.
 Item {
     id: hub
 
@@ -18,6 +18,10 @@ Item {
     property string label: ""
     // The ring's turn, in degrees.
     property real spin: 0
+    // The way the fan faces: radians from leftward, positive down.
+    property real aim: 0
+    // Being dragged along the edge.
+    property bool held: false
     property color accent: Colors.primary
     property color ink: Colors.on_surface
     property color muted: Colors.on_surface_variant
@@ -61,14 +65,14 @@ Item {
         height: width
         radius: width / 2
         color: Colors.withAlpha(hub.surface, 0.9)
-        border.width: Math.max(1, 1.2 * hub.u)
-        border.color: Colors.withAlpha(hub.accent, 0.55)
+        border.width: Math.max(1, (hub.held ? 2 : 1.2) * hub.u)
+        border.color: Colors.withAlpha(hub.accent, hub.held ? 0.95 : 0.55)
     }
 
     // Points at the blade in front.
     Rectangle {
-        x: hub.width / 2 - hub.size / 2 - width / 2 - 1 * hub.u
-        y: hub.height / 2 - height / 2
+        x: hub.width / 2 - Math.cos(hub.aim) * (hub.size / 2 + 1 * hub.u) - width / 2
+        y: hub.height / 2 + Math.sin(hub.aim) * (hub.size / 2 + 1 * hub.u) - height / 2
         width: 9 * hub.u
         height: width
         rotation: 45

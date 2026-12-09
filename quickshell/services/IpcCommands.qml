@@ -75,7 +75,7 @@ Singleton {
         const all = found.slice();
         for (const e of root._static) {
             const m = String(e?.text ?? "").match(/^qs ipc call (\S+) (\S+)$/);
-            if (m && !have[m[1] + " " + m[2]]) {
+            if (m && !have[m[1] + " " + m[2]] && Compositor.takesCalls(m[1])) {
                 have[m[1] + " " + m[2]] = true;
                 all.push({ target: m[1], fn: m[2], params: [], returns: "void", live: false });
             }

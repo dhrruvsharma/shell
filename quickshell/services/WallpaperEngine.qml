@@ -21,7 +21,7 @@ import qs.settings
 // A Wallpaper Engine wallpaper (its folder: the picker's Engine tab,
 // services/WorkshopWallpapers) is drawn by linux-wallpaperengine, on the
 // Background layer under WallpaperLayer (a Hyprland layer rule orders it
-// below, hypr/quickshell.lua). WallpaperLayer's slot for it shows a still
+// below, hypr/quickshell.lua; on niri WallpaperLayer is a layer up). WallpaperLayer's slot for it shows a still
 // of it, so the theme's transition runs into that still; once the
 // transition is over linux-wallpaperengine starts (scripts/wallpaper-engine
 // play), and when its first frames are up (`engineShowing`) the slot fades
@@ -327,13 +327,26 @@ Singleton {
         }
     }
 
+    // niri has no event for it: asked, until it's there.
+    Timer {
+        running: Compositor.isNiri && root.engineDir !== "" && root.enginePid > 0 && root.engineShowing === "" && engineFallback.running
+        interval: 300
+        repeat: true
+        onTriggered: Niri.request("Layers", r => {
+            if (engineFallback.running && r?.Layers?.some(l => l.namespace === "linux-wallpaperengine")) {
+                engineFallback.stop();
+                engineReady.restart();
+            }
+        })
+    }
+
     Timer {
         id: engineReady
         interval: 900
         onTriggered: root._checkEngine()
     }
 
-    // No word from Hyprland: shown anyway after a while.
+    // No word from the compositor: shown anyway after a while.
     Timer {
         id: engineFallback
         interval: 12000

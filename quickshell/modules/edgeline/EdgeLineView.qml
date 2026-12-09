@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
-import Quickshell.Hyprland
 import qs.colors
 import qs.services as Services
 import qs.components
@@ -241,13 +240,11 @@ Item {
 
     // ── Workspaces, for the line and the strip ──────────────────────────────
     // (0 on a special workspace: nothing is lit)
-    readonly property int focusedWs: Math.max(0, Hyprland.focusedWorkspace?.id ?? 1)
-    readonly property var normalWs: Hyprland.workspaces.values.filter(w => w.id > 0)
-    readonly property int wsCount: Math.max(5, view.focusedWs, ...view.normalWs.map(w => w.id))
+    readonly property int focusedWs: Math.max(0, Services.Compositor.focusedId)
+    readonly property int wsCount: Services.Compositor.slots(5)
 
     function occupied(id) {
-        const ws = view.normalWs.find(w => w.id === id);
-        return !!ws && ws.toplevels.values.length > 0;
+        return Services.Compositor.occupied(id);
     }
 
     // ── The line and the pill ───────────────────────────────────────────────

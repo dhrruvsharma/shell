@@ -145,7 +145,22 @@ Singleton {
     Timer {
         id: focusDelay
         interval: 220
-        onTriggered: focuser.running = true
+        onTriggered: {
+            if (Compositor.isNiri)
+                root._focusOnNiri();
+            else
+                focuser.running = true;
+        }
+    }
+
+    function _focusOnNiri(): void {
+        const now = Niri.focusedAppId;
+        // Already there, or the action opened something else.
+        if (root._matches(now, focuser.wanted) || (now && focuser.before && now.toLowerCase() !== focuser.before))
+            return;
+        const target = Niri.byFocus().find(w => root._matches(w.appId, focuser.wanted));
+        if (target)
+            Niri.focusWindow(target.id);
     }
 
     Process {
@@ -226,6 +241,11 @@ Singleton {
         inlineReplySupported: true
 
         onNotification: notif => {
+            // niri's own word on a window scripts/screenshot had it picture:
+            // the script's, with its buttons, is on the way.
+            if (Compositor.isNiri && notif.appName === "niri" && /\/screenshot_\d{4}-\d\d-\d\d_[\d-]+\.png$/.test(notif.appIcon))
+                return;
+
             notif.tracked = true;
 
             root.data.push(notifComp.createObject(root, {

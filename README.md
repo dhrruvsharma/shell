@@ -1,6 +1,6 @@
 ![](previews/rice-screenshots/theme-wasteland.jpg)
 
-Hyprland + Quickshell rice. Each desktop theme takes its colours from the wallpaper. For installation and details, see [quickshell/README.md](quickshell/README.md).
+Quickshell rice for Hyprland and niri. Each desktop theme takes its colours from the wallpaper. For installation and details, see [quickshell/README.md](quickshell/README.md).
 
 ## Desktop themes
 
@@ -36,7 +36,7 @@ The Wasteland theme is shown at the top.
 
 Parts of this shell are ported from [zesis-shell](https://github.com/zesis-shell/zesis) by Squirrel Modeller, which is licensed under GPL-3.0-or-later:
 
-- **Cava visualizer**: `quickshell/shaders/cava.frag` (verbatim) and `quickshell/components/CavaShader.qml`
+- **Cava visualizer**: `quickshell/shaders/cava.frag` (verbatim but for one line) and `quickshell/components/CavaShader.qml`
 - **Workspace disc**: `quickshell/modules/workspacedisc/` and `quickshell/services/WorkspaceDiscService.qml`
 - **Bar atom/island logic**: `quickshell/services/BarLayout.qml` and `quickshell/modules/bar/TopBar.qml`
 
@@ -44,7 +44,9 @@ Each of these files has a header that names its upstream source.
 
 The panorama's shader and its projection maths come from [Panaroma Workspace Switcher](https://github.com/hawike22405/Panaroma-Workspace-Switcher) by hawike22405 (MIT): `quickshell/shaders/panorama.frag` and `quickshell/modules/panorama/Projection.js` keep its copyright and permission notice. The rest of the panorama (taking the pictures, switching, the swipe, the overview) is written for this shell.
 
-The wallpaper picker's fan design (blades of wallpapers opening from a numbered hub on the right edge) is modelled on a view mode shown in [skwd-wall](https://github.com/liixini/skwd-wall) by liixini (MIT). No code is taken from it: `quickshell/modules/wallpaper/FanWedge.qml`, `FanHub.qml` and `quickshell/shaders/fan_wedge.frag` are written for this shell.
+The wallpaper picker's fan design (blades of wallpapers opening from a numbered hub on the screen's edge) is modelled on a view mode shown in [skwd-wall](https://github.com/liixini/skwd-wall) by liixini (MIT). No code is taken from it: `quickshell/modules/wallpaper/FanWedge.qml`, `FanHub.qml` and `quickshell/shaders/fan_wedge.frag` are written for this shell.
+
+The wallpaper picker's carousel design (whole-wallpaper cards on a ring seen in 3D, the one in front flat in the middle and the rest turning away round its sides and sinking behind it) is modelled on the 3D layout of [Wallestile](https://github.com/coderPriyanshu007/Wallestile) by coderPriyanshu007. No code is taken from it: `quickshell/modules/wallpaper/CarouselCard.qml` and the carousel in `quickshell/modules/wallpaper/Wallpaper.qml` are written for this shell.
 
 The Chikari and NovelArrow novel sources are ported to Python from [lnreader-plugins](https://github.com/LNReader/lnreader-plugins) by the LNReader project (MIT, copyright (c) 2021 Rajarshee Chatterjee): `quickshell/scripts/novel_server/providers/chikari.py` and `novelarrow.py` keep its copyright and permission notice. The FreeWebNovel source (`freewebnovel.py`) fetches its chapter list the way LNReader's plugin does.
 

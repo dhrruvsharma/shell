@@ -1,6 +1,6 @@
 # QuickShell Config
 
-A feature-complete [Quickshell](https://quickshell.outfoxxed.me/) desktop shell for **Arch Linux + Hyprland**, written entirely in QML. Covers everything from a top bar and control center to an AI chat panel, anime/manga/novel readers, and a Wallhaven wallpaper browser — all within a single shell process.
+A feature-complete [Quickshell](https://quickshell.outfoxxed.me/) desktop shell for **Arch Linux + Hyprland or niri**, written entirely in QML. Covers everything from a top bar and control center to an AI chat panel, anime/manga/novel readers, and a Wallhaven wallpaper browser — all within a single shell process.
 
 ---
 
@@ -49,7 +49,7 @@ A feature-complete [Quickshell](https://quickshell.outfoxxed.me/) desktop shell 
 
 ## Installation
 
-Targets **Arch Linux + Hyprland (0.56+, Lua config)**. The repo holds the whole dotfiles tree; the shell lives in `quickshell/`, and the installer also reads `hypr/quickshell.lua` next to it.
+Targets **Arch Linux** with **Hyprland (0.56+, Lua config)** or **niri (26.04+)**; see [Hyprland and niri](#hyprland-and-niri) for what differs. The repo holds the whole dotfiles tree; the shell lives in `quickshell/`, and the installer also reads `hypr/quickshell.lua` and `niri/quickshell.kdl` next to it.
 
 ```bash
 git clone https://github.com/dhrruvsharma/shell.git ~/dotfiles
@@ -63,7 +63,7 @@ The installer:
 2. Fetches the Google Fonts used by the Art Deco, Gothic, Newspaper, Wasteland, Observatory, Abyss, Devaloka, Siege and Sekiro themes (and the brush faces of the Cave Abode and Wabi-sabi power menus) into `~/.local/share/fonts/quickshell-themes`
 3. Symlinks the config to `~/.config/quickshell` (an existing one is backed up to `quickshell.bak-<timestamp>`)
 4. Creates the data directories (`~/Pictures/wallpapers`, `~/Pictures/Screenshots`, `~/Videos/recordings`, …), links `setwall` into `~/.local/bin`, and registers the matugen template; creates your settings files from `defaults/` (see [Your settings](#your-settings)), and any missing `hyprland.lua` or matugen colour file in `~/.config` from `../dotfiles-defaults/` (a `hyprland.lua` only if you have no `hyprland.conf`)
-5. Copies `hypr/quickshell.lua` (keybinds, blur, animations, scale) into `~/.config/hypr` and adds `require("quickshell")` to your `hyprland.lua` — after asking
+5. Copies `hypr/quickshell.lua` (keybinds, blur, animations, scale) into `~/.config/hypr` and adds `require("quickshell")` to your `hyprland.lua` — after asking. For niri it copies `niri/quickshell.kdl` (keybinds, the wallpaper's colours) and includes it at the end of your `config.kdl`
 6. Generates the notes drawer's IPC command list and asks for a GitHub username for the contributions widget
 
 Run it as your normal user, not root; it calls `sudo` itself.
@@ -73,10 +73,27 @@ Run it as your normal user, not root; it calls `sudo` itself.
 | `--copy` | Copy the config instead of symlinking it |
 | `--no-deps` | Skip package and font installation |
 | `--extras` | Also install `ollama`, `github-cli` and `go` (for the Spotify lyrics), and create the Python venvs for Anime/Manga/Novel |
-| `--no-hypr` | Leave `~/.config/hypr` untouched |
+| `--no-hypr`, `--no-niri` | Leave `~/.config/hypr` or `~/.config/niri` untouched |
+| `--compositor C` | `hyprland`, `niri` or `both`: which to install and set up (otherwise those already installed, or Hyprland) |
 | `--github USER` | GitHub user for the contributions widget (blank disables it) |
 | `-y`, `--yes` | Don't prompt for confirmation |
 | `--update` | Pull the latest changes and redo the setup they need (see [Updating](#updating)) |
+
+### Hyprland and niri
+
+One shell runs on both. `services/Compositor.qml` tells which it's on and gives the rest of the shell its workspaces, windows and screens (niri's come from its socket, `services/Niri.qml`). What a compositor can't do is left out there:
+
+| | Hyprland | niri |
+|---|---|---|
+| Workspaces (disc, edge line) | Any number, made by going to them | Those on the focused screen, with niri's empty last one |
+| Hovering a workspace on the disc | Live window pictures | Its columns, with the apps' icons |
+| ALT + TAB | The panorama or the window grid | niri's overview |
+| The Customizer's *Windows* and *Panorama* chapters | Yes | No: niri takes its options only from its config |
+| Desktop themes | Shell, wallpaper layer, widgets, lock screen, window borders and corners, screen effect | The same without the windows and the screen effect |
+| Keybinds manager | Yes | niri's own hotkey list |
+| Screen-share picker | The shell's, through Hyprland's portal | The GNOME portal's |
+| Night light | `hyprsunset` | `gammastep` |
+| Border colours from the wallpaper | `hypr/colors.lua` | `niri/colors.kdl` |
 
 ### Updating
 
@@ -90,7 +107,7 @@ cd ~/dotfiles/quickshell
 This:
 
 1. Fetches and fast-forwards your checkout to its upstream branch, listing the new commits
-2. Runs the **new** `install.sh` to catch up on whatever the update needs: new packages and fonts, missing state files from `defaults/`, the `setwall` link and matugen template, the IPC command list, and `hypr/quickshell.lua` when it changed (after asking, with your old copy backed up as `quickshell.lua.bak-<timestamp>`)
+2. Runs the **new** `install.sh` to catch up on whatever the update needs: new packages and fonts, missing state files from `defaults/`, the `setwall` link and matugen template, the IPC command list, and `hypr/quickshell.lua` or `niri/quickshell.kdl` when it changed (after asking, with your old copy backed up as `….bak-<timestamp>`)
 
 `--no-deps`, `--no-hypr`, `--extras` and `--yes` work as they do for installing, e.g. `./install.sh --update --no-deps` to skip `pacman`. Quickshell reloads its config by itself when files change; if anything looks off afterwards, restart it with `qs kill; qs -d`.
 
@@ -124,8 +141,8 @@ The same goes for the files outside `quickshell/` that each install owns. They'r
 
 | File | Holds |
 |---|---|
-| `hypr/hyprland.lua` | Your Hyprland config (the repo's copy is only a starting point) |
-| `hypr/colors.lua`, `hypr/colors.conf`, `kitty/colors.conf`, `rofi/colors.rasi`, `cava/config` | Colours written by matugen on every wallpaper change |
+| `hypr/hyprland.lua`, `niri/config.kdl` | Your Hyprland and niri configs (the repo's copies are only starting points) |
+| `hypr/colors.lua`, `hypr/colors.conf`, `niri/colors.kdl`, `kitty/colors.conf`, `rofi/colors.rasi`, `cava/config` | Colours written by matugen on every wallpaper change |
 
 #### If you've changed code
 
@@ -165,7 +182,11 @@ Your settings carry over: the files you'd changed, `hyprland.lua` and your colou
        hl.exec_cmd("qs")
    end)
    ```
-   Then log into Hyprland, or run `hyprctl reload`.
+   Then log into Hyprland, or run `hyprctl reload`. In niri's `config.kdl`:
+   ```kdl
+   spawn-sh-at-startup "wl-paste --watch cliphist store"
+   spawn-sh-at-startup "exec ~/.config/quickshell/scripts/qs-nothp qs"
+   ```
 2. Put a wallpaper in `~/Pictures/wallpapers` and run `setwall <file>` — it sets the wallpaper and generates the colour scheme with matugen.
 3. Panels are sized for monitor scale `1`; the installer warns if a monitor uses another scale.
 4. Change the GitHub widget's user later with `qs ipc call github setUser <name>` (an empty string disables it).
@@ -281,7 +302,7 @@ From the top:
 - **Machine** (`Vitals.qml`) — CPU, memory, temperature and disk on the theme's meters, and the uptime.
 - **Power** (`PowerRow.qml`) — lock, sleep (locks first, then suspends once every screen is covered), log out, restart, shut down; the last three ask for a second click.
 
-**Do not disturb** (`services/Notification.qml`) holds back every toast but critical ones; the notifications still land in the list, and the setting is kept in `notifications.json`. **Night light** (`services/NightLight.qml`) runs `hyprsunset` (install it with `sudo pacman -S hyprsunset`); the choice and warmth are kept in `nightlight.json` and restored when the shell starts. **Airplane mode** (`services/Radios.qml`) blocks every radio with `rfkill`.
+**Do not disturb** (`services/Notification.qml`) holds back every toast but critical ones; the notifications still land in the list, and the setting is kept in `notifications.json`. **Night light** (`services/NightLight.qml`) runs `hyprsunset`, or `gammastep` on niri (install it with `sudo pacman -S hyprsunset` or `gammastep`); the choice and warmth are kept in `nightlight.json` and restored when the shell starts. **Airplane mode** (`services/Radios.qml`) blocks every radio with `rfkill`.
 
 **IPC:** `qs ipc call controlCenter changeVisible` · `qs ipc call notifications toggleDnd|setDnd <bool>|clear` · `qs ipc call nightLight toggle|setTemperature <kelvin>`
 
@@ -578,10 +599,11 @@ Every wallpaper in your wallpaper folder (`~/Pictures/wallpapers/` unless you ch
 - **Live preview:** the play button in the header (or <kbd>V</kbd>) makes videos and animated GIF/WebP wallpapers play in the preview, and in the card in front, instead of a still of them. It's remembered (`wallpaperLivePreview` in `settings.json`), and the button only shows when the folder has something that moves.
 - **Choosing a card:** the card you set leaves the hand and comes slowly to the middle of the screen while the rest of the hand is put away. It lights up as it's set: the "current" tag pops, a ring goes out from it and light crosses its picture. Then the picture grows into the wallpaper and the picker fades away over the wallpaper itself. A Wallhaven result waits in the middle while it downloads (<kbd>Esc</kbd> sends it back to the deck). This can be turned off in the settings: the wallpaper then changes straight away and the deck stays open.
 - **Themes:** it follows the active desktop theme: corner radii, fonts, and the theme's frame on the card in front.
+- **Looks:** <kbd>D</kbd> (or the look button in the header, or the gear's settings) cycles three designs, saved as `wallpaperPickerDesign`: the **deck** of swatch cards above; the **fan**, blades of whole wallpapers opening from a numbered dial that you can drag anywhere along the screen's edge (double-click it to send it back to the right edge); and the **carousel**, whole-wallpaper cards on a ring in 3D, the one in front flat in the middle. In the fan and the carousel, the chosen wallpaper opens over the whole screen.
 
 The schemes come from `scripts/wallpaper-palettes.py`. It runs `matugen image … --dry-run` with the same options as setting a wallpaper (nothing is applied), so a card shows exactly the scheme you will get. It only runs while the picker asks, niced and three images at a time, with the cards in view first. Each file is read once and cached in `~/.cache/quickshell/wallpaper-palettes.json`, keyed by file name and mtime.
 
-**Keys:** <kbd>←</kbd><kbd>→</kbd> or the wheel to browse, <kbd>Home</kbd>/<kbd>End</kbd>, <kbd>PgUp</kbd>/<kbd>PgDn</kbd>, <kbd>R</kbd> random card, <kbd>Enter</kbd> set, <kbd>F</kbd> favourite, <kbd>S</kbd> sort, <kbd>Space</kbd> peek, <kbd>V</kbd> live preview, <kbd>Tab</kbd> next source, <kbd>/</kbd> search (Wallhaven), <kbd>Esc</kbd> close. You can also drag anywhere to turn the deck. Click a card to bring it to the front, then click the front card (or double-click any card) to set it.
+**Keys:** <kbd>←</kbd><kbd>→</kbd> or the wheel to browse, <kbd>Home</kbd>/<kbd>End</kbd>, <kbd>PgUp</kbd>/<kbd>PgDn</kbd>, <kbd>R</kbd> random card, <kbd>Enter</kbd> set, <kbd>F</kbd> favourite, <kbd>S</kbd> sort, <kbd>Space</kbd> peek, <kbd>V</kbd> live preview, <kbd>D</kbd> next look, <kbd>Tab</kbd> next source, <kbd>/</kbd> search (Wallhaven), <kbd>Esc</kbd> close. You can also drag anywhere to turn the deck. Click a card to bring it to the front, then click the front card (or double-click any card) to set it.
 
 Setting a wallpaper goes through `services/WallpaperEngine.qml`, which plays the desktop theme's transition and regenerates the colour scheme with matugen.
 
@@ -828,7 +850,7 @@ Settings include: color scheme, music visualizer toggle, pinned apps, dock visib
 
 ## IPC Reference
 
-All panels are controlled through Quickshell's `IpcHandler` system. Use `qs ipc call` from a terminal or bind commands in `hyprland.conf`.
+All panels are controlled through Quickshell's `IpcHandler` system. Use `qs ipc call` from a terminal or bind commands in your Hyprland or niri config.
 
 | Target | Command | Notes |
 |---|---|---|
@@ -838,7 +860,7 @@ All panels are controlled through Quickshell's `IpcHandler` system. Use `qs ipc 
 | `mediaPanel` | `qs ipc call mediaPanel toggle` | Centered panel |
 | `controlCenter` | `qs ipc call controlCenter changeVisible` | Left slide-in |
 | `notifications` | `qs ipc call notifications toggleDnd` | Do not disturb (`setDnd <bool>`, `clear`) |
-| `nightLight` | `qs ipc call nightLight toggle` | Night light via hyprsunset (`setTemperature <kelvin>`) |
+| `nightLight` | `qs ipc call nightLight toggle` | Night light via hyprsunset, or gammastep on niri (`setTemperature <kelvin>`) |
 | `networkPanel` | `qs ipc call networkPanel changeVisible [wifi\|bluetooth]` | Bottom-right panel |
 | `clipboardManager` | `qs ipc call clipboardManager changeVisible` | Centered overlay |
 | `powerMenu` | `qs ipc call powerMenu toggle` | Power menu, staged by the desktop theme (SUPER + P) |
@@ -847,9 +869,9 @@ All panels are controlled through Quickshell's `IpcHandler` system. Use `qs ipc 
 | `launcherWindow` | `qs ipc call launcherWindow toggle` | Left-edge launcher (`style dial\|trie\|catalogue`, `cycleStyle`) |
 | `wallpaper` | `qs ipc call wallpaper toggle` | Wallpaper picker (swatch deck) |
 | `visBottom` | `qs ipc call visBottom toggle` | Full-screen CAVA visualizer |
-| `keybinds` | `qs ipc call keybinds toggle` | Keybinds manager (SUPER + /) |
+| `keybinds` | `qs ipc call keybinds toggle` | Keybinds manager (SUPER + /); on niri, its list of hotkeys |
 | `customizer` | `qs ipc call customizer toggle` | The Customizer (SUPER + I); `open <chapter>` (`edgeline`, `edgeTabs`, …), `close` |
-| `windowLook` | `qs ipc call windowLook set <option> <value>` | Hyprland window settings (`reset <option>`, `resetAll`, `get <option>`) |
+| `windowLook` | `qs ipc call windowLook set <option> <value>` | Hyprland window settings, not on niri (`reset <option>`, `resetAll`, `get <option>`) |
 | `barSettings` | `qs ipc call barSettings toggle` | The Customizer at the bar (SUPER + B) |
 | `screenshot` | `qs ipc call screenshot last` | The newest screenshot in the editor (`edit <file>` for any image) |
 | `screenRecord` | `qs ipc call screenRecord toggle` | Records the screen, with the system sound if it's on (`start`, `stop`, `sound <true\|false>`, `status`) |
@@ -867,6 +889,14 @@ bind = $mod, C, exec, qs ipc call controlCenter changeVisible
 bind = $mod, V, exec, qs ipc call clipboardManager changeVisible
 bind = $mod, P, exec, qs ipc call powerMenu toggle
 bind = $mod, I, exec, qs ipc call aikiraChat changeVisible
+```
+
+The same in niri's `config.kdl`:
+
+```kdl
+binds {
+    Mod+C { spawn "qs" "ipc" "call" "controlCenter" "changeVisible"; }
+}
 ```
 
 ### Edge hover triggers (no keybind needed)

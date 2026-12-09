@@ -39,7 +39,7 @@ case $PKG in
         FILES=(
             modules/wallpaper/{Wallpaper,SwatchCard,CardPicture,SpectrumRibbon,WallpaperBackdrop,WallpaperLayer,PickerSettings,FanWedge,FanHub}.qml
             modules/lock/{Glyph,LockTheme}.qml
-            services/{WallpaperEngine,WallpaperSwatches,WallpaperFavorites,Wallhaven,WorkshopWallpapers}.qml
+            services/{Compositor,Niri,WallpaperEngine,WallpaperSwatches,WallpaperFavorites,Wallhaven,WorkshopWallpapers}.qml
             components/{ClickableRect,Spinner,StyledText,StyledTextField}.qml
             shaders/wallpaper_transition.frag shaders/wallpaper_transition.frag.qsb
             shaders/card_picture.frag shaders/card_picture.frag.qsb

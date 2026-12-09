@@ -13,21 +13,22 @@ Rectangle {
     required property string fontFamily
     required property int fontSize
 
-    readonly property var hypr: Services.Hyprland
-    readonly property int activeWs: hypr.focusedWorkspaceId
-    readonly property int workspaceCount: Math.max(10, hypr.workspaceIds.length)
+    readonly property var comp: Services.Compositor
+    readonly property int activeWs: comp.focusedId
+    readonly property int workspaceCount: comp.slots(10)
     readonly property bool isSpecialOpen: false
 
     readonly property int visibleCount: 5
     property int pageCount: Math.max(
-        20,
+        comp.anyWorkspace ? 20 : 1,
         Math.ceil(workspaceCount / visibleCount),
         Math.ceil(activeWs / visibleCount)
     )
 
 
     function changeWorkspace(id) {
-        Services.Hyprland.changeWorkspace(id)
+        if (comp.exists(id))
+            comp.goTo(id)
     }
 
     function changeWorkspaceRelative(delta) {
@@ -85,15 +86,13 @@ Rectangle {
 
         delegate: Item {
             property int startWs: index * visibleCount + 1
-            property var pageOccupiedRanges: []
-
-            function updatePageOccupied() {
+            readonly property var pageOccupiedRanges: {
                 const ranges = []
                 let start = -1
 
                 for (let i = 0; i < visibleCount; i++) {
                     let wsId = startWs + i
-                    let occupied = hypr.isWorkspaceOccupied(wsId)
+                    let occupied = comp.occupied(wsId)
 
                     if (occupied) {
                         if (start === -1) start = i
@@ -106,18 +105,11 @@ Rectangle {
                 if (start !== -1)
                     ranges.push({ start, end: visibleCount - 1 })
 
-                pageOccupiedRanges = ranges
+                return ranges
             }
 
             width: wsContainer.width
             height: wsContainer.height
-
-            Component.onCompleted: updatePageOccupied()
-
-            Connections {
-                target: hypr
-                function onStateChanged() { updatePageOccupied() }
-            }
 
             Repeater {
                 model: pageOccupiedRanges
@@ -168,7 +160,10 @@ Rectangle {
                     Item {
                         property int wsId: startWs + index
                         property bool isActive: wsId === activeWs
-                        property bool hasWindows: hypr.isWorkspaceOccupied(wsId)
+                        property bool hasWindows: comp.occupied(wsId)
+
+                        // (niri: past its last workspace there are none)
+                        visible: comp.exists(wsId)
 
                         width: 26
                         height: 26

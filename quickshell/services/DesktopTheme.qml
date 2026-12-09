@@ -14,6 +14,8 @@ import qs.colors
 //     at runtime with `hyprctl eval`; switching themes or turning them off
 //     runs `hyprctl reload` first, which restores the config exactly. The
 //     window settings made in the customizer (WindowLook) go on top.
+//     Not on niri, whose options can't be set from outside: there the
+//     windows stay as niri's config has them.
 //   - the desktop: a static layer drawn over the wallpaper
 //     (modules/desktoptheme, one <Name>Layer.qml per theme); desktop widgets
 //     restyle themselves too (modules/desktopwidgets/WidgetStyle)
@@ -384,6 +386,11 @@ Singleton {
     readonly property var current: enabled ? themeFor(adapter.theme) : null
     readonly property var look: lookFor(adapter.theme)
     readonly property bool hud: look.shape === "chamfer"
+    // What a theme changes, for its description: each one's first line is
+    // what it does to the windows.
+    function changesOf(t) {
+        return !t ? [] : Compositor.canSetOptions ? t.changes : t.changes.slice(1);
+    }
     readonly property string lockTheme: enabled && adapter.matchLock ? (current.lockTheme ?? "") : ""
     property bool ready: false
     property bool manage: false
@@ -712,7 +719,7 @@ Singleton {
     }
 
     function _sync() {
-        if (!manage || !ready)
+        if (!manage || !ready || !Compositor.canSetOptions)
             return;
         if (enabled)
             _apply();

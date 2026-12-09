@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtMultimedia
 import Quickshell
-import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.colors
 import qs.modules.desktoptheme
@@ -50,8 +49,7 @@ Scope {
             // just the gaps; Qt also spins its render thread on a video
             // surface the compositor stops drawing). Floating windows don't
             // count.
-            readonly property HyprlandWorkspace workspace: Hyprland.monitorFor(modelData)?.activeWorkspace ?? null
-            readonly property bool covered: !!workspace && (workspace.hasFullscreen || Services.Hyprland.windowList.some(w => w.workspace?.id === workspace.id && !w.floating))
+            readonly property bool covered: Services.Compositor.covered(modelData)
             readonly property bool playing: !covered
             // linux-wallpaperengine shows through (now, or as a transition
             // goes to or from it).
@@ -117,7 +115,12 @@ Scope {
             }
 
             screen: modelData
-            WlrLayershell.layer: WlrLayer.Background
+            // Over linux-wallpaperengine, which is on the Background layer. On
+            // Hyprland a layer rule orders the two; niri stacks a layer's
+            // surfaces as they came, and it comes later, so there this goes
+            // up a layer while it runs. (The widgets, made after this, stay
+            // over it on the Bottom layer too.)
+            WlrLayershell.layer: Services.Compositor.isNiri && Services.WallpaperEngine.engineDir !== "" ? WlrLayer.Bottom : WlrLayer.Background
             WlrLayershell.namespace: "quickshell:wallpaper"
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             exclusionMode: ExclusionMode.Ignore
