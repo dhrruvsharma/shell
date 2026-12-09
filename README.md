@@ -53,3 +53,13 @@ The Chikari and NovelArrow novel sources are ported to Python from [lnreader-plu
 Copyright (C) 2026 dhrruvsharma
 
 This project is licensed under the [GNU General Public License v3.0](LICENSE) or later. You can use, modify and redistribute it, but redistributed versions must stay under the same license and include their source.
+
+## Useless Graph
+
+<a href="https://star-history.com/#dhrruvsharma/shell&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=dhrruvsharma/shell&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=dhrruvsharma/shell&type=Date" />
+    <img alt="Star history chart" src="https://api.star-history.com/svg?repos=dhrruvsharma/shell&type=Date" />
+  </picture>
+</a>
