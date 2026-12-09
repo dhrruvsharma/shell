@@ -46,6 +46,8 @@ The panorama's shader and its projection maths come from [Panaroma Workspace Swi
 
 The wallpaper picker's fan design (blades of wallpapers opening from a numbered hub on the right edge) is modelled on a view mode shown in [skwd-wall](https://github.com/liixini/skwd-wall) by liixini (MIT). No code is taken from it: `quickshell/modules/wallpaper/FanWedge.qml`, `FanHub.qml` and `quickshell/shaders/fan_wedge.frag` are written for this shell.
 
+The Chikari and NovelArrow novel sources are ported to Python from [lnreader-plugins](https://github.com/LNReader/lnreader-plugins) by the LNReader project (MIT, copyright (c) 2021 Rajarshee Chatterjee): `quickshell/scripts/novel_server/providers/chikari.py` and `novelarrow.py` keep its copyright and permission notice. The FreeWebNovel source (`freewebnovel.py`) fetches its chapter list the way LNReader's plugin does.
+
 ## License
 
 Copyright (C) 2026 dhrruvsharma
