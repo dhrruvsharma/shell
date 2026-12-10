@@ -1,0 +1,70 @@
+#version 320 es
+// Screen grade for the Grimoire desktop theme, applied by Hyprland to the
+// whole output (decoration:screen_shader). services/DesktopTheme.qml fills
+// in the @PLACEHOLDERS@ from the theme's witchfire and bone and writes the
+// result to ~/.cache/quickshell/desktop-theme.frag.
+//
+// Deliberately static: it never reads `time`, so Hyprland keeps its damage
+// tracking and an idle desktop costs nothing.
+
+precision highp float;
+
+in vec2 v_texcoord;
+uniform sampler2D tex;
+out vec4 fragColor;
+
+const vec3 fire = vec3(@ACCENT@);
+const vec3 bone = vec3(@ACCENT2@);
+const float strength = @STRENGTH@;
+const float strong = @STRONG@;
+
+float grain(vec2 p) {
+    return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+}
+
+vec3 hsv(vec3 c) {
+    vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+    vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+    vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+    float d = q.x - min(q.w, q.y);
+    return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 1e-10)), d / (q.x + 1e-10), q.x);
+}
+
+void main() {
+    vec4 c = texture(tex, v_texcoord);
+    float lum = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+
+    // Candlelight in a crypt: colour drains towards bone and ink, but for
+    // the witchfire's own, which keeps burning; the shadows deepen and go
+    // to ink, the light to old bone, and the dark presses in from the
+    // corners.
+    vec3 h = hsv(c.rgb);
+    float fh = hsv(fire).x;
+    float dh = abs(h.x - fh);
+    dh = min(dh, 1.0 - dh);
+    float keep = (1.0 - smoothstep(0.04, 0.14, dh)) * smoothstep(0.15, 0.4, h.y);
+    c.rgb = mix(c.rgb, vec3(lum), 0.32 * strength * (1.0 - keep));
+    float shade = 1.0 - smoothstep(0.0, 0.42, lum);
+    c.rgb = mix(c.rgb, c.rgb * vec3(0.88, 0.84, 0.9), shade * 0.4 * strength);
+    float high = smoothstep(0.5, 1.0, lum);
+    c.rgb = mix(c.rgb, c.rgb * mix(vec3(1.0), bone / max(max(bone.r, bone.g), max(bone.b, 1e-3)), 0.6), high * 0.3 * strength);
+    vec2 d = v_texcoord - 0.5;
+    float vig = smoothstep(0.34, 0.85, length(d * vec2(1.3, 1.0)));
+    c.rgb *= 1.0 - vig * 0.3 * strength * (1.0 - strong);
+
+    // Strong: witch-sight. The world drained to ink and bone as through a
+    // black scrying glass, nothing left burning in it but the witchfire's
+    // colour, the glass's rim dark.
+    float l2 = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+    vec3 ink = vec3(0.035, 0.025, 0.035);
+    vec3 duo = mix(ink, bone * 0.5, smoothstep(0.03, 0.5, l2));
+    duo = mix(duo, bone, smoothstep(0.45, 0.95, l2));
+    // The witchfire's own colour stays, and burns brighter.
+    duo = mix(duo, mix(c.rgb, fire, 0.35) * 1.15, keep * 0.85);
+    c.rgb = mix(c.rgb, duo, 0.85 * strong);
+    float glass = smoothstep(0.32, 0.78, length(d * vec2(1.35, 1.0)));
+    c.rgb *= 1.0 - glass * 0.6 * strong;
+    c.rgb += (grain(gl_FragCoord.xy) - 0.5) * 0.03 * strong;
+
+    fragColor = vec4(clamp(c.rgb, 0.0, 1.0), c.a);
+}

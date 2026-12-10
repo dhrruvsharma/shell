@@ -36,6 +36,9 @@
 //              bottom left in one white-hot stroke; the two halves slide
 //              apart along the cut and fall away, a spray of blood off the
 //              blade, and the new picture is behind them (Sekiro)
+//  17 smoke  - black smoke curls in over the old picture and swallows it,
+//              and the new one comes out of it as it thins, the witchfire
+//              burning along the edge where it clears (Grimoire)
 // Only drawn while a transition runs; the wallpaper is a plain Image otherwise.
 // Either side may be transparent (see the end).
 
@@ -357,6 +360,22 @@ void main() {
         float drop = smoothstep(0.32, 0.12, length(fract(g) - 0.5 - (vec2(hash(id + 1.7), hash(id + 6.3)) - 0.5) * 0.4));
         float blood = drop * keep * near * (1.0 - smoothstep(0.55, 0.9, p)) * running;
         veil = vec4(ubuf.edgeColor.rgb * 0.62, blood * 0.9);
+    } else if (mode == 17) {
+        // The smoke: domain-warped fbm, curling as it comes; it thickens
+        // over the old picture ahead of the front and clears behind it.
+        vec2 q = vec2(uv.x * ubuf.aspect, uv.y) * 2.4;
+        vec2 warp = vec2(fbm(q + vec2(0.0, p * 1.5)), fbm(q + vec2(5.2, 1.3) - vec2(p * 1.2, 0.0)));
+        float n = fbm(q + warp * 1.6);
+        // From the edges in, so the middle clears last.
+        n = n * 0.75 + (1.0 - smoothstep(0.0, maxR, length(c))) * 0.3;
+        float running = step(0.001, p) * step(p, 0.999);
+        float front = p * 1.45 - 0.25;
+        float thick = smoothstep(front + 0.3, front + 0.02, n) * running;
+        m = smoothstep(front - 0.02, front - 0.1, n);
+        a.rgb = mix(a.rgb, vec3(0.03, 0.025, 0.03), thick * 0.92);
+        b.rgb = mix(b.rgb, vec3(0.03, 0.025, 0.03), smoothstep(front - 0.22, front - 0.05, n) * 0.85 * running);
+        float rim = exp(-abs(n - (front - 0.06)) * 55.0) * running;
+        edge = ubuf.edgeColor.rgb * rim * 1.3 + vec3(1.0, 0.9, 0.75) * pow(rim, 6.0) * 0.6;
     } else {
         float r = p * maxR * 1.05;
         m = smoothstep(r, r - 0.04, length(c));

@@ -10,7 +10,8 @@ import qs.modules.lock.themes.wasteland
 // (Broadsheet), centred between gilt rules, stars, double dandas or crossed
 // swords (Art Deco, Cathedral, Observatory, Devaloka, Siege), beside a lit
 // lamp (Abyss), with a ghost in the second neon (Neon Noir), brushed over a
-// swash of crimson ink (Sekiro), or plain.
+// swash of crimson ink (Sekiro), after an open eye and before a rule of
+// witchfire (Grimoire), or plain.
 // Anything placed inside goes to the right end of the line.
 Item {
     id: root
@@ -83,6 +84,30 @@ Item {
         weight: 0.8
     }
 
+    // Grimoire: an eye open before the title, a rule of witchfire after it.
+    WitchEye {
+        visible: root.frame === "codex"
+        x: 1
+        anchors.verticalCenter: label.verticalCenter
+        width: 14
+        height: 8
+        stroke: Colors.withAlpha(ControlStyle.accent2, 0.85)
+        pupil: ControlStyle.accent
+    }
+
+    Rectangle {
+        visible: root.frame === "codex"
+        x: label.x + label.implicitWidth + 10
+        anchors.verticalCenter: label.verticalCenter
+        width: Math.max(0, root.freeWidth - x - 2)
+        height: 1
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: Colors.withAlpha(ControlStyle.accent, 0.55) }
+            GradientStop { position: 1; color: Colors.withAlpha(ControlStyle.accent, 0.04) }
+        }
+    }
+
     // Neon Noir: the title doubled like a bad signal.
     Text {
         visible: root.frame === "neon"
@@ -135,14 +160,14 @@ Item {
     Text {
         id: label
         x: root.centred ? Math.round(Math.max(root.flankRoom, Math.min((root.width - implicitWidth) / 2, root.freeWidth - root.flankRoom - implicitWidth)))
-            : root.frame === "instrument" ? 18 : root.taped ? 9 : root.frame === "sumi" ? 12 : 0
+            : root.frame === "instrument" ? 18 : root.taped ? 9 : root.frame === "sumi" ? 12 : root.frame === "codex" ? 22 : 0
         y: root.ruleRoom + root.tapeRoom
         rotation: root.taped ? -1.5 : 0
         text: (root.frame === "chamfer" ? "▸ " : "") + ControlStyle.label(root.text)
         font.family: root.taped ? Waste.type : ControlStyle.ui
-        font.pixelSize: ({ card: 14, chamfer: 12, console: 13, glass: 12, bare: 13, scroll: 14, neon: 15, washi: 13, gilt: 12, lancet: 17, clipping: 14, scrap: 13, brass: 16, instrument: 12, patta: 16, banner: 17, sumi: 15 })[root.frame] ?? 13
+        font.pixelSize: ({ card: 14, chamfer: 12, console: 13, glass: 12, bare: 13, scroll: 14, neon: 15, washi: 13, gilt: 12, lancet: 17, clipping: 14, scrap: 13, brass: 16, instrument: 12, patta: 16, banner: 17, sumi: 15, codex: 15 })[root.frame] ?? 13
         font.weight: ["chamfer", "clipping", "instrument", "sumi"].includes(root.frame) ? Font.Bold
-            : ["neon", "scrap", "brass", "patta", "banner", "lancet"].includes(root.frame) ? Font.Normal
+            : ["neon", "scrap", "brass", "patta", "banner", "lancet", "codex"].includes(root.frame) ? Font.Normal
             : root.frame === "card" ? Font.DemiBold : Font.Medium
         font.letterSpacing: ControlStyle.labelSpacing
         font.capitalization: ControlStyle.caps

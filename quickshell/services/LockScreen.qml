@@ -161,6 +161,15 @@ Singleton {
             source: Qt.resolvedUrl("../modules/lock/themes/sekiro/SekiroSurface.qml"),
             introMs: 1500, outroMs: 1250, rewardBaseMs: 1600, rewardLevelUpMs: 850, rewardAchievementMs: 400,
             ambient: true
+        },
+        {
+            id: "grimoire",
+            name: "Summoning",
+            tagline: "Grimoire · the witching hour",
+            description: "The desktop burns away like a page held to a candle, leaving a summoning circle chalked in the dark with ash on the air. Each keystroke lights a candle at a point of the star of the planets, then burns one of its lines, then wakes one of the names round its ring; a wrong password blows the flames low and closes one of the eyes that watch over you (spend them all and the circle breaks until it mends), and the right one seals the pact.",
+            source: Qt.resolvedUrl("../modules/lock/themes/grimoire/GrimoireSurface.qml"),
+            introMs: 1500, outroMs: 1150, rewardBaseMs: 1600, rewardLevelUpMs: 850, rewardAchievementMs: 400,
+            ambient: true
         }
     ]
 

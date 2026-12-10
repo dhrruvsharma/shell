@@ -44,7 +44,8 @@ Singleton {
         abyss: { title: "SHIP'S MANUAL", subtitle: "Bathysphere · operating instructions", paper: "night", display: "Michroma", body: "B612", ui: "B612", mark: "box", rule: "single", folio: "— %n —", lower: false, fleuron: "◉", radius: 8, grain: 0.15, fibres: 0, age: 0, pattern: "sonar" },
         devaloka: { title: "शास्त्र", subtitle: "Shastra · the treatise of the desktop", paper: "#e6d2a3", ink: "#2a1b0f", display: "Eczar", body: "Tiro Devanagari Sanskrit", ui: "Eczar", mark: "ring", rule: "double", folio: "॥ %n ॥", lower: true, fleuron: "✿", radius: 6, grain: 0.5, fibres: 0.9, age: 0.4, cover: "#5a1d14" },
         siege: { title: "The Book of Arms", subtitle: "a chronicle kept at the keep", paper: "#e6d9b9", ink: "#1f1913", display: "Germania One", body: "Texturina", ui: "Texturina", mark: "ring", rule: "double", folio: "· %n ·", lower: false, fleuron: "✠", radius: 1, grain: 0.6, fibres: 0.4, age: 0.5, dropCap: true, cover: "#2a2522" },
-        sekiro: { title: "忍びの書", subtitle: "The Shinobi's Book", paper: "night", ink: "#e8dfcc", display: "Zen Antique", body: "Zen Old Mincho", ui: "Zen Old Mincho", cjk: "Zen Antique", mark: "brush", rule: "gold", folio: "— %n —", lower: true, fleuron: "◆", radius: 0, grain: 0.3, fibres: 0.45, age: 0.15, cover: "#0d0b0b", gold: "#c9a35b" }
+        sekiro: { title: "忍びの書", subtitle: "The Shinobi's Book", paper: "night", ink: "#e8dfcc", display: "Zen Antique", body: "Zen Old Mincho", ui: "Zen Old Mincho", cjk: "Zen Antique", mark: "brush", rule: "gold", folio: "— %n —", lower: true, fleuron: "◆", radius: 0, grain: 0.3, fibres: 0.45, age: 0.15, cover: "#0d0b0b", gold: "#c9a35b" },
+        grimoire: { title: "Liber Umbrarum", subtitle: "the book of shadows of this desktop, kept by candlelight", paper: "night", ink: "#e6dccb", display: "Pirata One", numeral: "Spectral", body: "Spectral", ui: "Metamorphous", mark: "ring", rule: "double", folio: "☽ %n ☾", lower: true, fleuron: "†", radius: 0, grain: 0.35, fibres: 0.3, age: 0.2, dropCap: true, cover: "#0c0a0b" }
     })
 
     readonly property var b: root.bindings[root.themeId] ?? root.bindings[""]
@@ -58,6 +59,7 @@ Singleton {
             return root.darkScheme ? Qt.tint(Colors.surface_container_low, Colors.withAlpha(Colors.primary, 0.03)) : Qt.tint(Colors.surface_container_lowest, Colors.withAlpha(Colors.primary, 0.04));
         if (p === "night")
             return root.themeId === "sekiro" ? Qt.tint("#151211", Colors.withAlpha(Services.DesktopTheme.accent, 0.04))
+                : root.themeId === "grimoire" ? Qt.tint("#141012", Colors.withAlpha(Services.DesktopTheme.accent, 0.04))
                 : Qt.tint(Colors.surface_container_lowest, Colors.withAlpha(Colors.primary, 0.05));
         return Qt.tint(p, Colors.withAlpha(Colors.primary, 0.06));
     }
@@ -101,10 +103,11 @@ Singleton {
     }
     readonly property color coverInk: root.b.cover === "scheme" || !root.b.cover && root.b.paper !== "night" ? Colors.on_primary_container
         : root.readable(root.themeId === "sekiro" ? root.b.gold : Services.DesktopTheme.accentOf(root.themeId), root.cover, 3.5)
-    // The page block's edges: gilt on fine books, red on the shinobi's.
+    // The page block's edges: gilt on fine books, red on the shinobi's,
+    // the colour of dried blood on the book of shadows.
     readonly property color edge: ["artdeco", "gothic", "observatory", "devaloka"].includes(root.themeId) ? Services.DesktopTheme.accentOf(root.themeId)
-        : root.themeId === "sekiro" ? "#8e1f1c" : Qt.darker(root.paper, root.lightPaper ? 1.12 : 0.8)
-    readonly property color ribbon: root.themeId === "sekiro" || root.themeId === "gothic" || root.themeId === "siege" ? "#8f1d1d"
+        : root.themeId === "sekiro" ? "#8e1f1c" : root.themeId === "grimoire" ? "#5e1214" : Qt.darker(root.paper, root.lightPaper ? 1.12 : 0.8)
+    readonly property color ribbon: root.themeId === "sekiro" || root.themeId === "gothic" || root.themeId === "siege" || root.themeId === "grimoire" ? "#8f1d1d"
         : root.readable(Services.DesktopTheme.accentOf(root.themeId), root.paper, 2.2)
 
     // ── Numbering ────────────────────────────────────────────────────────────

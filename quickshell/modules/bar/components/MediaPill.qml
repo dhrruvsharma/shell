@@ -43,8 +43,9 @@ Item {
             // frame, Neon Noir's a cut-corner one, Art Deco's steps in at the
             // corners, Cathedral's is cusped, Broadsheet's ruled, Wasteland's
             // riveted, Observatory's graduated, Abyss's lit from below,
-            // Devaloka's bordered like a sari, Siege's cut into battlements and
-            // Sekiro's tapered like the posture gauge.
+            // Devaloka's bordered like a sari, Siege's cut into battlements,
+            // Sekiro's tapered like the posture gauge and Grimoire's grown
+            // over with thorns at its ends.
             readonly property var look: DesktopTheme.look
             readonly property bool hud: look.shape === "chamfer"
             readonly property bool neon: look.shape === "neon"
@@ -89,6 +90,7 @@ Item {
                     cusp: cuspCapsule,
                     crenel: crenelCapsule,
                     posture: postureCapsule,
+                    thorn: thornCapsule,
                     print: printCapsule,
                     plate: plateCapsule,
                     scale: scaleCapsule,
@@ -155,6 +157,31 @@ Item {
                     fill: BarSettings.capsule
                     stroke: DesktopTheme.borderColor(pill.look)
                     tick: 3
+                }
+            }
+
+            // Grimoire: the briar has grown in over its ends (it clips what's
+            // drawn past it, so the thorns grow inwards, clear of the title).
+            Component {
+                id: thornCapsule
+
+                Item {
+                    Repeater {
+                        model: [[-1, 0], [1, 0], [-1, 1], [1, 1]]
+
+                        Thorns {
+                            required property var modelData
+                            readonly property bool far: modelData[1] === 1
+                            x: far ? pill.width - width - pill.radius - 2 : pill.radius + 2
+                            y: modelData[0] < 0 ? pill.height : 0
+                            width: 22
+                            dir: modelData[0]
+                            pitch: 9
+                            size: 2.6
+                            seed: modelData[0] * 3 + modelData[1] * 7 + 1
+                            color: DesktopTheme.borderColor(pill.look)
+                        }
+                    }
                 }
             }
 

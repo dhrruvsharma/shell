@@ -52,7 +52,7 @@ AUR_PKGS=(ttf-material-symbols-variable-git)
 EXTRA_PKGS=(ollama github-cli go)
 
 # Type for the Art Deco, Cathedral, Broadsheet, Wasteland, Observatory,
-# Abyss, Devaloka and Siege desktop themes (Google Fonts, OFL/Apache),
+# Abyss, Devaloka, Siege and Grimoire desktop themes (Google Fonts, OFL/Apache),
 # fetched into ~/.local/share/fonts when missing.
 THEME_FONTS=(
     ofl/limelight/Limelight-Regular.ttf
@@ -91,6 +91,10 @@ THEME_FONTS=(
     ofl/zenoldmincho/ZenOldMincho-{Regular,Bold}.ttf
     ofl/zenantique/ZenAntique-Regular.ttf
     ofl/yujiboku/YujiBoku-Regular.ttf
+    ofl/pirataone/PirataOne-Regular.ttf
+    ofl/metamorphous/Metamorphous-Regular.ttf
+    ofl/spectral/Spectral-{Light,Regular,Italic,Medium,SemiBold,Bold}.ttf
+    ofl/spectralsc/SpectralSC-{Regular,Medium,SemiBold}.ttf
 )
 
 # venv path : pip packages (the paths are set in services/ReaderEnv.qml)

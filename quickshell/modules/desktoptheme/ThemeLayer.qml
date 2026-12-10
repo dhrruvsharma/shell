@@ -39,7 +39,8 @@ Item {
         abyss: abyssLayer,
         devaloka: devalokaLayer,
         siege: siegeLayer,
-        sekiro: sekiroLayer
+        sekiro: sekiroLayer,
+        grimoire: grimoireLayer
     })
 
     onThemeIdChanged: replay()
@@ -201,6 +202,15 @@ Item {
     Component {
         id: sekiroLayer
         SekiroLayer {
+            boot: root.boot
+            now: clock.date
+            pxScale: root.pxScale
+        }
+    }
+
+    Component {
+        id: grimoireLayer
+        GrimoireLayer {
             boot: root.boot
             now: clock.date
             pxScale: root.pxScale

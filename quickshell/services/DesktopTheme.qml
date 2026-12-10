@@ -34,13 +34,14 @@ Singleton {
     //       (`border`: active roles as a gradient, inactive role + hex alpha).
     // bar:  shape (round | chamfer | square | pill | soft | seal | neon |
     //       pebble | deco | cusp | print | plate | scale | lume | zari |
-    //       crenel | posture), font,
+    //       crenel | posture | thorn), font,
     //       weight, size delta, letter spacing, `caps` (true: capitals,
     //       "small": small capitals), hairline border; `uiFont` sets panel
     //       text when the bar font is too decorative for it.
     // tone: how the theme colours the wallpaper's accents (see accentOf):
     //       "" as they are, "neon", "muted", "gilt", "jewel", "print",
-    //       "dusty", "brass", "lume", "temple", "heraldic" or "shinobi".
+    //       "dusty", "brass", "lume", "temple", "heraldic", "shinobi" or
+    //       "witchfire".
     // A colour role is a Colors name, or "accent" / "accent2" for the
     // theme's toned accents.
     readonly property var themes: [
@@ -374,6 +375,27 @@ Singleton {
                 { icon: "local_florist", text: "The shinobi's HUD and the falling season over the wallpaper" },
                 { icon: "schedule", text: "Posture clock: the gauge fills as the hour runs out" }
             ]
+        },
+        {
+            id: "grimoire",
+            name: "Grimoire",
+            tagline: "Dark-magic desktop",
+            icon: "candle",
+            lockTheme: "grimoire",
+            tone: "witchfire",
+            description: "A necromancer's grimoire by candlelight: your wallpaper's colour as witchfire (embers, when it has none) against bone and ink, ash drifting over the wallpaper with a black candle burning down as your battery and the moon keeping its phase in the corner, thorned tags in Metamorphous on the bar, and a clock that keeps the hours of the planets, as the old books of magic reckon them.",
+            hypr: { rounding: 2, range: 26, power: 3, glow: "accent", glowAlpha: "48", inactive: "060406aa", dim: 0.14, border: { active: ["accent", "accent2"], angle: 270, inactive: "surface_container_high", inactiveAlpha: "cc" } },
+            bar: { shape: "thorn", font: "Metamorphous", uiFont: "Spectral", weight: Font.Normal, sizeDelta: -2, letterSpacing: 0.3, border: 1, borderRole: "accent", borderAlpha: 0.55 },
+            effects: {
+                subtle: "Candlelight in a crypt: colour drained towards bone and ink but for the witchfire's own, which keeps burning, the shadows deepened and the dark pressing in from the corners.",
+                strong: "Witch-sight: the world drained to ink and bone, nothing left burning in it but the witchfire's colour, as through a black scrying glass."
+            },
+            changes: [
+                { icon: "crop_square", text: "Near-square windows edged from witchfire to bone; the rest sink into the dark" },
+                { icon: "sword_rose", text: "Thorned tags in Metamorphous on the bar" },
+                { icon: "candle", text: "Ash over the wallpaper, a black candle burning down as your battery, and the moon" },
+                { icon: "routine", text: "Clock of the planetary hours, and what the grimoires bid you do in each" }
+            ]
         }
     ]
 
@@ -426,6 +448,7 @@ Singleton {
         case "posture":
             return 0;
         case "plate":
+        case "thorn":
             return Math.min(normal, 2);
         case "seal":
             return Math.min(normal, 3);
@@ -458,18 +481,18 @@ Singleton {
 
     // Corner radius for a panel's outer surface, given its plain radius:
     // square for HUD, Mainframe, Neon Noir, Art Deco, Cathedral, Broadsheet,
-    // Siege and Sekiro, a slight round for Cave Abode and Wasteland, an
-    // instrument plate's for Observatory, a lacquered plaque's for
-    // Devaloka, unchanged for the round themes.
+    // Siege and Sekiro, a slight round for Cave Abode, Wasteland and
+    // Grimoire, an instrument plate's for Observatory, a lacquered plaque's
+    // for Devaloka, unchanged for the round themes.
     function panelRadius(normal) {
         const sh = look.shape;
-        return squareShapes.includes(sh) ? 0 : sh === "seal" || sh === "plate" ? Math.min(normal, sh === "seal" ? 4 : 3)
+        return squareShapes.includes(sh) ? 0 : sh === "seal" || sh === "plate" || sh === "thorn" ? Math.min(normal, sh === "seal" ? 4 : 3)
             : sh === "scale" ? Math.min(normal, 10) : sh === "zari" ? Math.min(normal, 8) : normal;
     }
 
     // Corner radius the theme imposes on controls inside panels (buttons,
     // cards, chips, fields), or -1 to leave them as designed.
-    readonly property real controlRadius: squareShapes.includes(look.shape) ? 0 : look.shape === "seal" ? 3 : look.shape === "plate" ? 2 : look.shape === "scale" ? 4 : look.shape === "zari" ? 5 : -1
+    readonly property real controlRadius: squareShapes.includes(look.shape) ? 0 : look.shape === "seal" ? 3 : look.shape === "plate" || look.shape === "thorn" ? 2 : look.shape === "scale" ? 4 : look.shape === "zari" ? 5 : -1
 
     // Astral rounds controls into capsules instead; Still drops card borders.
     // (Wabi-sabi's cards turn into pebbles through corner().)
@@ -523,6 +546,10 @@ Singleton {
     //          it), with the wallpaper's colour beside it as the season on
     //          the land: maple, sakura, pine, moonlit indigo; never red, and
     //          the gold of the silver grass at dusk when there is none.
+    //   witchfire: the wallpaper's colour as a flame burning in the dark
+    //          (a curse's green, a spectral blue, hellfire), embers when the
+    //          wallpaper has no colour of its own to give (an etching in
+    //          ink and bone, say), with bone beside it, yellowed with age.
     // accent/accent2 are the active theme's; accentOf/accent2Of any theme's
     // (previews show themes that aren't on).
     readonly property color accent: accentOf(adapter.theme)
@@ -558,6 +585,10 @@ Singleton {
         }
         case "shinobi":
             return Qt.tint(Qt.hsla(0.994, 0.74, _dark ? 0.54 : 0.4, 1), Colors.withAlpha(Colors.primary, 0.06));
+        case "witchfire": {
+            const h = _ownHue(Colors.primary);
+            return h < 0 ? Qt.hsla(0.045, 0.86, _dark ? 0.57 : 0.42, 1) : Qt.hsla(h, 0.8, _dark ? 0.62 : 0.42, 1);
+        }
         default:
             return Qt.color(Colors.primary);
         }
@@ -617,6 +648,9 @@ Singleton {
             const h = p >= 0 && !reddish(p) ? p : t >= 0 && !reddish(t) ? t : 0.115;
             return Qt.hsla(h, 0.5, _dark ? 0.64 : 0.36, 1);
         }
+        case "witchfire":
+            // Bone beside the flame, a breath of it in the bone.
+            return Qt.tint(Qt.hsla(0.11, 0.26, _dark ? 0.8 : 0.3, 1), Colors.withAlpha(accentOf(id), 0.06));
         default:
             return Qt.color(Colors.tertiary);
         }
@@ -634,6 +668,13 @@ Singleton {
     function _hue(c, fallback) {
         const q = Qt.color(c);
         return q.hslHue < 0 || q.hslSaturation < 0.06 ? fallback : q.hslHue;
+    }
+
+    // The hue the wallpaper gave `c`, or -1 when it gave none: a grey, or
+    // any colour of a scheme matugen made round its stand-in blue
+    // (#4285f4, what it falls back to for an image with no colour in it).
+    function _ownHue(c) {
+        return String(Colors.source_color).toLowerCase() === "#4285f4" ? -1 : _hue(c, -1);
     }
 
     function _neon(h) {

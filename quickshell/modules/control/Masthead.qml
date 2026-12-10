@@ -10,6 +10,7 @@ import qs.modules.lock.themes.artdeco
 import qs.modules.lock.themes.cyberpunk
 import qs.modules.lock.themes.devaloka
 import qs.modules.lock.themes.gothic
+import qs.modules.lock.themes.grimoire
 import qs.modules.lock.themes.newspaper
 import qs.modules.lock.themes.observatory
 import qs.modules.lock.themes.sekiro
@@ -20,7 +21,7 @@ import qs.modules.lock.themes.xianxia
 
 // The head of the control centre: the time in the theme's display face,
 // the day the way the theme keeps it (the watch of the siege, where the
-// shinobi is in Ashina, the canonical
+// shinobi is in Ashina, the planetary hour, the canonical
 // hour, the tithi, the depth of the boat, the edition on the street…) and
 // your picture in the theme's frame (a click picks another). Redrawn once a
 // minute.
@@ -210,6 +211,19 @@ Item {
                     [seg(Shinobi.place(st), Shinobi.book, 15, { weight: Font.Bold, tone: "accent2" })],
                     [seg(st.deed, Shinobi.book, 14, { tone: "soft" })],
                     [seg((Shinobi.date(d) + "  ·  " + Shinobi.season(d).name).toUpperCase(), Shinobi.book, 10, { spacing: 2, tone: "faint" })]
+                ]
+            };
+        }
+        case "grimoire": {
+            const h = Hex.hourAt(d);
+            const p = Hex.planets[h.ruler];
+            return {
+                time: seg(hm[0], Hex.display, 64),
+                suffix: seg(dots, Hex.caps, 18, { tone: "accent" }),
+                lines: [
+                    [seg("The hour of " + p.the + ", " + Hex.hourName(h).replace(" hour", ""), Hex.book, 15, { italic: true, tone: "accent" })],
+                    [seg("for " + p.works, Hex.book, 14, { italic: true, tone: "soft" })],
+                    [seg((Qt.formatDate(d, "ddd d MMM") + "  ·  " + Hex.moonAt(d).name).toUpperCase(), Hex.book, 10, { spacing: 2, tone: "faint" })]
                 ]
             };
         }

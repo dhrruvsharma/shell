@@ -983,6 +983,7 @@ Item {
             abyss: "Periscope up",
             devaloka: "Darshan",
             siege: "Light the beacon",
-            sekiro: "The mirror"
+            sekiro: "The mirror",
+            grimoire: "The obsidian glass"
         })
 }

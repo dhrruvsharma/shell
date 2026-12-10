@@ -16,7 +16,7 @@ import qs.services as Services
 // The wheel's face is the desktop theme's own object (DialFace and its
 // faces): an astrolabe with its rule for the pointer, the Konark wheel, a
 // rose window, an ensō, a war shield with a sword laid at the app, a tsuba
-// and its blade, a luopan's red thread, a sonar's sweep, a tape reel, a
+// and its blade, a summoning circle and its knife, a luopan's red thread, a sonar's sweep, a tape reel, a
 // rotary telephone's dial…
 //
 // Enter, or a click on the app at the pointer, launches; a click on another

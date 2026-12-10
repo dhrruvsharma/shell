@@ -17,7 +17,9 @@ import qs.services as Services
 // Devaloka's stands in a round-topped niche inside a prabhavali, the ring
 // of flames behind a temple image; Siege's is painted on a heater shield
 // in a steel rim; Sekiro's is set in the eye of a sword guard, an iron
-// tsuba with a gold seppa washer round the art.
+// tsuba with a gold seppa washer round the art; Grimoire's is a roundel,
+// faded like an old engraving, in a ring of bone ringed in turn with
+// thorns.
 Item {
     id: art
 
@@ -25,7 +27,7 @@ Item {
     property string source
     readonly property var st: WidgetStyle.of(themeId)
     readonly property color accent: WidgetStyle.accent(themeId)
-    readonly property bool round: ["circle", "medallion", "porthole", "tsuba"].includes(st.art)
+    readonly property bool round: ["circle", "medallion", "porthole", "tsuba", "briar"].includes(st.art)
     readonly property real radius: round ? width / 2 : st.art === "rounded" || st.art === "pebble" ? 14 : st.art === "soft" ? 12 : st.art === "seal" || st.art === "prabha" ? 4 : st.art === "taped" ? 2 : 0
     // Devaloka's niche: a semicircle over square shoulders.
     readonly property bool niche: st.art === "prabha"
@@ -127,8 +129,8 @@ Item {
             maskSource: ({ chamfer: chamferMask, neon: neonMask, deco: decoMask, arch: archMask, heater: heaterMask })[art.st.art] ?? shapeMask
             maskThresholdMin: 0.5
             maskSpreadAtMin: 1.0
-            saturation: art.st.art === "pebble" ? -0.3 : art.st.art === "taped" ? -0.45 : art.st.art === "medallion" ? -0.35 : art.st.art === "porthole" ? -0.2 : art.niche ? -0.08 : art.st.art === "heater" ? -0.15 : art.st.art === "tsuba" ? -0.12 : 0
-            colorization: art.st.art === "taped" ? 0.25 : art.st.art === "medallion" ? 0.18 : art.st.art === "porthole" ? 0.3 : art.niche ? 0.14 : art.st.art === "heater" ? 0.1 : 0
+            saturation: art.st.art === "pebble" ? -0.3 : art.st.art === "taped" ? -0.45 : art.st.art === "medallion" ? -0.35 : art.st.art === "porthole" ? -0.2 : art.niche ? -0.08 : art.st.art === "heater" ? -0.15 : art.st.art === "tsuba" ? -0.12 : art.st.art === "briar" ? -0.4 : 0
+            colorization: art.st.art === "briar" ? 0.14 : art.st.art === "taped" ? 0.25 : art.st.art === "medallion" ? 0.18 : art.st.art === "porthole" ? 0.3 : art.niche ? 0.14 : art.st.art === "heater" ? 0.1 : 0
             colorizationColor: art.st.art === "porthole" ? "#1d6f82" : art.niche ? "#b86f35" : "#a0784a"
         }
 
@@ -506,5 +508,37 @@ Item {
         color: "transparent"
         border.width: 2
         border.color: "#c9a55c"
+    }
+
+    // Grimoire: a ring of bone round the roundel, a fine line of
+    // witchfire inside it, and the briar grown round it.
+    Shape {
+        id: briar
+        anchors.fill: parent
+        anchors.margins: -9
+        visible: art.st.art === "briar"
+        preferredRendererType: Shape.CurveRenderer
+
+        readonly property color bone: Services.DesktopTheme.accent2Of(art.themeId)
+
+        ShapePath {
+            strokeColor: "transparent"
+            fillColor: Colors.withAlpha(briar.bone, 0.55)
+            PathSvg { path: ThemeShapes.thornRing(art.width / 2 + 9, art.height / 2 + 9, art.width / 2 + 2.5, 13, 5.2, 7, 1, 8) }
+        }
+
+        ShapePath {
+            strokeColor: briar.bone
+            strokeWidth: 2
+            fillColor: "transparent"
+            PathAngleArc { centerX: art.width / 2 + 9; centerY: art.height / 2 + 9; radiusX: art.width / 2 + 1.5; radiusY: art.height / 2 + 1.5; startAngle: 0; sweepAngle: 360 }
+        }
+
+        ShapePath {
+            strokeColor: Colors.withAlpha(art.accent, 0.7)
+            strokeWidth: 1
+            fillColor: "transparent"
+            PathAngleArc { centerX: art.width / 2 + 9; centerY: art.height / 2 + 9; radiusX: art.width / 2 - 2.5; radiusY: art.height / 2 - 2.5; startAngle: 0; sweepAngle: 360 }
+        }
     }
 }

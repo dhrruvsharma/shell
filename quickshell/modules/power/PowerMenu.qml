@@ -445,13 +445,21 @@ Item {
             devaloka: devalokaScene,
             siege: siegeScene,
             sekiro: sekiroScene,
-            xianxia: xianxiaScene
+            xianxia: xianxiaScene,
+            grimoire: grimoireScene
         })[root.themeId] ?? plainScene
     }
 
     Component {
         id: sekiroScene
         SekiroPower {
+            menu: root
+        }
+    }
+
+    Component {
+        id: grimoireScene
+        GrimoirePower {
             menu: root
         }
     }

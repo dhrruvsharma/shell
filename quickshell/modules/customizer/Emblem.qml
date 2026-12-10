@@ -3,12 +3,14 @@ import QtQuick
 import qs.colors
 import qs.components
 import qs.modules.lock
+import qs.modules.lock.themes.grimoire
 import qs.services as Services
 
 // The theme's emblem for the book's cover and frontispiece: 忍 brushed in
 // crimson for the shinobi, 道 for the cultivator, an ensō for wabi-sabi, a
-// lotus for Devaloka, sonar rings round the porthole for the abyss; the
-// theme's own symbol otherwise. `ink` is what it's stamped in.
+// lotus for Devaloka, sonar rings round the porthole for the abyss, an
+// engraved skull with witchfire in its eyes for the grimoire; the theme's
+// own symbol otherwise. `ink` is what it's stamped in.
 Item {
     id: emblem
 
@@ -25,7 +27,8 @@ Item {
             xianxia: brushed,
             wabisabi: brushed,
             devaloka: lotus,
-            abyss: sonar
+            abyss: sonar,
+            grimoire: skull
         })[BookStyle.themeId] ?? glyph
     }
 
@@ -84,6 +87,18 @@ Item {
                 font.pixelSize: emblem.size * 0.5
                 color: emblem.ink
             }
+        }
+    }
+
+    Component {
+        id: skull
+
+        Skull {
+            width: emblem.size * 1.05
+            height: emblem.size * 1.26
+            glow: 0.9
+            hatch: Math.max(2.6, emblem.size / 30)
+            boneColor: Qt.tint(Hex.boneLight, Colors.withAlpha(emblem.ink, 0.12))
         }
     }
 

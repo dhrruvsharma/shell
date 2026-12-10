@@ -6,7 +6,8 @@ import qs.components
 // The border round a plate's figure, in the theme's manner: an engraver's
 // double rule, HUD brackets, a console box, a gilt stepped frame, a cusped
 // one, battlements, a neon tube with a corner cut, rivets, temple borders,
-// a graduated brass rim, tape, a gold hairline with chevrons… Only the
+// a graduated brass rim, tape, a gold hairline with chevrons, a rule of
+// bone with briar grown in at its corners… Only the
 // theme's own is built. It never takes input.
 Item {
     id: frame
@@ -32,7 +33,8 @@ Item {
             abyss: rivetX,
             devaloka: templeX,
             siege: crenelX,
-            sekiro: sumiX
+            sekiro: sumiX,
+            grimoire: briarX
         })[BookStyle.themeId] ?? ruleX
     }
 
@@ -392,6 +394,45 @@ Item {
                     text: "◆"
                     font.pixelSize: 10
                     color: BookStyle.accent
+                }
+            }
+        }
+    }
+
+    // Grimoire: a rule of bone, a fine line inside it, and briar grown in
+    // over the corners.
+    Component {
+        id: briarX
+
+        Item {
+            Rectangle {
+                anchors.fill: parent
+                color: "transparent"
+                border.width: 1
+                border.color: Colors.withAlpha(BookStyle.accent2, 0.7)
+            }
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 5
+                color: "transparent"
+                border.width: 1
+                border.color: Colors.withAlpha(BookStyle.accent2, 0.22)
+            }
+            Repeater {
+                model: 4
+
+                Thorns {
+                    required property int index
+                    readonly property bool r: index % 2 === 1
+                    readonly property bool b: index > 1
+                    x: r ? frame.width - 5 - width : 5
+                    y: b ? frame.height - 0.5 : 0.5
+                    width: Math.min(40, frame.width / 4)
+                    dir: b ? -1 : 1
+                    pitch: 11
+                    size: 4.2
+                    seed: index * 7 + 2
+                    color: Colors.withAlpha(BookStyle.accent2, 0.6)
                 }
             }
         }

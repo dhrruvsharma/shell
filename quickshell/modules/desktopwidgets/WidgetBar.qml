@@ -12,8 +12,9 @@ import qs.services as Services
 // glass lighting pane by pane, a newspaper's ruled bar, hazard tape in a
 // steel channel, a brass vernier scale with its pointer, a lit tube with a
 // bright head and bubbles rising off it, a string of prayer beads told
-// up to the value, a sword drawn from its scabbard as far as the value, or
-// Sekiro's posture gauge, filling from the middle out.
+// up to the value, a sword drawn from its scabbard as far as the value,
+// Sekiro's posture gauge, filling from the middle out, or a vein of
+// witchfire with a drop gathering at its head.
 //
 // Only the theme's own look is built (one Loader): every look at once, most
 // of them hidden, cost a few hundred items per bar.
@@ -35,7 +36,7 @@ Item {
 
     implicitWidth: st.bar === "ascii" ? look.implicitWidth : 200
     implicitHeight: st.bar === "ascii" ? look.implicitHeight
-        : ({ orbit: 10, segments: 6, neon: 6, ink: 6, hairline: 3, deco: 9, glass: 9, rule: 8, hazard: 9, vernier: 11, sonar: 12, mala: 10, sword: 12, posture: 12 })[st.bar] ?? 4
+        : ({ orbit: 10, segments: 6, neon: 6, ink: 6, hairline: 3, deco: 9, glass: 9, rule: 8, hazard: 9, vernier: 11, sonar: 12, mala: 10, sword: 12, posture: 12, drip: 12 })[st.bar] ?? 4
 
     Loader {
         id: look
@@ -57,7 +58,8 @@ Item {
             sonar: sonarLook,
             mala: malaLook,
             sword: swordLook,
-            posture: postureLook
+            posture: postureLook,
+            drip: dripLook
         })[bar.st.bar] ?? null
     }
 
@@ -747,6 +749,98 @@ Item {
                 color: sword.gold
                 border.width: 0.5
                 border.color: Colors.withAlpha("black", 0.6)
+            }
+        }
+    }
+
+    // drip: Grimoire's: a vein of witchfire run along a fine channel of
+    // bone, darker where it started and bright at its head, a drop
+    // gathering under the head as if about to fall.
+    Component {
+        id: dripLook
+
+        Item {
+            id: vein
+            anchors.fill: parent
+
+            readonly property real mid: 4
+            readonly property real head: Math.max(0, Math.min(width - 3, (width - 3) * bar.v))
+            readonly property real r: 2.3
+
+            Rectangle {
+                y: vein.mid - 0.5
+                width: parent.width
+                height: 1
+                color: Colors.withAlpha(Services.DesktopTheme.accent2Of(bar.themeId), 0.3)
+            }
+
+            Rectangle {
+                visible: bar.v > 0
+                y: vein.mid - 1.5
+                width: vein.head + 1.5
+                height: 3
+                radius: 1.5
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: Qt.darker(bar.accent, 1.9) }
+                    GradientStop { position: 0.7; color: bar.accent }
+                    GradientStop { position: 1; color: Qt.lighter(bar.accent, 1.3) }
+                }
+            }
+
+            Shape {
+                anchors.fill: parent
+                visible: bar.v > 0
+                preferredRendererType: Shape.CurveRenderer
+
+                ShapePath {
+                    strokeColor: "transparent"
+                    fillGradient: LinearGradient {
+                        x1: 0
+                        y1: vein.mid
+                        x2: 0
+                        y2: vein.mid + 7.5
+                        GradientStop { position: 0; color: bar.accent }
+                        GradientStop { position: 1; color: Qt.darker(bar.accent, 1.5) }
+                    }
+
+                    startX: vein.head - 1.2
+                    startY: vein.mid
+                    PathCubic {
+                        x: vein.head + vein.r
+                        y: vein.mid + 5.2
+                        control1X: vein.head - 0.4
+                        control1Y: vein.mid + 2.6
+                        control2X: vein.head + vein.r
+                        control2Y: vein.mid + 3.6
+                    }
+                    PathArc {
+                        x: vein.head - vein.r
+                        y: vein.mid + 5.2
+                        radiusX: vein.r
+                        radiusY: vein.r
+                        direction: PathArc.Clockwise
+                    }
+                    PathCubic {
+                        x: vein.head - 1.2
+                        y: vein.mid
+                        control1X: vein.head - vein.r
+                        control1Y: vein.mid + 3.6
+                        control2X: vein.head - 1.8
+                        control2Y: vein.mid + 2.6
+                    }
+                }
+            }
+
+            // Its head, lit.
+            Rectangle {
+                visible: bar.v > 0
+                x: vein.head - 2
+                y: vein.mid - 2
+                width: 4
+                height: 4
+                radius: 2
+                color: Qt.lighter(bar.accent, 1.45)
             }
         }
     }

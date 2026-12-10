@@ -17,8 +17,9 @@ import qs.services as Services
 // clipping, a plate of scrap with its name on masking tape, an enamelled
 // plate in a graduated brass rim, the dark glass face of a deep-sea
 // instrument, a lacquered temple plaque bordered like a sari, a war
-// banner hung from its crossbar, or black lacquer with the title brushed
-// over a swash of crimson ink. Children stack in a Column under the title;
+// banner hung from its crossbar, black lacquer with the title brushed
+// over a swash of crimson ink, or a leaf of black vellum in a rule of bone
+// with briar grown in over its corners. Children stack in a Column under the title;
 // set their text in `ink`.
 Item {
     id: frame
@@ -120,7 +121,8 @@ Item {
             instrument: instrumentFrame,
             patta: pattaFrame,
             banner: bannerFrame,
-            sumi: sumiFrame
+            sumi: sumiFrame,
+            codex: codexFrame
         })[frame.st.frame] ?? null
     }
 
@@ -704,6 +706,86 @@ Item {
     }
 
     Component {
+        id: codexFrame
+
+        // Grimoire: a leaf of black vellum in a fine rule of bone, briar
+        // grown in over its four corners (in from the edge: the widget's
+        // surface ends at its frame), and a rule of witchfire run out from
+        // the title to a thorn.
+        Item {
+            id: codex
+
+            readonly property color bone: Services.DesktopTheme.accent2Of(frame.themeId)
+
+            Rectangle {
+                anchors.fill: parent
+                border.width: 1
+                border.color: Colors.withAlpha(codex.bone, 0.24)
+                gradient: Gradient {
+                    GradientStop { position: 0; color: Colors.withAlpha("#181215", 0.9) }
+                    GradientStop { position: 1; color: Colors.withAlpha("#0c090b", 0.92) }
+                }
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 4
+                color: "transparent"
+                border.width: 1
+                border.color: Colors.withAlpha(codex.bone, 0.12)
+            }
+
+            Repeater {
+                // [top or foot, left or right]
+                model: [[0, 0], [0, 1], [1, 0], [1, 1]]
+
+                Thorns {
+                    required property var modelData
+                    readonly property bool foot: modelData[0] === 1
+                    x: modelData[1] === 0 ? 6 : frame.width - 6 - width
+                    y: foot ? frame.height - 4 : 4
+                    width: Math.min(46, frame.width / 4)
+                    dir: foot ? -1 : 1
+                    pitch: 12
+                    size: 4.4
+                    seed: modelData[0] * 5 + modelData[1] * 3 + frame.title.length
+                    color: Colors.withAlpha(codex.bone, 0.55)
+                }
+            }
+
+            Item {
+                visible: frame.hasTitle
+                x: titleText.x + titleText.implicitWidth + 12
+                y: Math.round(titleText.y + titleText.height / 2)
+                width: Math.max(0, frame.width - frame.st.pad - x + 4)
+                height: 1
+
+                Rectangle {
+                    width: parent.width - 5
+                    height: 1
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: Colors.withAlpha(frame.accent, 0.6) }
+                        GradientStop { position: 1; color: Colors.withAlpha(frame.accent, 0.15) }
+                    }
+                }
+
+                // The thorn it ends in.
+                Thorns {
+                    x: parent.width - 12
+                    y: 0.5
+                    width: 12
+                    dir: -1
+                    pitch: 30
+                    size: 4.4
+                    seed: 2
+                    color: Colors.withAlpha(frame.accent, 0.55)
+                }
+            }
+        }
+    }
+
+    Component {
         id: sumiFrame
 
         // Sekiro: black lacquer under a fine gold line, the title brushed
@@ -768,8 +850,8 @@ Item {
         rotation: frame.st.frame === "scrap" ? -1.5 : 0
         text: (frame.st.frame === "chamfer" ? "▸ " : "") + WidgetStyle.label(frame.title, frame.st)
         font.family: frame.st.frame === "scrap" ? Waste.type : frame.st.ui ?? frame.st.cjk ?? (frame.st.frame === "chamfer" ? frame.st.mono : frame.st.font)
-        font.pixelSize: ({ neon: 15, washi: 12, lancet: 17, clipping: 13, scrap: 13, gilt: 11, brass: 16, instrument: 11, patta: 16, banner: 17, sumi: 16 })[frame.st.frame] ?? 11
-        font.weight: frame.st.frame === "chamfer" || frame.st.frame === "clipping" || frame.st.frame === "instrument" || frame.st.frame === "sumi" ? Font.Bold : frame.st.frame === "neon" || frame.st.frame === "scrap" || frame.st.frame === "brass" || frame.st.frame === "patta" || frame.st.frame === "banner" ? Font.Normal : frame.st.frame === "gilt" ? Font.DemiBold : Font.Medium
+        font.pixelSize: ({ neon: 15, washi: 12, lancet: 17, clipping: 13, scrap: 13, gilt: 11, brass: 16, instrument: 11, patta: 16, banner: 17, sumi: 16, codex: 16 })[frame.st.frame] ?? 11
+        font.weight: frame.st.frame === "chamfer" || frame.st.frame === "clipping" || frame.st.frame === "instrument" || frame.st.frame === "sumi" ? Font.Bold : frame.st.frame === "neon" || frame.st.frame === "scrap" || frame.st.frame === "brass" || frame.st.frame === "patta" || frame.st.frame === "banner" || frame.st.frame === "codex" ? Font.Normal : frame.st.frame === "gilt" ? Font.DemiBold : Font.Medium
         font.letterSpacing: frame.st.labelSpacing
         font.capitalization: WidgetStyle.caps(frame.st)
         color: frame.st.frame === "scrap" ? Waste.tapeInk : frame.st.frame === "sumi" ? "#f3ecdf" : WidgetStyle.labelColor(frame.themeId)

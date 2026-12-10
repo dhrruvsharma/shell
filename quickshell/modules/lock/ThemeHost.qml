@@ -15,6 +15,7 @@ import qs.modules.lock.themes.cosmos as CosmosTheme
 import qs.modules.lock.themes.cyberpunk as CyberpunkTheme
 import qs.modules.lock.themes.devaloka as DevalokaTheme
 import qs.modules.lock.themes.gothic as GothicTheme
+import qs.modules.lock.themes.grimoire as GrimoireTheme
 import qs.modules.lock.themes.newspaper as NewspaperTheme
 import qs.modules.lock.themes.observatory as ObservatoryTheme
 import qs.modules.lock.themes.sekiro as SekiroTheme

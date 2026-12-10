@@ -318,7 +318,8 @@ Canvas {
 
     // Under the chin: a collar and bell in the theme's accent, or the
     // costume's own neckwear (Art Deco's bow tie, Wasteland's bandana,
-    // Devaloka's garland of marigolds, Sekiro's tattered scarf).
+    // Devaloka's garland of marigolds, Sekiro's tattered scarf, Grimoire's
+    // crescent of bone on a black cord).
     // Drawn before the head, so only the part below the chin shows.
     function drawNeckwear(ctx, g, c) {
         if (fig.pose === "sleep")
@@ -387,6 +388,29 @@ Canvas {
             ctx.moveTo(cx - r * 0.5, cy + 0.6);
             ctx.quadraticCurveTo(cx, cy + 3.2, cx + r * 0.5, cy + 0.6);
             ink(ctx, null, "rgba(255,255,255,0.18)", 0.6);
+            return;
+        }
+        if (fig.costume === "grimoire") {
+            // A black cord and, hung on it, a crescent moon of bone.
+            ctx.save();
+            ctx.translate(h.cx, h.cy);
+            ctx.scale(1.06, 0.94);
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 1.08, Math.PI * 0.26, Math.PI * 0.74);
+            ctx.restore();
+            ink(ctx, null, "#120d10", 1.7);
+            const px = h.cx + r * 0.1, py = h.cy + r * 1.24, R = 2.6;
+            // The outer edge round the left, then the inner edge back,
+            // horns to the right.
+            const ix = px + 1.4;
+            const hy = R * Math.sin(Math.PI / 3);
+            const ir = Math.hypot(px + R * 0.5 - ix, hy);
+            const ia = Math.atan2(hy, px + R * 0.5 - ix);
+            ctx.beginPath();
+            ctx.arc(px, py, R, Math.PI / 3, Math.PI * 5 / 3, false);
+            ctx.arc(ix, py, ir, -ia, ia, true);
+            ctx.closePath();
+            ink(ctx, "#e9dfca", "#3a2f2a", 0.6);
             return;
         }
         if (fig.costume === "wasteland") {
@@ -710,6 +734,48 @@ Canvas {
             ctx.moveTo(h.cx - 1.4, ty + 0.2);
             ctx.lineTo(h.cx + 3.2, ty - 0.6);
             ink(ctx, null, "#c41e2a", 1.4);
+            break;
+        }
+        case "grimoire": {
+            // A witch's hat: a cone of black felt with its tip fallen over
+            // backwards, a broad brim, and a band of the witchfire round it
+            // with a buckle of bone.
+            ctx.save();
+            ctx.translate(h.cx - 0.5, h.cy - r * 0.78);
+            ctx.rotate(-0.1);
+            const cone = () => {
+                ctx.beginPath();
+                ctx.moveTo(-6.4, 0);
+                ctx.quadraticCurveTo(-4.2, -5, -2.6, -9.2);
+                ctx.quadraticCurveTo(-5.4, -9.2, -9.2, -8.4);
+                ctx.quadraticCurveTo(-4.8, -13.8, 0.6, -13.6);
+                ctx.quadraticCurveTo(2.6, -6.5, 6.4, 0);
+                ctx.closePath();
+            };
+            cone();
+            ink(ctx, "#1c1619", "#08060a", 1);
+            // The crease where it falls over.
+            ctx.beginPath();
+            ctx.moveTo(-2.6, -9.2);
+            ctx.quadraticCurveTo(-1.4, -11.6, 0.2, -13.2);
+            ink(ctx, null, "rgba(255,255,255,0.16)", 0.6);
+            ctx.save();
+            cone();
+            ctx.clip();
+            ctx.beginPath();
+            ctx.rect(-8, -4.9, 16, 2.2);
+            ink(ctx, acc, null);
+            ctx.restore();
+            ctx.beginPath();
+            ctx.rect(-1.5, -5.3, 3, 3);
+            ink(ctx, "#1c1619", "#e9dfca", 0.8);
+            oval(ctx, 0, 0.2, 10.6, 2.4);
+            ink(ctx, "#1c1619", "#08060a", 1);
+            ctx.beginPath();
+            ctx.moveTo(-8.6, 1.6);
+            ctx.quadraticCurveTo(0, 3.6, 8.6, 1.6);
+            ink(ctx, null, "rgba(255,255,255,0.12)", 0.6);
+            ctx.restore();
             break;
         }
         case "wasteland": {

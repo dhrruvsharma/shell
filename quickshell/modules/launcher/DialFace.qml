@@ -5,7 +5,8 @@ import QtQuick
 // own object: a game's selection wheel, a tape reel, an orrery, a raked
 // garden, a luopan, a neon sign, an ensō, an elevator's dial, a rose window,
 // a rotary telephone, a valve's handwheel, an astrolabe, a sonar scope, the
-// Konark wheel, a war shield, a tsuba. Only the theme's own face is built.
+// Konark wheel, a war shield, a tsuba, a summoning circle. Only the theme's
+// own face is built.
 Item {
     id: root
 
@@ -30,7 +31,8 @@ Item {
             abyss: sonar,
             devaloka: konark,
             siege: shield,
-            sekiro: tsuba
+            sekiro: tsuba,
+            grimoire: circle
         })[root.dial.themeId] ?? plain
     }
 
@@ -149,6 +151,13 @@ Item {
     Component {
         id: tsuba
         TsubaFace {
+            dial: root.dial
+        }
+    }
+
+    Component {
+        id: circle
+        CircleFace {
             dial: root.dial
         }
     }

@@ -6,7 +6,8 @@ import Quickshell
 // PathPolyline (Shape): Art Deco's stepped corners, Cathedral's cusped
 // (scooped) corners and its pointed arch, Siege's battlements, heater
 // shield and swallowtailed banner, Sekiro's posture gauge. Every list ends
-// where it starts.
+// where it starts. (Grimoire's thorns are SVG paths instead, along a line
+// or round a circle: many small shapes, each with curved sides.)
 // `x`/`y` offset the outline, so the inner line of a double border is the
 // same outline inset.
 Singleton {
@@ -183,5 +184,69 @@ Singleton {
         }
         pts.push(pts[0]);
         return pts;
+    }
+
+    // Grimoire's briar: thorns along a straight edge `len` long from (x, y),
+    // lying along x, pointing up (`dir` -1) or down (`dir` 1), about
+    // `pitch` apart and `size` tall, each with a broad foot and a hooked
+    // point leaning one way or the other, like a rose's; none nearer the
+    // ends than a thorn's height. The same `seed` grows the same thorns.
+    // An SVG path of closed shapes, to fill.
+    function thorns(x, y, len, dir, pitch, size, seed) {
+        const rnd = k => {
+            const v = Math.sin(k * 12.9898 + seed * 78.233) * 43758.5453;
+            return v - Math.floor(v);
+        };
+        const n = (v) => (Math.round(v * 100) / 100).toString();
+        const margin = size * 1.2;
+        const room = len - 2 * margin;
+        if (room <= 0)
+            return "";
+        const count = Math.max(1, Math.round(room / Math.max(4, pitch)));
+        const gap = room / count;
+        let s = "";
+        for (let i = 0; i < count; i++) {
+            const at = x + margin + (i + 0.5 + (rnd(i + 1) - 0.5) * 0.55) * gap;
+            const h = size * (0.75 + 0.45 * rnd(i + 31));
+            const foot = h * (1.0 + 0.3 * rnd(i + 57));
+            // Which way it hooks (sg), and how far its point leans over.
+            const sg = rnd(i + 83) < 0.5 ? -1 : 1;
+            const lean = sg * h * (0.5 + 0.3 * rnd(i + 97));
+            const out = at - sg * foot / 2, inn = at + sg * foot / 2;
+            // The outer side rises steeply and arches over to the point;
+            // the inner one is hollowed back to the foot: the hook.
+            s += "M " + n(out) + " " + n(y)
+                + " Q " + n(at - sg * foot * 0.42) + " " + n(y + dir * h * 0.98) + " " + n(at + lean) + " " + n(y + dir * h)
+                + " Q " + n(at + lean * 0.12) + " " + n(y + dir * h * 0.32) + " " + n(inn) + " " + n(y)
+                + " Z ";
+        }
+        return s;
+    }
+
+    // Thorns round a circle (centre cx, cy, radius r), pointing outwards
+    // (`dir` 1) or in (-1): the same hooked thorns as thorns(), `count` of
+    // them evenly round, jittered by `seed`. `from` (degrees, 0 up,
+    // clockwise) turns where the first one grows.
+    function thornRing(cx, cy, r, count, size, seed, dir, from) {
+        const rnd = k => { const v = Math.sin(k * 12.9898 + seed * 78.233) * 43758.5453; return v - Math.floor(v); };
+        const n = (v) => (Math.round(v * 100) / 100).toString();
+        const out = dir === undefined ? 1 : dir;
+        let s = "";
+        for (let i = 0; i < count; i++) {
+            const th = ((from ?? 0) - 90 + (i + 0.5 + (rnd(i + 1) - 0.5) * 0.5) * 360 / count) * Math.PI / 180;
+            const nx = Math.cos(th), ny = Math.sin(th), tx = -ny, ty = nx;
+            const bx = cx + r * nx, by = cy + r * ny;
+            // A point `u` along the circle and `v` out from it.
+            const at = (u, v) => n(bx + u * tx + v * out * nx) + " " + n(by + u * ty + v * out * ny);
+            const h = size * (0.75 + 0.45 * rnd(i + 31));
+            const foot = h * (1.0 + 0.3 * rnd(i + 57));
+            const sg = rnd(i + 83) < 0.5 ? -1 : 1;
+            const lean = sg * h * (0.5 + 0.3 * rnd(i + 97));
+            s += "M " + at(-sg * foot / 2, 0)
+                + " Q " + at(-sg * foot * 0.42, h * 0.98) + " " + at(lean, h)
+                + " Q " + at(lean * 0.12, h * 0.32) + " " + at(sg * foot / 2, 0)
+                + " Z ";
+        }
+        return s;
     }
 }

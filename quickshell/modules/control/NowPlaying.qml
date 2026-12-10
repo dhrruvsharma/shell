@@ -71,7 +71,7 @@ Column {
                 elide: Text.ElideRight
                 font.family: ControlStyle.body
                 font.pixelSize: 12
-                font.italic: ["scroll", "lancet", "clipping", "brass", "patta", "banner"].includes(ControlStyle.frame)
+                font.italic: ["scroll", "lancet", "clipping", "brass", "patta", "banner", "codex"].includes(ControlStyle.frame)
                 color: Colors.withAlpha(ControlStyle.ink, 0.68)
             }
 

@@ -14,7 +14,8 @@ import qs.colors
 // stepped or square the same way (`corner`, size `c`). `trim` is what more
 // the theme runs along the strip's inner edge: Broadsheet's rules,
 // Observatory's graduation, Devaloka's temple border, Abyss's light,
-// Wasteland's rivets, Siege's battlements, Sekiro's gauge tick.
+// Wasteland's rivets, Siege's battlements, Sekiro's gauge tick, Grimoire's
+// thorns.
 //
 // Floating (BarSettings.floating), the strip is a pill of its own: `lift`
 // clear of the screen's edge and `side` in from its sides, its four corners
@@ -74,13 +75,17 @@ Singleton {
             deco: { fillet: "step", r: 12, corner: "step", c: 9, trim: "" },
             square: { fillet: "none", r: 0, corner: "none", c: 0, trim: "" },
             print: { fillet: "none", r: 0, corner: "none", c: 0, trim: "rules" },
-            crenel: { fillet: "none", r: 0, corner: "none", c: 0, trim: "merlons" }
+            crenel: { fillet: "none", r: 0, corner: "none", c: 0, trim: "merlons" },
+            thorn: { fillet: "arc", r: 10, corner: "arc", c: 4, trim: "thorns" }
         })
     readonly property var style: root.styles[root.look.shape] ?? root.styles.round
 
-    // How far below the strip's inner edge it draws (its fillets, and
-    // Siege's battlements): the bar's surface is that much deeper.
-    readonly property int overhang: root.active ? Math.max(root.style.r, root.style.trim === "merlons" ? 5 : 0) : 0
+    // How far the trim stands proud of the strip's inner edge (Siege's
+    // battlements, Grimoire's thorns), and how far below that edge the
+    // strip draws (its fillets, and the trim): the bar's surface is that
+    // much deeper.
+    readonly property int proud: root.style.trim === "merlons" ? 5 : root.style.trim === "thorns" ? 4 : 0
+    readonly property int overhang: root.active ? Math.max(root.style.r, root.proud) : 0
 
     // Floating: how far the pill stands off the screen's edge and in from
     // its sides (the bar's ends), and so how thick it is.
@@ -191,7 +196,7 @@ Singleton {
     // and `far` of the opposite one, where the bar's and the far piece's
     // surfaces are.
     function framePiece(role, edge) {
-        const merlons = root.style.trim === "merlons" ? 5 : 0;
+        const merlons = root.proud;
         const vertical = edge === "left" || edge === "right";
         if (role === "far") {
             const foot = Math.max(root.style.r, merlons);

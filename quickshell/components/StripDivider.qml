@@ -6,9 +6,9 @@ import qs.services as Services
 // short rule across the bar, or the desktop theme's own: a slash for HUD
 // and Neon Noir, a lozenge for Art Deco, Cathedral, Devaloka, Sekiro and
 // Xianxia, a rivet for Wasteland, a dot for Abyss, Wabi-sabi, Still and
-// Astral, a merlon for Siege. In the theme's hairline colour, or a faint
-// one of the text's. It's a point: what it draws is centred on where it's
-// put.
+// Astral, a merlon for Siege, an eye for Grimoire. In the theme's hairline
+// colour, or a faint one of the text's. It's a point: what it draws is
+// centred on where it's put.
 Item {
     id: mark
 
@@ -29,7 +29,8 @@ Item {
             pebble: "dot",
             soft: "dot",
             pill: "dot",
-            crenel: "merlon"
+            crenel: "merlon",
+            thorn: "eye"
         })[mark.look.shape] ?? "rule"
     readonly property color color: mark.look.shape === "chamfer" ? Colors.withAlpha(Services.DesktopTheme.accent, 0.75)
         : mark.look.border ? Services.DesktopTheme.borderColor(mark.look) : Services.BarSettings.divider
@@ -42,7 +43,7 @@ Item {
     height: 0
 
     Rectangle {
-        visible: mark.kind !== "rivet"
+        visible: mark.kind !== "rivet" && mark.kind !== "eye"
         x: -width / 2
         y: -height / 2
         width: mark.vertical ? mark.length : mark.weight
@@ -51,6 +52,17 @@ Item {
         rotation: mark.kind === "lozenge" ? 45 : mark.kind === "slash" ? 22 : 0
         antialiasing: mark.kind === "lozenge" || mark.kind === "slash"
         color: mark.color
+    }
+
+    // Lying open whichever way the bar runs.
+    WitchEye {
+        visible: mark.kind === "eye"
+        x: -width / 2
+        y: -height / 2
+        width: 12
+        height: 7
+        stroke: mark.color
+        pupil: Services.DesktopTheme.accent
     }
 
     Rivet {

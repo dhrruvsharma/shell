@@ -51,6 +51,9 @@ Singleton {
 
     property alias appGrid: settingsAdapter.appGrid
 
+    // Avatar picker: the folder its pictures come from ("~/" allowed)
+    property alias avatarDir: settingsAdapter.avatarDir
+
 
     Timer {
         id: writeTimer
@@ -121,6 +124,8 @@ Singleton {
             property string wallhavenRatios: ""
 
             property bool appGrid: false
+
+            property string avatarDir: "~/Pictures/avatars"
         }
     }
 }

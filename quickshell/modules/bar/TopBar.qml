@@ -322,7 +322,8 @@ Item {
         // atoms instead, Broadsheet rules it, Wasteland rivets it,
         // Observatory graduates its foot, Abyss lights it from below,
         // Devaloka stands it on a temple border, Siege cuts it into
-        // battlements and Sekiro tapers it like the posture gauge.
+        // battlements, Sekiro tapers it like the posture gauge and Grimoire
+        // grows thorns on it.
         readonly property var look: Services.DesktopTheme.look
         readonly property bool hud: look.shape === "chamfer"
         readonly property bool neon: look.shape === "neon"
@@ -359,6 +360,7 @@ Item {
                 cusp: cuspChrome,
                 crenel: crenelChrome,
                 posture: postureChrome,
+                thorn: thornChrome,
                 print: printChrome,
                 plate: plateChrome,
                 scale: scaleChrome,
@@ -434,6 +436,32 @@ Item {
                 stroke: island.isMergeTarget ? Services.DesktopTheme.accent2Of("sekiro") : Services.DesktopTheme.borderColor(island.look)
                 strokeWidth: island.isMergeTarget ? 2 : 1
                 tick: island.grouped ? 3 : 0
+            }
+        }
+
+        // Grimoire: thorns growing out of the tray's hairline, above and
+        // below.
+        Component {
+            id: thornChrome
+
+            Item {
+                visible: island.grouped
+
+                Repeater {
+                    model: [-1, 1]
+
+                    Thorns {
+                        required property int modelData
+                        x: island.radius + 3
+                        y: modelData < 0 ? 0 : island.height
+                        width: island.width - 2 * island.radius - 6
+                        dir: modelData
+                        pitch: 38
+                        size: 4.6
+                        seed: Math.round(island.width) * 0.29 + (modelData < 0 ? 5 : 17)
+                        color: Colors.withAlpha(Services.DesktopTheme.accent, 0.78)
+                    }
+                }
             }
         }
 

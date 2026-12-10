@@ -15,7 +15,7 @@ import qs.services as Services
 // hairline (or the bar's outline, when that's on) runs along its inner
 // edge and down every fillet, and the panel takes it on from there; along
 // the straight stretches between run the theme's rules, graduation, temple
-// border, light or battlements, and Wasteland bolts its ends.
+// border, light, battlements or thorns, and Wasteland bolts its ends.
 //
 // Floating (services/BarSettings, style "floating") it's a pill of its own,
 // this item its box: its ends don't reach the screen's sides, its four
@@ -312,7 +312,8 @@ Item {
                 lume: lumeTrim,
                 rivets: rivetsTrim,
                 merlons: merlonsTrim,
-                gauge: gaugeTrim
+                gauge: gaugeTrim,
+                thorns: thornsTrim
             })[band.trim] ?? null
         }
 
@@ -533,6 +534,31 @@ Item {
                             border.color: band.line
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // Grimoire: thorns growing out of the inner edge along the stretches,
+    // a briar run along the bar (and round the frame).
+    Component {
+        id: thornsTrim
+
+        Item {
+            Repeater {
+                model: band.stretches
+
+                Thorns {
+                    required property var modelData
+                    required property int index
+                    x: modelData[0] + 4
+                    y: band.t
+                    width: Math.max(0, modelData[1] - modelData[0] - 8)
+                    dir: 1
+                    pitch: 34
+                    size: 4
+                    seed: index * 13 + (band.piece === "far" ? 101 : band.piece === "side" ? 59 : 7) + Math.round(band.l) % 17
+                    color: band.lined ? band.line : Services.DesktopTheme.borderColor(Services.DesktopTheme.look)
                 }
             }
         }

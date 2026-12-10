@@ -82,7 +82,7 @@ Item {
 
     function face(italic) {
         const spec = {
-            pixelSize: ({ chamfer: 22, console: 23, gilt: 27, lancet: 27, clipping: 27, scrap: 25, brass: 28, instrument: 23, patta: 26, banner: 25, sumi: 26 })[st.frame] ?? 24,
+            pixelSize: ({ chamfer: 22, console: 23, gilt: 27, lancet: 27, clipping: 27, scrap: 25, brass: 28, instrument: 23, patta: 26, banner: 25, sumi: 26, codex: 26 })[st.frame] ?? 24,
             weight: Math.max(st.weight, Font.Medium),
             italic: italic
         };

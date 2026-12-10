@@ -15,8 +15,9 @@ import qs.services as Services
 // newspaper deck, Wasteland's are riveted plates, Observatory's are
 // graduated along the foot like an instrument's scale, Abyss's are backlit
 // keys with a light strip, Devaloka's stand on a sari's temple border,
-// Siege's are cut into battlements along the top (CrenelMask), and Sekiro's
-// taper to a point at each end like the posture gauge (PostureMask).
+// Siege's are cut into battlements along the top (CrenelMask), Sekiro's
+// taper to a point at each end like the posture gauge (PostureMask), and
+// Grimoire's are grown over with thorns above and below.
 // Widget colours are kept either way.
 //
 // Its colours are the bar settings' (services/BarSettings): the wallpaper's
@@ -270,6 +271,7 @@ Rectangle {
             cusp: cuspTrim,
             crenel: crenelTrim,
             posture: postureTrim,
+            thorn: thornTrim,
             print: printTrim,
             plate: plateTrim,
             scale: scaleTrim,
@@ -399,6 +401,30 @@ Rectangle {
                 taper: 9
                 fill: "transparent"
                 stroke: Services.DesktopTheme.borderColor(root.look)
+            }
+        }
+    }
+
+    // Grimoire: a few thorns growing out of the hairline, above and below
+    // (seeded by its width, so each pill grows its own and keeps them).
+    Component {
+        id: thornTrim
+
+        Item {
+            Repeater {
+                model: [-1, 1]
+
+                Thorns {
+                    required property int modelData
+                    x: root.radius + 2
+                    y: modelData < 0 ? 0 : root.height
+                    width: root.width - 2 * root.radius - 4
+                    dir: modelData
+                    pitch: 34
+                    size: 4.4
+                    seed: Math.round(root.width) * 0.37 + (modelData < 0 ? 0 : 11)
+                    color: Colors.withAlpha(Services.DesktopTheme.accent, 0.78)
+                }
             }
         }
     }

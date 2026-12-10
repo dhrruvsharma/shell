@@ -416,7 +416,7 @@ Item {
                 spacing: 6
 
                 MockTag {
-                    readonly property string pip: ({ chamfer: "◆", square: "■", neon: "▮", deco: "◆", cusp: "✦", print: "▪", plate: "✕", scale: "☉", lume: "◉", zari: "✿", crenel: "♜", posture: "忍" })[mock.look.shape] ?? "●"
+                    readonly property string pip: ({ chamfer: "◆", square: "■", neon: "▮", deco: "◆", cusp: "✦", print: "▪", plate: "✕", scale: "☉", lume: "◉", zari: "✿", crenel: "♜", posture: "忍", thorn: "†" })[mock.look.shape] ?? "●"
                     label: pip + " 2 " + pip + " " + pip + " " + pip
                 }
 

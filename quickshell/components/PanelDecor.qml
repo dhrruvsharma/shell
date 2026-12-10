@@ -24,7 +24,9 @@ import qs.services as Services
 // lotus at the middle of the head. Siege: iron straps nailed over the
 // corners, battlements along the head and the shield of your arms at its
 // middle. Sekiro: a fine line inside the rim and a posture gauge at the
-// middle of the head, its chevrons at its reach.
+// middle of the head, its chevrons at its reach. Grimoire: a fine line of
+// bone inside the rim, thorns growing in from it along the head and the
+// foot, and an eye open at the middle of the head.
 Item {
     id: decor
 
@@ -60,7 +62,7 @@ Item {
         border.width: 1
         border.color: decor.shape === "print" ? Colors.withAlpha(decor.accent2, 0.45)
             : decor.shape === "lume" ? Colors.withAlpha(decor.accent2, 0.4)
-            : Colors.withAlpha(decor.accent, decor.shape === "square" ? 0.5 : decor.shape === "seal" ? 0.55 : decor.shape === "neon" ? 0.6 : decor.shape === "pebble" ? 0.28 : decor.shape === "plate" ? 0.45 : decor.shape === "scale" || decor.shape === "zari" || decor.shape === "crenel" || decor.shape === "posture" ? 0.6 : 0.32)
+            : Colors.withAlpha(decor.accent, decor.shape === "square" ? 0.5 : decor.shape === "seal" ? 0.55 : decor.shape === "neon" ? 0.6 : decor.shape === "pebble" ? 0.28 : decor.shape === "plate" ? 0.45 : decor.shape === "thorn" ? 0.55 : decor.shape === "scale" || decor.shape === "zari" || decor.shape === "crenel" || decor.shape === "posture" ? 0.6 : 0.32)
     }
 
     // Only the theme's own decoration is built (one Loader): every theme's,
@@ -82,7 +84,8 @@ Item {
             lume: lumeDecor,
             zari: zariDecor,
             crenel: crenelDecor,
-            posture: postureDecor
+            posture: postureDecor,
+            thorn: thornDecor
         })[decor.shape] ?? null
     }
 
@@ -859,6 +862,60 @@ Item {
                 value: 0
                 track: Colors.withAlpha("black", 0.4)
                 line: Colors.withAlpha(decor.accent, 0.45)
+            }
+        }
+    }
+
+    // Grimoire: a fine line of bone inside the rim, thorns growing in from
+    // the rim along the head (parted for the eye at its middle) and the
+    // foot.
+    Component {
+        id: thornDecor
+
+        Item {
+            id: briar
+
+            readonly property real inset: Math.max(14, decor.radius + 6)
+            // The runs: [from, to, at the foot].
+            readonly property var runs: [
+                [briar.inset, decor.width / 2 - 17, false],
+                [decor.width / 2 + 17, decor.width - briar.inset, false],
+                [briar.inset, decor.width - briar.inset, true]
+            ]
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 5
+                color: "transparent"
+                border.width: 1
+                border.color: Colors.withAlpha(decor.accent2, 0.14)
+            }
+
+            Repeater {
+                model: briar.runs
+
+                Thorns {
+                    required property var modelData
+                    required property int index
+                    x: modelData[0]
+                    y: modelData[2] ? decor.height : 0
+                    width: Math.max(0, modelData[1] - modelData[0])
+                    dir: modelData[2] ? -1 : 1
+                    pitch: 30
+                    size: 4
+                    seed: index * 19 + 3
+                    color: Colors.withAlpha(decor.accent, 0.55)
+                }
+            }
+
+            WitchEye {
+                x: Math.round((decor.width - width) / 2)
+                y: 4
+                width: 19
+                height: 10
+                lineWidth: 1.2
+                stroke: Colors.withAlpha(decor.accent, 0.85)
+                pupil: decor.accent
             }
         }
     }
