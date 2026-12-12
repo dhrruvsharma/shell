@@ -26,12 +26,12 @@
 # SOFTWARE.
 """
 Chikari provider  –  https://chikari.moe
-Ported from the LNReader "Chikari" plugin (lnreader-plugins, v1.0.1).
+Ported from the LNReader "Chikari" plugin (lnreader-plugins, v1.0.3).
 
 The site is backed by a JSON API, so nothing here scrapes HTML:
-  - hot()      → /api/novels?sort=popular
-  - latest()   → /api/novels?sort=updated
-  - search()   → /api/novels?sort=popular&q=<query>[&genre=<slug>]
+  - hot()      → /api/series?type=novel&sort=popular
+  - latest()   → /api/series?type=novel&sort=updated
+  - search()   → /api/series?type=novel&sort=popular&q=<query>[&genre=<slug>]
   - info()     → /api/novels/<slug>  +  /api/novels/<slug>/chapters (paged)
   - chapter()  → /api/novels/<slug>/chapters/<number>/read
 
@@ -107,7 +107,7 @@ class ChikariProvider(NovelProvider):
         }
 
     def _list(self, query: str, offset: int, limit: int) -> dict:
-        data  = fetch_json(f"{BASE}/api/novels?{query}&limit={limit}&offset={offset}")
+        data  = fetch_json(f"{BASE}/api/series?type=novel&{query}&limit={limit}&offset={offset}")
         items = data.get("items") or []
         total = int(data.get("total") or 0)
         return {
