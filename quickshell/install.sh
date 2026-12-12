@@ -42,13 +42,12 @@ PACMAN_PKGS=(
     pipewire wireplumber libpulse networkmanager bluez bluez-utils
     brightnessctl playerctl cava cliphist wl-clipboard grim slurp wf-recorder power-profiles-daemon
     matugen libnotify pacman-contrib jq curl lm_sensors python python-gobject mpv kitty
-    ttf-jetbrains-mono-nerd ttf-iosevka-nerd ttf-nerd-fonts-symbols
-    noto-fonts noto-fonts-emoji
+    ttf-jetbrains-mono-nerd ttf-iosevka-nerd ttf-cascadia-code-nerd ttf-nerd-fonts-symbols
+    noto-fonts noto-fonts-cjk noto-fonts-emoji ttf-dejavu adwaita-fonts
 )
 # The compositors, with what the shell uses on each (the night light).
 HYPR_PKGS=(hyprland hyprsunset)
 NIRI_PKGS=(niri gammastep xwayland-satellite xdg-desktop-portal-gnome)
-AUR_PKGS=(ttf-material-symbols-variable-git)
 EXTRA_PKGS=(ollama github-cli go)
 
 # Type for the Art Deco, Cathedral, Broadsheet, Wasteland, Observatory,
@@ -95,7 +94,13 @@ THEME_FONTS=(
     ofl/metamorphous/Metamorphous-Regular.ttf
     ofl/spectral/Spectral-{Light,Regular,Italic,Medium,SemiBold,Bold}.ttf
     ofl/spectralsc/SpectralSC-{Regular,Medium,SemiBold}.ttf
+    "ofl/orbitron/Orbitron[wght].ttf"
+    "ofl/rubik/Rubik[wght].ttf"
+    "ofl/rubik/Rubik-Italic[wght].ttf"
 )
+# Icon font, fetched straight from Google so no AUR helper is needed; skipped
+# when the family is already installed (e.g. ttf-material-symbols-variable-git).
+SYMBOLS_FONT=https://raw.githubusercontent.com/google/material-design-icons/master/variablefont/MaterialSymbolsRounded%5BFILL,GRAD,opsz,wght%5D.ttf
 
 # venv path : pip packages (the paths are set in services/ReaderEnv.qml)
 VENVS=(
@@ -166,15 +171,6 @@ install_packages() {
 
     info "Installing repo packages"
     sudo pacman -S --needed "${pkgs[@]}"
-
-    local aur
-    aur=$(command -v paru || command -v yay || true)
-    if [[ -n $aur ]]; then
-        info "Installing AUR packages with $(basename "$aur")"
-        "$aur" -S --needed "${AUR_PKGS[@]}"
-    else
-        warn "no AUR helper (paru/yay) found; install manually: ${AUR_PKGS[*]}"
-    fi
 }
 
 install_theme_fonts() {
@@ -195,6 +191,16 @@ install_theme_fonts() {
             warn "couldn't fetch $name; the desktop themes that use it fall back to other type"
         fi
     done
+    name=MaterialSymbolsRounded.ttf
+    if ! fc-list -q 'Material Symbols Rounded' && [[ ! -s $dir/$name ]]; then
+        info "Fetching font Material Symbols Rounded"
+        if curl -fsSL -o "$dir/$name" "$SYMBOLS_FONT"; then
+            fetched=1
+        else
+            rm -f "$dir/$name"
+            warn "couldn't fetch Material Symbols Rounded; icons will show as boxes"
+        fi
+    fi
     ((fetched)) && fc-cache -f "$dir" >/dev/null
     return 0
 }
