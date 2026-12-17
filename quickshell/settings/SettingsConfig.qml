@@ -89,7 +89,7 @@ Singleton {
             property bool musicVisOn: true
             property string firstColor: "#ffffff"
             property string secondColor: "#ffffff"
-            property string thirdColor: "#fffff"
+            property string thirdColor: "#ffffff"
             property list<string> pinnedApps: []
             property bool dock: true
             property bool dockAutoHide: true
@@ -114,7 +114,7 @@ Singleton {
             property string wallpaperSetStyle: ""
 
             // Wallhaven params
-            property string wallhavenApiKey: "ugj2klyucx6IylJNxGQYu6sHyztDaav2"
+            property string wallhavenApiKey: ""
             property string wallhavenCategories: "111"
             property string wallhavenPurity: "100"
             property string wallhavenSorting: "toplist"
