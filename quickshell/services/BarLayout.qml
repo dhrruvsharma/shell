@@ -32,11 +32,11 @@ QtObject {
     // has an entry in BarSettings.widgets (its file, and what the settings
     // panel calls it); hidden ones keep their place here.
     readonly property var knownIds: [
-        "cpu", "battery", "clock", "bluetooth",
+        "workspaces", "cpu", "battery", "clock", "bluetooth",
         "network", "volume", "temp", "memory", "updates", "settings"
     ]
 
-    readonly property var defaultLeft: [["cpu"], ["battery"], ["clock"], ["bluetooth"]]
+    readonly property var defaultLeft: [["workspaces"], ["cpu"], ["battery"], ["clock"], ["bluetooth"]]
     readonly property var defaultRight: [["updates"], ["network"], ["volume"], ["temp"], ["memory"], ["settings"]]
 
     property var left: root.defaultLeft
@@ -128,7 +128,10 @@ QtObject {
         for (var i = 0; i < root.knownIds.length; i++) {
             var id = root.knownIds[i]
             if (!seen[id]) {
-                cleanRight.push([id])
+                if (id === "workspaces")
+                    cleanLeft.unshift([id])
+                else
+                    cleanRight.push([id])
                 seen[id] = true
             }
         }

@@ -317,7 +317,11 @@ ShellRoot {
         active: !Services.EdgeLine.minimal
         DesktopWidgetsLayer {}
     }
-    WorkspaceDiscWindow {}
+    // Disabled in favour of the bar workspace widget
+    LazyLoader {
+        active: false
+        WorkspaceDiscWindow {}
+    }
     // The grid of live windows (niri has its overview: services/ExposeState).
     LazyLoader {
         active: Services.Compositor.canPictureWindows

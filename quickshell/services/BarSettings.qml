@@ -27,6 +27,7 @@ Singleton {
     // the media pill stays in the middle, the tray at the end, and the pet
     // walks in between. A new widget goes here and in BarLayout.knownIds.
     readonly property var widgets: [
+        { id: "workspaces", name: "Workspaces", icon: "grid_view", description: "Switch workspaces and see running apps", file: "components/WorkspaceApps.qml" },
         { id: "clock", name: "Clock", icon: "schedule", description: "Date and time", file: "components/Clock.qml" },
         { id: "battery", name: "Battery", icon: "battery_5_bar", description: "Charge level", file: "components/Battery.qml" },
         { id: "cpu", name: "CPU", icon: "memory", description: "Processor load", file: "components/Cpu.qml" },
@@ -350,7 +351,7 @@ Singleton {
     // always did), "always" or "cut" (never), at `scrollSpeed`.
 
     // What can be sized, in the panel's order (the tray and pet can't).
-    readonly property var sizedIds: root.widgets.filter(w => w.id !== "tray" && w.id !== "pet").map(w => w.id)
+    readonly property var sizedIds: root.widgets.filter(w => w.id !== "tray" && w.id !== "pet" && w.id !== "workspaces").map(w => w.id)
     readonly property var autoWidths: ({ media: 200 })
     readonly property int widthMin: 24
     readonly property int widthMax: 480
