@@ -4,23 +4,23 @@ import qs.Core
 
 BarPill {
     z: 100
-    text: Icons.bluetooth + " " + bluetoothLabel
-    horizontalPadding: 20
+    text: bluetoothIcon
+    horizontalPadding: 16
     maxWidth: 200
     opens: "bluetooth"
     // Upright, the glyph alone: a device name doesn't fit across.
     vLabel: ""
 
-    property string bluetoothLabel: {
+    readonly property string bluetoothIcon: {
         const adapter = Services.Bluetooth.defaultAdapter
         const device = Services.Bluetooth.activeDevice
 
         if (!adapter?.enabled)
-            return "Off"
+            return String.fromCodePoint(0xF00B2)
 
         if (device)
-            return device.name
+            return String.fromCodePoint(0xF00B1)
 
-        return "Bluetooth"
+        return Icons.bluetooth
     }
 }

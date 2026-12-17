@@ -3,8 +3,8 @@ import qs.services as Services
 
 BarPill {
     z: 100
-    text: Services.Network.icon + "   " + Services.Network.wifiLabel
-    horizontalPadding: 20
+    text: Services.Network.icon
+    horizontalPadding: 16
     maxWidth: 200
     opens: "network"
     // Upright, the glyph alone: a network name doesn't fit across.
