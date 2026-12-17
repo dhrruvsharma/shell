@@ -46,19 +46,19 @@ ShellRoot {
     // This instance owns the compositor side of desktop themes and writes
     // Firefox's stylesheets (the lock screen instance only reads the choice).
     Component.onCompleted: {
-        Services.DesktopTheme.manage = true
-        Services.FirefoxTheme.manage = true
-        Services.WindowLook.manage = true
+        Services.DesktopTheme.manage = false
+        Services.FirefoxTheme.manage = false
+        Services.WindowLook.manage = false
         // The panorama's runtime binds, swipe and animation (services/Panorama).
-        Services.Panorama.manage = Services.Compositor.canRouteSwitches
+        Services.Panorama.manage = false
         // Takes `expose` calls: on niri nothing else here needs it, and a
         // service is only made once something does.
         Services.ExposeState.open
         // A night light left on comes back with the shell.
-        Services.NightLight.checkAvailable()
+        // Night-light restoration deferred during testing
         // DNS set from the edge line is kept an eye on (a notification if
         // it stops answering).
-        Services.Dns.watch = true
+        Services.Dns.watch = false
     }
 
     // The control centre's ways into the other panels.

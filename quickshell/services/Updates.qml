@@ -35,13 +35,14 @@ Singleton {
     // Re-check every 30 minutes, plus once shortly after startup.
     Timer {
         interval: 30 * 60 * 1000
-        running: true
+        running: false
         repeat: true
         triggeredOnStart: true
         onTriggered: root.refresh()
     }
 
     function refresh() {
+        return; // Disabled during testing
         if (root.checking)
             return;
         root.checking = true;
@@ -82,6 +83,7 @@ Singleton {
     // password and any confirmations itself; --hold keeps the window open so the
     // result stays visible, and closing it triggers a re-check.
     function updateAll() {
+        return; // Managed by Omarchy
         upgradeProc.command = [root.terminal, "--hold", "-e", "yay", "-Syu"];
         upgradeProc.running = true;
     }
@@ -95,6 +97,7 @@ Singleton {
 
     // Upgrade a specific set of packages in one terminal run.
     function updateMany(names) {
+        return; // Managed by Omarchy
         if (!names || names.length === 0)
             return;
         upgradeProc.command = [root.terminal, "--hold", "-e", "yay", "-S"].concat(names);
