@@ -25,14 +25,14 @@ Item {
     // match.
     readonly property bool vertical: BarLayout.vertical
     readonly property real length: Math.min(pill.implicitWidth, maxWidth)
-    implicitWidth: vertical ? 32 : length
-    implicitHeight: vertical ? length : 32
+    implicitWidth: vertical ? 22 : length
+    implicitHeight: vertical ? length : 22
 
     Item {
         id: capsule
         anchors.centerIn: parent
         width: root.length
-        height: 32
+        height: 22
         rotation: !root.vertical ? 0 : BarLayout.atLeft ? -90 : 90
 
         Rectangle {
@@ -294,7 +294,7 @@ Item {
                     visible: pill.flat
                     text: Icons.music
                     color: BarSettings.glyph
-                    font.pixelSize: 16
+                    font.pixelSize: 15
                     Layout.alignment: Qt.AlignVCenter
                 }
 
@@ -306,7 +306,7 @@ Item {
                         ? media.title + " — " + media.artist
                         : media.title
                     color: BarSettings.ink
-                    font.pixelSize: 17
+                    font.pixelSize: 15
                     gap: 50
                     mode: BarSettings.overflow
                     speed: BarSettings.scrollPxPerSecond
