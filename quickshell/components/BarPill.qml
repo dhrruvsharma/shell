@@ -49,7 +49,7 @@ Rectangle {
 
     property string text: ""
     property color textColor: Services.BarSettings.ink
-    property int fontPixelSize: 17
+    property int fontPixelSize: 15
     property int horizontalPadding: 16
     property int maxWidth: 0
     property bool vertical: false
@@ -123,7 +123,7 @@ Rectangle {
         maskThresholdMin: 0.5
         maskSpreadAtMin: 1.0
     }
-    implicitHeight: root.vertical ? upright.implicitHeight + 12 : 28
+    implicitHeight: root.vertical ? upright.implicitHeight + 12 : 22
     implicitWidth: root.vertical ? 28
         : root.setWidth > 0 ? root.setWidth
         : root.maxWidth > 0 ? Math.min(root.naturalWidth, root.maxWidth)

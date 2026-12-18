@@ -64,7 +64,7 @@ QtObject {
     // form "frame"; StripShape.frame is the same): what keeps clear of the
     // bar keeps inside the frame. (Read from BarSettings rather than
     // StripShape, which reads this, so the two don't go by each other.)
-    readonly property int size: 42
+    readonly property int size: 30
     readonly property int frame: root.shown && BarSettings.framed ? BarSettings.frameWidth : 0
     readonly property int reserveTop: root.atTop && root.shown ? root.size : root.frame
     readonly property int reserveBottom: root.atBottom && root.shown ? root.size : root.frame

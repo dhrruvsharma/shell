@@ -55,7 +55,7 @@ Item {
     readonly property real side: Services.StripShape.side
     readonly property real shift: (Services.BarLayout.atTop || Services.BarLayout.atLeft ? 1 : -1) * topBar.lift / 2
     // An island's thickness across the bar.
-    readonly property real islandHeight: 34
+    readonly property real islandHeight: 26
     // The room between islands, and between the ends and the first ones:
     // on one surface, with no containers to tell them apart, a little more
     // between islands than inside one; floating, the first ones clear of
