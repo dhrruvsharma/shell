@@ -3,7 +3,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.services as Services
-import qs.colors
+import qs.components as Components
 
 Item {
     id: root
@@ -52,6 +52,11 @@ Item {
     implicitWidth: workspaceStrip.implicitWidth
     implicitHeight: workspaceStrip.implicitHeight
 
+    Text {
+        id: defaultWorkspaceFont
+        visible: false
+    }
+
     Grid {
         id: workspaceStrip
         anchors.centerIn: parent
@@ -63,7 +68,7 @@ Item {
         Repeater {
             model: root.ids
 
-            delegate: Rectangle {
+            delegate: Components.BarPill {
                 id: tile
                 required property int modelData
                 readonly property int ws: modelData
@@ -73,14 +78,16 @@ Item {
                 readonly property int shownIcons: Math.min(root.iconLimit, clients.length)
                 readonly property int extra: Math.max(0, clients.length - shownIcons)
 
-                width: root.vertical ? 30 : Math.max(28, contents.implicitWidth + 12)
-                height: root.vertical ? Math.max(28, contents.implicitHeight + 10) : 28
-                radius: Services.DesktopTheme.radius(root.look, 5, Math.min(width, height))
-                color: current ? root.activeFill :
-                    root.bar.flat ? "transparent" : root.bar.pill
-                border.width: 1
-                border.color: current ? root.activeFill :
-                    Colors.withAlpha(root.bar.ink, clients.length > 0 ? 0.42 : 0.18)
+                vertical: root.vertical
+                interactive: false
+                text: ""
+
+                width: root.vertical ? 30 :
+                    Math.max(28, contents.implicitWidth + horizontalPadding)
+                height: root.vertical ?
+                    Math.max(28, contents.implicitHeight + 10) : implicitHeight
+
+                color: current ? root.activeFill : root.bar.atom
 
                 MouseArea {
                     anchors.fill: parent
@@ -102,8 +109,10 @@ Item {
 
                     Text {
                         text: tile.ws
-                        font.pixelSize: 13
-                        font.weight: tile.current ? Font.DemiBold : Font.Medium
+                        font.pixelSize: Math.max(10, 13 + root.look.sizeDelta)
+                        font.family: root.look.font || defaultWorkspaceFont.font.family
+                        font.weight: root.look.weight
+                        font.letterSpacing: root.look.letterSpacing
                         color: tile.ink
                         opacity: tile.current || tile.clients.length > 0 ? 1 : 0.55
                     }
@@ -161,8 +170,9 @@ Item {
                     Text {
                         visible: tile.extra > 0
                         text: "+" + tile.extra
-                        font.pixelSize: 10
-                        font.weight: Font.Medium
+                        font.pixelSize: Math.max(10, 10 + root.look.sizeDelta)
+                        font.family: root.look.font || defaultWorkspaceFont.font.family
+                        font.weight: root.look.weight
                         color: tile.ink
                     }
                 }
