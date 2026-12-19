@@ -206,6 +206,16 @@ ShellRoot {
             } else if (panel) {
                 panel.opened = false
             }
+        } else if (target === "weather") {
+            const isOpen = weatherPanelLoader.item !== null && weatherPanelLoader.item.opened
+            if (want(isOpen)) {
+                closeWeatherTimer.stop()
+                weatherPanelLoader.active = true
+                if (weatherPanelLoader.item)
+                    weatherPanelLoader.item.opened = true
+            } else if (weatherPanelLoader.item) {
+                weatherPanelLoader.item.opened = false
+            }
         } else if (target === "media") {
             const isOpen = mediaPanelLoader.item !== null && mediaPanelLoader.item.opened
             if (want(isOpen)) {
@@ -246,6 +256,7 @@ ShellRoot {
         system: systemPanel.opened,
         network: networkPanelLoader.item !== null && networkPanelLoader.item.opened && networkPanelLoader.item.currentTab === 0,
         bluetooth: networkPanelLoader.item !== null && networkPanelLoader.item.opened && networkPanelLoader.item.currentTab === 1,
+        weather: weatherPanelLoader.item !== null && weatherPanelLoader.item.opened,
         media: mediaPanelLoader.item !== null && mediaPanelLoader.item.opened,
         updates: updatesLoader.item !== null && updatesLoader.item.opened
     })
@@ -468,6 +479,7 @@ ShellRoot {
             || systemPanel.visible
             || (updatesLoader.item !== null && updatesLoader.item.visible)
             || networkPanelLoader.active
+            || weatherPanelLoader.active
             || (notesLoader.item !== null && notesLoader.item.visible)
             || launcherWindow.isOpen
             || wallpaperLoader.active
@@ -506,6 +518,8 @@ ShellRoot {
             || (clipboardLoader.item !== null && clipboardLoader.item.visible)
             || (notepadLoader.item !== null && notepadLoader.item.visible)
             || (notesLoader.item !== null && notesLoader.item.opened)
+            || (weatherPanelLoader.item !== null && weatherPanelLoader.item.opened
+                && weatherPanelLoader.item.currentTab === 1)
             || (chatLoader.item !== null && chatLoader.item.visible)
             || (aikiraLoader.item !== null && aikiraLoader.item.visible)
             || (avatarLoader.item !== null && avatarLoader.item.visible)
@@ -578,6 +592,14 @@ ShellRoot {
                 y: Services.BarLayout.atTop ? 0 : parent.height - height
                 focus: true
                 sourceComponent: UpdatesPanel {}
+            }
+            Loader {
+                id: weatherPanelLoader
+                active: false
+                anchors.fill: parent
+                focus: true
+                source: Qt.resolvedUrl("modules/weather/WeatherPanel.qml")
+                onLoaded: if (item) item.opened = true
             }
             Loader {
                 id: networkPanelLoader
@@ -742,6 +764,9 @@ ShellRoot {
             Region {
                 item: networkPanelLoader.item && networkPanelLoader.item.visible ? networkPanelLoader.item : null
             }
+            Region {
+                item: weatherPanelLoader.item && weatherPanelLoader.item.visible ? weatherPanelLoader.item : null
+            }
             Region{
                 item: notesLoader.item !== null && notesLoader.item.opened ? notesLoader.item : null
             }
@@ -836,6 +861,7 @@ ShellRoot {
     readonly property bool panelOver: (notesLoader.item !== null && notesLoader.item.opened)
         || launcherWindow.isOpen
         || (Services.BarLayout.vertical && networkPanelLoader.item !== null && networkPanelLoader.item.visible)
+        || (Services.BarLayout.vertical && weatherPanelLoader.item !== null && weatherPanelLoader.item.visible)
         || (Services.BarLayout.atRight && ghPopout.visible)
         || (wallpaperLoader.item !== null && wallpaperLoader.item.visible)
         || chatLoader.active
@@ -964,6 +990,22 @@ ShellRoot {
             if (animeLoader.item && !animeLoader.item.visible && !animeLoader.item.minimized) {
                 closeAnimeTimer.start()
             }
+        }
+    }
+
+    Timer {
+        id: closeWeatherTimer
+        interval: 400
+        onTriggered: if (!weatherPanelLoader.item?.opened) weatherPanelLoader.active = false
+    }
+
+    Connections {
+        target: weatherPanelLoader.item
+        function onOpenedChanged() {
+            if (weatherPanelLoader.item?.opened)
+                closeWeatherTimer.stop()
+            else
+                closeWeatherTimer.restart()
         }
     }
 
