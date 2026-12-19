@@ -85,6 +85,20 @@ Spread {
 
         Entry {
             width: parent.width
+            key: "paletteMode"
+            label: "Colour palette"
+            note: spread.dt.paletteNote
+
+            InkChoice {
+                options: spread.dt.paletteOptions
+                current: spread.dt.paletteMode
+                spacing: 14
+                onChosen: id => spread.dt.setPaletteMode(id)
+            }
+        }
+
+        Entry {
+            width: parent.width
             key: "matchLock"
             label: "The lock screen follows it"
             note: "Each theme has a lock screen of its own; this locks you in the theme's."

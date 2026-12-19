@@ -681,6 +681,57 @@ Item {
                     }
                 }
 
+                // Palette preference, shared with the book's Theme chapter.
+                Column {
+                    width: parent.width
+                    spacing: 8
+
+                    StyledText {
+                        text: "Colour palette"
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                    }
+
+                    Row {
+                        spacing: 8
+
+                        Repeater {
+                            model: desk.dt.paletteOptions
+
+                            ClickableRect {
+                                id: paletteChip
+                                required property var modelData
+                                readonly property bool current: desk.dt.paletteMode === modelData.id
+                                width: paletteLabel.implicitWidth + 30
+                                height: 32
+                                radius: Services.DesktopTheme.rad(16)
+                                color: current ? Colors.secondary_container : paletteChip.hovered ? Colors.surface_container_high : Colors.surface_container
+                                border.width: current ? 0 : 1
+                                border.color: Colors.withAlpha(Colors.outline_variant, 0.7)
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: desk.dt.setPaletteMode(modelData.id)
+
+                                StyledText {
+                                    id: paletteLabel
+                                    anchors.centerIn: parent
+                                    text: paletteChip.modelData.label
+                                    font.pixelSize: 13
+                                    font.weight: Font.Medium
+                                    color: paletteChip.current ? Colors.on_secondary_container : Colors.on_surface
+                                }
+                            }
+                        }
+                    }
+
+                    StyledText {
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        text: desk.dt.paletteNote
+                        font.pixelSize: 12
+                        color: Colors.on_surface_variant
+                    }
+                }
+
                 // Screen effect
                 Column {
                     visible: Services.Compositor.canShadeScreen

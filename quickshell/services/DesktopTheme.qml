@@ -404,6 +404,31 @@ Singleton {
     readonly property alias theme: adapter.theme
     readonly property alias screenEffect: adapter.screenEffect
     readonly property alias matchLock: adapter.matchLock
+
+    // Global preference: retains the author's original design by default.
+    readonly property string paletteMode: ["theme", "hybrid"].includes(adapter.paletteMode)
+        ? adapter.paletteMode : "original"
+    readonly property var paletteOptions: [
+        { id: "original", label: "Original" },
+        { id: "theme", label: "Theme" },
+        { id: "hybrid", label: "Hybrid" }
+    ]
+
+    function setPaletteMode(mode) {
+        if (["original", "theme", "hybrid"].includes(mode))
+            adapter.paletteMode = mode;
+    }
+
+    readonly property string paletteNote: {
+        if (root.paletteMode === "original")
+            return "The author's original wallpaper colours.";
+        if (!Colors.hasThemePalette(adapter.theme))
+            return "No curated palette for this theme; using Original.";
+        return root.paletteMode === "theme"
+            ? "Curated, subdued colours for this theme."
+            : "Theme surfaces with wallpaper-derived accents.";
+    }
+
     readonly property bool enabled: has(adapter.theme)
     readonly property var current: enabled ? themeFor(adapter.theme) : null
     readonly property var look: lookFor(adapter.theme)
@@ -560,6 +585,9 @@ Singleton {
     }
 
     function accentOf(id) {
+        const palette = Colors.themePaletteFor(id);
+        if (palette)
+            return Qt.color(palette.primary);
         switch (toneOf(id)) {
         case "neon":
             return _neon(_hue(Colors.primary, 0.86));
@@ -595,6 +623,9 @@ Singleton {
     }
 
     function accent2Of(id) {
+        const palette = Colors.themePaletteFor(id);
+        if (palette)
+            return Qt.color(palette.tertiary);
         switch (toneOf(id)) {
         case "neon": {
             const a = _hue(Colors.primary, 0.86);
@@ -954,6 +985,7 @@ Singleton {
             // What the Themes tile / toggle turns back on.
             property string lastTheme: "hud"
             property string screenEffect: "subtle"
+            property string paletteMode: "original"
             property bool matchLock: true
             // Theme whose overrides are (or may still be) live in Hyprland, so
             // switching or turning off knows a reload is needed.
