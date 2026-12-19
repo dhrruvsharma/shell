@@ -88,7 +88,9 @@ Item {
     function shownIslands(region) {
         const out = [];
         for (const island of region) {
-            const ids = island.filter(id => Services.BarSettings.shown(id));
+            const ids = island.filter(id =>
+                Services.BarSettings.shown(id)
+                && (id !== "battery" || Services.Battery.onBattery));
             if (ids.length > 0)
                 out.push(ids);
         }

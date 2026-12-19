@@ -9,6 +9,7 @@ Item {
     // (no hardcoded BAT0) and updates over D-Bus signals, so nothing polls.
     readonly property var device: UPower.displayDevice
     readonly property bool ready: device.ready && device.isLaptopBattery
+    readonly property bool onBattery: root.ready && UPower.onBattery
     property real percentage: ready ? Math.round(device.percentage * 100) : 0
     property bool charging: ready && device.state === UPowerDeviceState.Charging
     property bool full: percentage >= 100 || (ready && device.state === UPowerDeviceState.FullyCharged)
