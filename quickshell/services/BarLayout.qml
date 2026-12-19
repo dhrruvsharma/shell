@@ -33,11 +33,11 @@ QtObject {
     // panel calls it); hidden ones keep their place here.
     readonly property var knownIds: [
         "workspaces", "cpu", "battery", "clock", "bluetooth",
-        "network", "volume", "temp", "memory", "updates", "settings"
+        "network", "volume", "temp", "memory", "updates", "settings", "power"
     ]
 
     readonly property var defaultLeft: [["workspaces"], ["cpu"], ["battery"], ["clock"], ["bluetooth"]]
-    readonly property var defaultRight: [["updates"], ["network"], ["volume"], ["temp"], ["memory"], ["settings"]]
+    readonly property var defaultRight: [["updates"], ["network"], ["volume"], ["temp"], ["memory"], ["settings"], ["power"]]
 
     property var left: root.defaultLeft
     property var right: root.defaultRight

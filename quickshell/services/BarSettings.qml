@@ -38,6 +38,7 @@ Singleton {
         { id: "bluetooth", name: "Bluetooth", icon: "bluetooth", description: "Connected device", file: "components/Bluetooth.qml" },
         { id: "updates", name: "Updates", icon: "system_update_alt", description: "Packages to update", file: "components/Updates.qml" },
         { id: "settings", name: "Settings button", icon: "settings", description: "Opens these settings", file: "components/Settings.qml" },
+        { id: "power", name: "Power menu", icon: "power_settings_new", description: "Lock, sleep and session actions", file: "components/Power.qml" },
         { id: "media", name: "Now playing", icon: "music_note", description: "The track, in the middle" },
         { id: "tray", name: "System tray", icon: "apps", description: "Apps' icons, at the end" },
         { id: "pet", name: "Pet", icon: "pets", description: "Walks along the bar" }
