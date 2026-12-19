@@ -12,6 +12,10 @@ PaneSection {
     titled: false
     preferredWidth: 336
 
+    // An optional host-specific close action. Edge Line keeps its
+    // original behaviour when the pane is used inside its normal collage.
+    property var closePopup: null
+
     readonly property int count: Services.Notification.history.length
     readonly property real listNatural: pane.count === 0 ? 150 : Math.min(420, 70 + pane.count * 104)
     readonly property real dndHeight: 26
@@ -24,7 +28,10 @@ PaneSection {
     QtObject {
         id: closer
         function close() {
-            Services.EdgeLine.setOpen(false);
+            if (typeof pane.closePopup === "function")
+                pane.closePopup();
+            else
+                Services.EdgeLine.setOpen(false);
         }
     }
 

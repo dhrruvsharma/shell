@@ -794,6 +794,7 @@ Item {
 
         MediaPill {
             id: mediaPill
+            monitorName: topBar.monitorName
             anchors.centerIn: parent
             anchors.horizontalCenterOffset: topBar.vertical ? topBar.shift : 0
             anchors.verticalCenterOffset: topBar.vertical ? 0 : topBar.shift

@@ -53,6 +53,8 @@ Rectangle {
     property int horizontalPadding: 16
     property int maxWidth: 0
     property bool vertical: false
+    // The TopBar supplies this to each loaded atom.
+    property string monitorName: ""
     // Which of the bar's widgets this is (TopBar and the settings' preview
     // set it), for the width set for it.
     property string barId: ""
@@ -139,9 +141,9 @@ Rectangle {
             if (!root.opens || root.preview)
                 return;
             if (hovered)
-                Services.Opening.entered(root.opens, root._arg());
+                Services.Opening.entered(root.opens, root._arg(), root.monitorName);
             else
-                Services.Opening.left(root.opens);
+                Services.Opening.left(root.opens, root.monitorName);
         }
     }
 
@@ -151,7 +153,7 @@ Rectangle {
         enabled: root.interactive && !root.preview
         onClicked: {
             if (root.opens)
-                Services.Opening.clicked(root.opens, root._arg());
+                Services.Opening.clicked(root.opens, root._arg(), root.monitorName);
             else if (root.command)
                 proc.running = true;
             root.clicked();

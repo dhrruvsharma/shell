@@ -10,6 +10,7 @@ import qs.Core
 
 Item {
     id: root
+    property string monitorName: ""
 
     // Its width: as set in the bar settings while the bar lies along the
     // top or bottom, else 200. A title that doesn't fit scrolls through
@@ -325,9 +326,9 @@ Item {
             // The media panel, on a click or on hover (services/Opening).
             MouseArea {
                 id: mouseArea
-                onClicked: Opening.clicked("media", null)
-                onEntered: Opening.entered("media", null)
-                onExited: Opening.left("media")
+                onClicked: Opening.clicked("media", null, root.monitorName)
+                onEntered: Opening.entered("media", null, root.monitorName)
+                onExited: Opening.left("media", root.monitorName)
                 anchors.fill: parent
                 z: 2
                 hoverEnabled: true

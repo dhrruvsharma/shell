@@ -13,10 +13,12 @@ Singleton {
 
     // `where` is a chapter or spread ("bar", "disc", "gaps", "3"…), or ""
     // for wherever it was left.
-    signal requested(string where)
+    // Monitor-aware Settings book (Omarchy test branch).
+    // Calls without an output (IPC, shortcuts, other UI) still work.
+    signal requested(string where, string monitorName)
 
-    function request(where) {
-        root.requested(where ?? "");
+    function request(where, monitorName) {
+        root.requested(where ?? "", monitorName || "");
     }
 
     // Another of the shell's panels, asked for from the book (the Themes

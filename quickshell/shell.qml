@@ -64,13 +64,7 @@ ShellRoot {
     // The control centre's ways into the other panels.
     function openFromControlCenter(which) {
         if (which === "wifi" || which === "bluetooth") {
-            if (!networkPanelLoader.active)
-                networkPanelLoader.active = true
-            const panel = networkPanelLoader.item
-            if (!panel)
-                return
-            panel.currentTab = which === "wifi" ? 0 : 1
-            panel.opened = true
+            root.openerAction(which === "wifi" ? "network" : "bluetooth", "open", null)
         } else if (which === "themes") {
             lockThemesLoader.ensure().openTab("desktop")
         } else if (which === "avatar") {
@@ -113,7 +107,7 @@ ShellRoot {
         } else if (what === "network" || what === "bluetooth") {
             root.openFromControlCenter(what === "network" ? "wifi" : "bluetooth")
         } else if (what === "updates") {
-            root.setUpdatesOpen(true)
+            root.openerAction("updates", "open", null)
         }
     }
 
@@ -131,22 +125,77 @@ ShellRoot {
 
     // The customizer's book (SUPER+I; SUPER+B and the gear on the bar open
     // it at the bar): `where` is a chapter or spread, "" for where it was.
-    function toggleCustomizer(where) {
-        if (!customizerLoader.active)
-            customizerLoader.active = true
-        customizerLoader.item.toggle(where)
+    // Monitor-aware Settings book (Omarchy test branch).
+    property string customizerMonitorName: ""
+    readonly property var customizerOutput: root.outputNamed(root.customizerMonitorName)
+        || rootPanel.screen || Quickshell.screens[0] || null
+
+    // On the usual output leave the book in its existing window. For other
+    // outputs use the Phase 3 host; don't move the launcher or other panels.
+    readonly property var customizerHost: {
+        const output = root.customizerOutput;
+        if (!output || !rootPanel.screen || output.name === rootPanel.screen.name)
+            return null;
+        for (const win of widgetPopupWindows.instances) {
+            if (win.modelData && win.modelData.name === output.name)
+                return win.popupHost;
+        }
+        return null;
+    }
+    readonly property bool customizerOnExternal: root.customizerHost !== null
+
+    // A disconnected output must not retain a book or its keyboard claim.
+    readonly property bool customizerOutputGone: root.customizerMonitorName !== ""
+        && !root.outputNamed(root.customizerMonitorName)
+    onCustomizerOutputGoneChanged: {
+        if (root.customizerOutputGone) {
+            if (customizerLoader.item)
+                customizerLoader.item.close();
+            root.customizerMonitorName = "";
+        }
     }
 
-    function openCustomizer(where) {
+    function selectCustomizerOutput(monitorName) {
+        const output = root.outputNamed(monitorName);
+        if (output) {
+            root.customizerMonitorName = output.name;
+        } else if (!Services.Customizer.open) {
+            const fallback = rootPanel.screen || Quickshell.screens[0];
+            root.customizerMonitorName = fallback ? fallback.name : "";
+        }
+    }
+
+    function toggleCustomizer(where, monitorName) {
+        const requestedOutput = root.outputNamed(monitorName);
+        const moving = Services.Customizer.open && requestedOutput
+            && root.customizerOutput && requestedOutput.name !== root.customizerOutput.name;
+        root.selectCustomizerOutput(monitorName);
         if (!customizerLoader.active)
-            customizerLoader.active = true
-        customizerLoader.item.open(where)
+            customizerLoader.active = true;
+        if (!customizerLoader.item)
+            return;
+        if (moving) {
+            // Clicking another monitor's gear transfers the open book.
+            customizerLoader.item.open(where);
+            customizerLoader.item.forceActiveFocus();
+        } else {
+            // Same monitor: original chapter/toggle behaviour.
+            customizerLoader.item.toggle(where);
+        }
+    }
+
+    function openCustomizer(where, monitorName) {
+        root.selectCustomizerOutput(monitorName);
+        if (!customizerLoader.active)
+            customizerLoader.active = true;
+        if (customizerLoader.item)
+            customizerLoader.item.open(where);
     }
 
     Connections {
         target: Services.Customizer
-        function onRequested(where) {
-            root.toggleCustomizer(where)
+        function onRequested(where, monitorName) {
+            root.toggleCustomizer(where, monitorName)
         }
         // The book hands over to another panel, and closes behind it.
         function onPanelRequested(which) {
@@ -180,6 +229,63 @@ ShellRoot {
         Services.Opening.popupTargets.some(id => id !== "calendar"
             && root.openNow[id] === true && Services.Opening.wantsPopupKeyboard(id))
 
+    // Monitor-aware bar popups (Omarchy test branch).
+    function outputNamed(name) {
+        return Quickshell.screens.find(s => s.name === name) || null;
+    }
+
+    function selectPopupOutput(name) {
+        const screen = root.outputNamed(name) || rootPanel.screen || Quickshell.screens[0];
+        Services.Opening.popupMonitorName = screen ? screen.name : "";
+    }
+
+    readonly property var popupOutput: root.outputNamed(Services.Opening.popupMonitorName)
+        || rootPanel.screen || Quickshell.screens[0] || null
+    property string calendarPopupMonitor: ""
+    readonly property var popupHost: {
+        const output = root.popupOutput;
+        if (!output)
+            return null;
+        for (const win of widgetPopupWindows.instances) {
+            if (win.modelData && win.modelData.name === output.name)
+                return win.popupHost;
+        }
+        return null;
+    }
+    readonly property bool popupContentsNeeded: mediaPanelLoader.active
+        || systemPanel.visible
+        || (updatesLoader.item !== null && updatesLoader.item.visible)
+        || networkPanelLoader.active || weatherPanelLoader.active
+        || (quickPaneLoader.item !== null && quickPaneLoader.item.visible)
+    readonly property bool anyPanelUp: rootPanel.needed || root.barPopupOpen || root.popupContentsNeeded
+        || customizerLoader.active
+    onAnyPanelUpChanged: Services.Panorama.panelsUp = root.anyPanelUp
+    readonly property bool widgetPopupsBusy: root.barPopupOpen || root.popupContentsNeeded
+    onWidgetPopupsBusyChanged: {
+        // Keep the origin through close animations, then forget it.
+        if (!root.widgetPopupsBusy)
+            Qt.callLater(() => {
+                if (!root.widgetPopupsBusy)
+                    Services.Opening.popupMonitorName = "";
+            });
+    }
+
+    // A removed output must not leave an invisible popup grabbing focus.
+    readonly property bool popupOutputGone: Services.Opening.popupMonitorName !== ""
+        && !root.outputNamed(Services.Opening.popupMonitorName)
+    onPopupOutputGoneChanged: {
+        if (root.popupOutputGone) {
+            root.dismissBarPopups();
+            Services.Opening.popupMonitorName = "";
+        }
+    }
+
+    function routeEdgeBarPopup() {
+        if (Services.EdgeLine.barPopup !== "")
+            root.selectPopupOutput("");
+        root.closeBarPopups("edgeline");
+    }
+
     function closeBarPopups(exceptId) {
         Services.Opening.cancelBarDwell();
         for (const id of Services.Opening.popupTargets) {
@@ -200,8 +306,14 @@ ShellRoot {
     function openerAction(target, action, arg) {
         const want = isOpen => action === "toggle" ? !isOpen : action === "open"
         if ((Services.Opening.popupTargets.includes(target) || Services.Opening.edgeTargets.includes(target))
-            && want(root.openNow[target] === true))
+            && want(root.openNow[target] === true)) {
+            if (Services.Opening.popupTargets.includes(target)) {
+                root.selectPopupOutput(arg ? arg.monitorName : "");
+                if (target === "calendar")
+                    root.calendarPopupMonitor = Services.Opening.popupMonitorName;
+            }
             root.closeBarPopups(target)
+        }
         if (target === "launcher") {
             if (want(launcherWindow.isOpen && !launcherWindow.closing))
                 launcherWindow.open()
@@ -217,7 +329,7 @@ ShellRoot {
         } else if (target === "calendar") {
             if (!want(Services.CalendarState.open))
                 Services.CalendarState.close()
-            else if (arg)
+            else if (arg && arg.pos !== undefined && arg.length !== undefined)
                 Services.CalendarState.openAt(arg.pos, arg.length)
             else
                 Services.CalendarState.open = true
@@ -234,6 +346,18 @@ ShellRoot {
                 networkPanelLoader.item.opened = true
             } else if (panel) {
                 panel.opened = false
+            }
+        } else if (target === "sound" || target === "notifications") {
+            // Standalone bar controls (Omarchy test branch).
+            const panel = quickPaneLoader.item
+            if (panel) {
+                const isOpen = panel.opened && panel.paneId === target
+                if (want(isOpen)) {
+                    panel.paneId = target
+                    panel.opened = true
+                } else if (isOpen) {
+                    panel.opened = false
+                }
             }
         } else if (target === "weather") {
             const isOpen = weatherPanelLoader.item !== null && weatherPanelLoader.item.opened
@@ -289,6 +413,10 @@ ShellRoot {
         system: systemPanel.opened,
         network: networkPanelLoader.item !== null && networkPanelLoader.item.opened && networkPanelLoader.item.currentTab === 0,
         bluetooth: networkPanelLoader.item !== null && networkPanelLoader.item.opened && networkPanelLoader.item.currentTab === 1,
+        sound: quickPaneLoader.item !== null && quickPaneLoader.item.opened
+            && quickPaneLoader.item.paneId === "sound",
+        notifications: quickPaneLoader.item !== null && quickPaneLoader.item.opened
+            && quickPaneLoader.item.paneId === "notifications",
         weather: weatherPanelLoader.item !== null && weatherPanelLoader.item.opened,
         media: mediaPanelLoader.item !== null && mediaPanelLoader.item.opened,
         updates: updatesLoader.item !== null && updatesLoader.item.opened
@@ -341,7 +469,9 @@ ShellRoot {
     // Built for each opening, and dropped once it has animated out.
     LazyLoader {
         active: Services.CalendarState.open || calendarLinger.running
-        CalendarWindow {}
+        CalendarWindow {
+            screen: root.outputNamed(root.calendarPopupMonitor) || rootPanel.screen
+        }
     }
     Timer {
         id: calendarLinger
@@ -507,12 +637,7 @@ ShellRoot {
         // layer animation off for this namespace, or the panels would be
         // drawn growing out of the corner as the surface grows.
         WlrLayershell.namespace: "quickshell:panels"
-        readonly property bool needed: root.barPopupOpen || mediaPanelLoader.active
-            || ghPopout.visible
-            || systemPanel.visible
-            || (updatesLoader.item !== null && updatesLoader.item.visible)
-            || networkPanelLoader.active
-            || weatherPanelLoader.active
+        readonly property bool needed: ghPopout.visible
             || (notesLoader.item !== null && notesLoader.item.visible)
             || launcherWindow.isOpen
             || wallpaperLoader.active
@@ -528,9 +653,8 @@ ShellRoot {
             || (avatarLoader.item !== null && avatarLoader.item.visible)
             || (lockThemesLoader.item !== null && lockThemesLoader.item.visible)
             || keybindsLoader.active
-            || customizerLoader.active
+            || (customizerLoader.active && !root.customizerOnExternal)
         // Switches go plainly while a panel's up (it would be in the picture).
-        onNeededChanged: Services.Panorama.panelsUp = needed
         readonly property real screenW: screen ? screen.width : 1920
         readonly property real screenH: screen ? screen.height : 1200
 
@@ -551,21 +675,18 @@ ShellRoot {
             || (clipboardLoader.item !== null && clipboardLoader.item.visible)
             || (notepadLoader.item !== null && notepadLoader.item.visible)
             || (notesLoader.item !== null && notesLoader.item.opened)
-            || (weatherPanelLoader.item !== null && weatherPanelLoader.item.opened
-                && weatherPanelLoader.item.currentTab === 1)
             || (chatLoader.item !== null && chatLoader.item.visible)
             || (aikiraLoader.item !== null && aikiraLoader.item.visible)
             || (avatarLoader.item !== null && avatarLoader.item.visible)
             || (lockThemesLoader.item !== null && lockThemesLoader.item.visible)
-            || (customizerLoader.item !== null && customizerLoader.item.visible)
+            || (!root.customizerOnExternal && customizerLoader.item !== null && customizerLoader.item.visible)
             || powerMenu.visible
         // niri only gives a surface that's already there the keyboard when
         // it's clicked or claims it (Compositor.focusNeedsClaim), and would
         // give it to this one for being there as the shell starts. So there
         // these panels claim it; the others (network, media, the readers…)
         // have it once clicked.
-        WlrLayershell.keyboardFocus: root.barPopupWantsKeyboard ? WlrKeyboardFocus.Exclusive
-            : !Services.Compositor.focusNeedsClaim ? WlrKeyboardFocus.OnDemand
+        WlrLayershell.keyboardFocus: !Services.Compositor.focusNeedsClaim ? WlrKeyboardFocus.OnDemand
             : !needed ? WlrKeyboardFocus.None
             : typing ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
 
@@ -573,6 +694,7 @@ ShellRoot {
         // size at the moment (it grows from and shrinks to the top-left
         // corner, so nothing moves).
         Item {
+            id: panelParking
             width: rootPanel.screenW
             height: rootPanel.screenH
 
@@ -584,64 +706,110 @@ ShellRoot {
             // over it.
             Loader {
                 id: customizerLoader
+                parent: root.customizerHost || panelParking
+                // The book stays below widget popups on either output.
+                z: root.customizerOnExternal ? -1 : 0
                 active: false
                 anchors.fill: parent
                 focus: true
                 sourceComponent: Customizer {}
             }
 
-            // A transparent dismissal surface, below the actual popup content.
-            // Keep the bar accessible for switching/toggling widgets.
-            MouseArea {
-                id: barPopupDismissArea
-                anchors.fill: parent
-                anchors.topMargin: Services.BarLayout.atTop && Services.BarLayout.shown ? Services.BarLayout.size : 0
-                anchors.bottomMargin: Services.BarLayout.atBottom && Services.BarLayout.shown ? Services.BarLayout.size : 0
-                anchors.leftMargin: Services.BarLayout.atLeft && Services.BarLayout.shown ? Services.BarLayout.size : 0
-                anchors.rightMargin: Services.BarLayout.atRight && Services.BarLayout.shown ? Services.BarLayout.size : 0
-                visible: root.barPopupOpen
-                enabled: visible
-                acceptedButtons: Qt.AllButtons
+            Item {
+                id: widgetPopupContent
+                parent: root.popupHost || panelParking
+                width: parent ? parent.width : 1
+                height: parent ? parent.height : 1
+                visible: root.popupHost !== null
+                // A transparent dismissal surface, below the actual popup content.
+                // Keep the bar accessible for switching/toggling widgets.
+                MouseArea {
+                    id: barPopupDismissArea
+                    anchors.fill: parent
+                    anchors.topMargin: Services.BarLayout.atTop && Services.BarLayout.shown ? Services.BarLayout.size : 0
+                    anchors.bottomMargin: Services.BarLayout.atBottom && Services.BarLayout.shown ? Services.BarLayout.size : 0
+                    anchors.leftMargin: Services.BarLayout.atLeft && Services.BarLayout.shown ? Services.BarLayout.size : 0
+                    anchors.rightMargin: Services.BarLayout.atRight && Services.BarLayout.shown ? Services.BarLayout.size : 0
+                    visible: root.barPopupOpen
+                    enabled: visible
+                    acceptedButtons: Qt.AllButtons
 
-                function inside(item, mouse) {
-                    if (!item || !item.visible)
-                        return false;
-                    return item.contains(item.mapFromItem(barPopupDismissArea, mouse.x, mouse.y));
+                    function inside(item, mouse) {
+                        if (!item || !item.visible)
+                            return false;
+                        return item.contains(item.mapFromItem(barPopupDismissArea, mouse.x, mouse.y));
+                    }
+
+                    onClicked: mouse => {
+                        // The small panels may have non-interactive areas. A click
+                        // there is not outside. Network and Weather have their own
+                        // click-away scrims above this one.
+                        if ((root.openNow.media && inside(mediaPanelLoader.item, mouse))
+                            || (root.openNow.system && inside(systemPanel, mouse))
+                            || (root.openNow.updates && inside(updatesLoader.item, mouse)))
+                            return;
+                        root.dismissBarPopups();
+                    }
                 }
 
-                onClicked: mouse => {
-                    // The small panels may have non-interactive areas. A click
-                    // there is not outside. Network and Weather have their own
-                    // click-away scrims above this one.
-                    if ((root.openNow.media && inside(mediaPanelLoader.item, mouse))
-                        || (root.openNow.system && inside(systemPanel, mouse))
-                        || (root.openNow.updates && inside(updatesLoader.item, mouse)))
-                        return;
-                    root.dismissBarPopups();
+                Shortcut {
+                    sequence: "Escape"
+                    context: Qt.WindowShortcut
+                    enabled: root.barPopupOpen && !root.openNow.calendar
+                        && !root.edgeBarPopupOpen
+                    onActivated: root.dismissBarPopups()
+                }
+
+                // The media and system panels hang from the middle of the bar's
+                // edge, the updates panel from its far end (the right end, or
+                // the bottom of a standing bar).
+                Loader {
+                    id: mediaPanelLoader
+                    active: false
+                    x: Services.BarLayout.atLeft ? 0 : Services.BarLayout.atRight ? parent.width - width : (parent.width - width) / 2
+                    y: Services.BarLayout.atBottom ? parent.height - height : Services.BarLayout.vertical ? (parent.height - height) / 2 : 0
+                    sourceComponent: MediaPanel {
+                        id: mediaPanel
+                    }
+                    focus: true
+                }
+                SystemPanel {
+                    id: systemPanel
+                    x: Services.BarLayout.atLeft ? 0 : Services.BarLayout.atRight ? parent.width - width : (parent.width - width) / 2
+                    y: Services.BarLayout.atBottom ? parent.height - height : Services.BarLayout.vertical ? (parent.height - height) / 2 : 0
+                }
+                LazyPanel {
+                    id: updatesLoader
+                    x: Services.BarLayout.atLeft ? 0 : parent.width - width
+                    y: Services.BarLayout.atTop ? 0 : parent.height - height
+                    focus: true
+                    sourceComponent: UpdatesPanel {}
+                }
+                // Lightweight wrapper; its actual pane is loaded only
+                // while visible, so no duplicates of the underlying services.
+                Loader {
+                    id: quickPaneLoader
+                    anchors.fill: parent
+                    source: Qt.resolvedUrl("modules/edgeline/QuickPanePanel.qml")
+                }
+                Loader {
+                    id: weatherPanelLoader
+                    active: false
+                    anchors.fill: parent
+                    focus: true
+                    source: Qt.resolvedUrl("modules/weather/WeatherPanel.qml")
+                    onLoaded: if (item) item.opened = true
+                }
+                Loader {
+                    id: networkPanelLoader
+                    active: false
+                    anchors.fill: parent
+                    sourceComponent: NetworkPanel {
+                        id: networkPanel
+                    }
                 }
             }
 
-            Shortcut {
-                sequence: "Escape"
-                context: Qt.WindowShortcut
-                enabled: root.barPopupOpen && !root.openNow.calendar
-                    && !root.edgeBarPopupOpen
-                onActivated: root.dismissBarPopups()
-            }
-
-            // The media and system panels hang from the middle of the bar's
-            // edge, the updates panel from its far end (the right end, or
-            // the bottom of a standing bar).
-            Loader {
-                id: mediaPanelLoader
-                active: false
-                x: Services.BarLayout.atLeft ? 0 : Services.BarLayout.atRight ? parent.width - width : (parent.width - width) / 2
-                y: Services.BarLayout.atBottom ? parent.height - height : Services.BarLayout.vertical ? (parent.height - height) / 2 : 0
-                sourceComponent: MediaPanel {
-                    id: mediaPanel
-                }
-                focus: true
-            }
             // In the bottom-right corner, clear of a bottom bar (a right bar
             // drops beneath it); framed, inside the frame, out of its inner
             // side.
@@ -654,35 +822,6 @@ ShellRoot {
                     rightMargin: Services.BarLayout.atRight ? 0 : Services.BarLayout.reserveRight
                 }
             }
-            SystemPanel {
-                id: systemPanel
-                x: Services.BarLayout.atLeft ? 0 : Services.BarLayout.atRight ? parent.width - width : (parent.width - width) / 2
-                y: Services.BarLayout.atBottom ? parent.height - height : Services.BarLayout.vertical ? (parent.height - height) / 2 : 0
-            }
-            LazyPanel {
-                id: updatesLoader
-                x: Services.BarLayout.atLeft ? 0 : parent.width - width
-                y: Services.BarLayout.atTop ? 0 : parent.height - height
-                focus: true
-                sourceComponent: UpdatesPanel {}
-            }
-            Loader {
-                id: weatherPanelLoader
-                active: false
-                anchors.fill: parent
-                focus: true
-                source: Qt.resolvedUrl("modules/weather/WeatherPanel.qml")
-                onLoaded: if (item) item.opened = true
-            }
-            Loader {
-                id: networkPanelLoader
-                active: false
-                anchors.fill: parent
-                sourceComponent: NetworkPanel {
-                    id: networkPanel
-                }
-            }
-
             LazyPanel {
                 id: notesLoader
                 // Not anchors.fill: a filling Loader resizes the drawer to the
@@ -828,21 +967,6 @@ ShellRoot {
         property bool altHeld: false
 
         mask: Region{
-            Region {
-                item: barPopupDismissArea.visible ? barPopupDismissArea : null
-            }
-            Region{
-                item: mediaPanelLoader.active ? mediaPanelLoader : null
-            }
-            Region{
-                item: systemPanel
-            }
-            Region {
-                item: networkPanelLoader.item && networkPanelLoader.item.visible ? networkPanelLoader.item : null
-            }
-            Region {
-                item: weatherPanelLoader.item && weatherPanelLoader.item.visible ? weatherPanelLoader.item : null
-            }
             Region{
                 item: notesLoader.item !== null && notesLoader.item.opened ? notesLoader.item : null
             }
@@ -851,9 +975,6 @@ ShellRoot {
             }
             Region {
                 item: ghPopout
-            }
-            Region {
-                item: updatesLoader.item !== null && updatesLoader.item.opened ? updatesLoader.item : null
             }
             Region {
                 item: launcherWindow.isOpen ? launcherWindow : null
@@ -898,7 +1019,8 @@ ShellRoot {
                 item: keybindsLoader.item && keybindsLoader.item.visible ? keybindsLoader.item : null
             }
             Region {
-                item: customizerLoader.item && customizerLoader.item.visible ? customizerLoader.item : null
+                item: !root.customizerOnExternal && customizerLoader.item && customizerLoader.item.visible
+                    ? customizerLoader.item : null
             }
             // The edge strips stay with their own surfaces below.
             Region {
@@ -921,6 +1043,103 @@ ShellRoot {
                 y: rootPanel.screenH - Services.BarLayout.reserveBottom - launcherTrigger.implicitHeight
                 width: launcherTrigger.implicitWidth
                 height: launcherTrigger.implicitHeight
+            }
+        }
+    }
+
+    // One lightweight panel surface per output; only the originating
+    // monitor hosts the shared widgets. The other surfaces accept outside
+    // clicks while a bar popup is open, with no keyboard focus or reservation.
+    Variants {
+        id: widgetPopupWindows
+        model: Quickshell.screens
+        PanelWindow {
+            id: popupWin
+            required property var modelData
+            screen: modelData
+            readonly property bool ownsPopup: root.popupOutput !== null && modelData
+                && root.popupOutput.name === modelData.name
+            readonly property Item popupHost: host
+            readonly property bool ownsCustomizer: root.customizerHost === host
+            readonly property bool bookVisible: ownsCustomizer && customizerLoader.item !== null
+                && customizerLoader.item.visible
+            readonly property bool needed: root.barPopupOpen
+                || (ownsPopup && root.popupContentsNeeded)
+                || (ownsCustomizer && customizerLoader.active)
+            readonly property real screenW: modelData ? modelData.width : 1
+            readonly property real screenH: modelData ? modelData.height : 1
+
+            WlrLayershell.namespace: "quickshell:panels"
+            WlrLayershell.layer: WlrLayer.Top
+            WlrLayershell.keyboardFocus: ownsPopup && root.barPopupWantsKeyboard
+                ? WlrKeyboardFocus.Exclusive
+                : bookVisible && !root.barPopupOpen && Services.Compositor.focusNeedsClaim
+                    ? WlrKeyboardFocus.Exclusive
+                : bookVisible || (ownsPopup && root.popupContentsNeeded)
+                    ? WlrKeyboardFocus.OnDemand
+                : WlrKeyboardFocus.None
+            exclusionMode: ExclusionMode.Ignore
+            color: "transparent"
+            implicitWidth: needed ? screenW : 1
+            implicitHeight: needed ? screenH : 1
+            anchors {
+                top: true
+                left: true
+                bottom: popupWin.needed
+                right: popupWin.needed
+            }
+
+            Item {
+                id: host
+                width: popupWin.screenW
+                height: popupWin.screenH
+                MouseArea {
+                    id: otherOutputDismiss
+                    anchors.fill: parent
+                    anchors.topMargin: Services.BarLayout.atTop && Services.BarLayout.shown ? Services.BarLayout.size : 0
+                    anchors.bottomMargin: Services.BarLayout.atBottom && Services.BarLayout.shown ? Services.BarLayout.size : 0
+                    anchors.leftMargin: Services.BarLayout.atLeft && Services.BarLayout.shown ? Services.BarLayout.size : 0
+                    anchors.rightMargin: Services.BarLayout.atRight && Services.BarLayout.shown ? Services.BarLayout.size : 0
+                    visible: root.barPopupOpen && !popupWin.ownsPopup
+                    enabled: visible
+                    acceptedButtons: Qt.AllButtons
+                    onClicked: root.dismissBarPopups()
+                }
+            }
+            mask: Region {
+                Region {
+                    item: popupWin.bookVisible ? customizerLoader.item : null
+                }
+                Region {
+                    item: otherOutputDismiss.visible ? otherOutputDismiss : null
+                }
+                Region {
+                    item: popupWin.ownsPopup && root.popupHost === host && barPopupDismissArea.visible
+                        ? barPopupDismissArea : null
+                }
+                Region {
+                    item: popupWin.ownsPopup && root.popupHost === host && mediaPanelLoader.active
+                        ? mediaPanelLoader : null
+                }
+                Region {
+                    item: popupWin.ownsPopup && root.popupHost === host && systemPanel.visible ? systemPanel : null
+                }
+                Region {
+                    item: popupWin.ownsPopup && root.popupHost === host && networkPanelLoader.item
+                        && networkPanelLoader.item.visible ? networkPanelLoader.item : null
+                }
+                Region {
+                    item: popupWin.ownsPopup && root.popupHost === host && quickPaneLoader.item
+                        && quickPaneLoader.item.visible ? quickPaneLoader.item.inputCard : null
+                }
+                Region {
+                    item: popupWin.ownsPopup && root.popupHost === host && weatherPanelLoader.item
+                        && weatherPanelLoader.item.visible ? weatherPanelLoader.item : null
+                }
+                Region {
+                    item: popupWin.ownsPopup && root.popupHost === host && updatesLoader.item
+                        && updatesLoader.item.opened ? updatesLoader.item : null
+                }
             }
         }
     }
@@ -986,6 +1205,8 @@ ShellRoot {
     LazyLoader {
         active: Services.EdgeLine.enabled
         EdgeLineWindow {
+            // Independent bar popups leave this persistent surface in place.
+            screen: rootPanel.screen
             covered: root.panelOver
         }
     }
@@ -995,11 +1216,11 @@ ShellRoot {
         target: Services.EdgeLine
         function onOpenChanged() {
             if (Services.EdgeLine.open)
-                root.closeBarPopups("edgeline")
+                root.routeEdgeBarPopup()
         }
         function onBarPopupChanged() {
             if (Services.EdgeLine.open && Services.EdgeLine.barPopup !== "")
-                root.closeBarPopups("edgeline")
+                root.routeEdgeBarPopup()
         }
         function onRequested(what) {
             root.openFromEdgeLine(what)

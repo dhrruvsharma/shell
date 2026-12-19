@@ -23,5 +23,5 @@ BarPill {
     Behavior on color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
     Behavior on textColor { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
-    onClicked: Services.Customizer.request("bar")
+    onClicked: Services.Customizer.request("bar", pill.monitorName)
 }

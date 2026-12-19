@@ -13,5 +13,5 @@ BarPill {
     cursorShape: Qt.PointingHandCursor
 
     // Deliberately click-only; the panel contains a text input.
-    onClicked: Services.Opening.clicked("weather", null)
+    onClicked: Services.Opening.clicked("weather", null, monitorName)
 }

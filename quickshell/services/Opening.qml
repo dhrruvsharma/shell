@@ -31,8 +31,28 @@ Singleton {
 
     // Bar popup dismissal (Omarchy test branch).
     // Weather remains click-only; don't add it to the configurable hover targets.
-    readonly property var popupTargets: root.barTargets.concat(["weather"])
+    readonly property var popupTargets: root.barTargets.concat(["weather", "sound", "notifications"])
     signal dismissRequested()
+
+    // Monitor-aware bar popups (Omarchy test branch).
+    // Latched by the shell when a popup opens, not when focus changes.
+    property string popupMonitorName: ""
+    property string _waitingMonitor: ""
+
+    function _barArg(target, arg, monitorName) {
+        return root.popupTargets.includes(target) && monitorName
+            ? Object.assign({}, arg || {}, { monitorName: monitorName }) : arg;
+    }
+
+    function _triggerKey(target, monitorName) {
+        return root.popupTargets.includes(target) && monitorName
+            ? target + "@" + monitorName : target;
+    }
+
+    function _differentMonitor(target, arg) {
+        return root.popupTargets.includes(target) && arg && arg.monitorName
+            && root.popupMonitorName && arg.monitorName !== root.popupMonitorName;
+    }
 
     // Identify the currently open popup for the bar's passive click observer.
     // A click that opens/switches a popup (or pins a peek) must not dismiss it.
@@ -41,7 +61,7 @@ Singleton {
         const edge = root.openNow.edgeBarPopup || "";
         if (edge)
             ids.push("edge:" + edge);
-        return ids.length ? ids.join("|") + (root.pinned ? ":pinned" : "") : "";
+        return ids.length ? ids.join("|") + "@" + root.popupMonitorName + (root.pinned ? ":pinned" : "") : "";
     }
 
     function cancelBarDwell() {
@@ -133,7 +153,8 @@ Singleton {
     }
 
     function _over(target) {
-        return root._trigger[target] === true || root._panel[target] === true
+        return root._trigger[root._triggerKey(target, root.popupMonitorName)] === true
+            || root._trigger[target] === true || root._panel[target] === true
             // Wi-Fi and Bluetooth share the network panel.
             || (target === "network" || target === "bluetooth") && (root._panel.network === true || root._panel.bluetooth === true);
     }
@@ -143,8 +164,9 @@ Singleton {
     }
 
     // The pointer reached a trigger (an edge strip or a bar widget).
-    function entered(target, arg) {
-        root._trigger = root._set(root._trigger, target, true);
+    function entered(target, arg, monitorName) {
+        arg = root._barArg(target, arg, monitorName);
+        root._trigger = root._set(root._trigger, root._triggerKey(target, monitorName), true);
         leaveTimer.stop();
         if (!root.hovers(target))
             return;
@@ -153,23 +175,34 @@ Singleton {
         } else {
             root._waiting = target;
             root._waitingArg = arg;
+            root._waitingMonitor = monitorName || "";
             dwell.interval = Math.max(1, root.barDelay);
             dwell.restart();
         }
     }
 
-    function left(target) {
-        root._trigger = root._set(root._trigger, target, false);
-        if (root._waiting === target) {
+    function left(target, monitorName) {
+        root._trigger = root._set(root._trigger, root._triggerKey(target, monitorName), false);
+        if (root._waiting === target && root._waitingMonitor === (monitorName || "")) {
             dwell.stop();
             root._waiting = "";
         }
         root._checkLeave();
     }
 
-    function clicked(target, arg) {
+    function clicked(target, arg, monitorName) {
+        arg = root._barArg(target, arg, monitorName);
         dwell.stop();
         root._waiting = "";
+        // A click on the same widget elsewhere moves it, rather than
+        // toggling the popup off on the first output.
+        if (root.isOpen(target) && root._differentMonitor(target, arg)) {
+            root.peek = "";
+            root.pinned = false;
+            leaveTimer.stop();
+            root.requested(target, "open", arg);
+            return;
+        }
         if (root.peek === target && !root.pinned && root.isOpen(target)) {
             // A click on what's peeking keeps it.
             root.pinned = true;
@@ -207,8 +240,13 @@ Singleton {
     }
 
     function _peekAt(target, arg) {
-        if (root.isOpen(target))
+        if (root.isOpen(target)) {
+            // Do not relocate a clicked/pinned panel merely by hovering.
+            if (!root._differentMonitor(target, arg) || root.peek !== target || root.pinned)
+                return;
+            root.requested(target, "open", arg);
             return;
+        }
         // One peek at a time.
         if (root.peek && root.peek !== target && !root.pinned)
             root.requested(root.peek, "close", null);
@@ -232,7 +270,7 @@ Singleton {
         onTriggered: {
             const t = root._waiting;
             root._waiting = "";
-            if (t && root._trigger[t] === true)
+            if (t && root._trigger[root._triggerKey(t, root._waitingMonitor)] === true)
                 root._peekAt(t, root._waitingArg);
         }
     }
