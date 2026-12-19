@@ -954,8 +954,14 @@ ShellRoot {
 
     LazyLoader {
         active: !Services.EdgeLine.minimal
-        Bar {
-            coveredByPanel: root.panelOver
+        // One bar and one exclusive-zone surface for every connected output.
+        Variants {
+            model: Quickshell.screens
+            Bar {
+                required property var modelData
+                outputScreen: modelData
+                coveredByPanel: root.panelOver
+            }
         }
     }
 
@@ -965,7 +971,13 @@ ShellRoot {
     // mode.
     LazyLoader {
         active: Services.StripShape.framed
-        BarFrame {}
+        Variants {
+            model: Quickshell.screens
+            BarFrame {
+                required property var modelData
+                outputScreen: modelData
+            }
+        }
     }
 
     // The edge line (modules/edgeline): a line on a screen border that opens

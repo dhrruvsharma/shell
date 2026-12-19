@@ -34,6 +34,9 @@ import qs.services as Services
 Scope {
     id: root
 
+    // Both layer surfaces belong to the same output.
+    property var outputScreen: null
+
     // A panel drawn over the bar is open: the bar drops beneath it.
     property bool coveredByPanel: false
 
@@ -44,6 +47,7 @@ Scope {
 
     PanelWindow {
         id: zone
+        screen: root.outputScreen
 
         WlrLayershell.namespace: "quickshell:bar-zone"
         WlrLayershell.layer: WlrLayer.Background
@@ -74,6 +78,7 @@ Scope {
     // is open. The layer changes in place (layer-shell set_layer), no remap.
     PanelWindow {
         id: bar
+        screen: root.outputScreen
 
         WlrLayershell.namespace: "quickshell:bar"
         WlrLayershell.layer: bar.held ? WlrLayer.Overlay : root.coveredByPanel ? WlrLayer.Bottom : WlrLayer.Top

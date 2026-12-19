@@ -24,6 +24,9 @@ import qs.services as Services
 Scope {
     id: root
 
+    // Every frame piece and its reserve belong to the bar's output.
+    property var outputScreen: null
+
     readonly property string edge: Services.BarLayout.edge
     readonly property int thickness: Services.StripShape.frame
 
@@ -39,6 +42,7 @@ Scope {
 
             // The frame's room on its edge.
             PanelWindow {
+                screen: root.outputScreen
                 WlrLayershell.namespace: "quickshell:frame-zone"
                 WlrLayershell.layer: WlrLayer.Background
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -59,6 +63,7 @@ Scope {
             // The piece, against its edge: the far one the whole length of
             // it, a side between the bar's surface and the far piece's.
             PanelWindow {
+                screen: root.outputScreen
                 WlrLayershell.namespace: "quickshell:frame"
                 WlrLayershell.layer: WlrLayer.Bottom
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
