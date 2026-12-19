@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import qs.services as PopupServices
 import Quickshell
 import Quickshell.Wayland
 import qs.services as Services
@@ -37,7 +38,10 @@ PanelWindow {
     WlrLayershell.layer: win.covered && !win.big ? WlrLayer.Bottom : WlrLayer.Top
     // Typing (notes, a Wi-Fi password) once it's up: turned on after it has
     // opened, which grabs nothing; a click in it then gives it the keyboard.
-    WlrLayershell.keyboardFocus: view.keyboardReady ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    // Bar popup dismissal (Omarchy test branch).
+    WlrLayershell.keyboardFocus: !view.keyboardReady ? WlrKeyboardFocus.None
+        : PopupServices.EdgeLine.open && PopupServices.EdgeLine.barPopup !== ""
+            ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
 
@@ -78,6 +82,14 @@ PanelWindow {
 
     EdgeLineView {
         id: view
+
+        Shortcut {
+            sequence: "Escape"
+            context: Qt.WindowShortcut
+            enabled: PopupServices.EdgeLine.open && PopupServices.EdgeLine.barPopup !== ""
+            onActivated: PopupServices.EdgeLine.setOpen(false)
+        }
+
         sw: win.screen ? win.screen.width : 1920
         sh: win.screen ? win.screen.height : 1200
         full: win.full

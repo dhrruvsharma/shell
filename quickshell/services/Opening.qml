@@ -29,6 +29,35 @@ Singleton {
     readonly property var edgeTargets: ["launcher", "notes", "github"]
     readonly property var barTargets: ["calendar", "system", "network", "bluetooth", "media", "updates"]
 
+    // Bar popup dismissal (Omarchy test branch).
+    // Weather remains click-only; don't add it to the configurable hover targets.
+    readonly property var popupTargets: root.barTargets.concat(["weather"])
+    signal dismissRequested()
+
+    // Identify the currently open popup for the bar's passive click observer.
+    // A click that opens/switches a popup (or pins a peek) must not dismiss it.
+    function barPopupKey() {
+        const ids = root.popupTargets.filter(id => root.isOpen(id));
+        const edge = root.openNow.edgeBarPopup || "";
+        if (edge)
+            ids.push("edge:" + edge);
+        return ids.length ? ids.join("|") + (root.pinned ? ":pinned" : "") : "";
+    }
+
+    function cancelBarDwell() {
+        if (root.popupTargets.includes(root._waiting)) {
+            dwell.stop();
+            root._waiting = "";
+        }
+    }
+
+    function wantsPopupKeyboard(target) {
+        // Preserve non-grabbing hover peeks; a clicked or pinned panel gets Esc.
+        const sharedNetwork = (target === "network" || target === "bluetooth")
+            && (root.peek === "network" || root.peek === "bluetooth");
+        return root.pinned || (root.peek !== target && !sharedNetwork);
+    }
+
     readonly property alias launcher: adapter.launcher
     readonly property alias notes: adapter.notes
     readonly property alias github: adapter.github

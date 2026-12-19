@@ -138,6 +138,13 @@ Item {
             }
         }
 
+        // Bar popup dismissal (Omarchy test branch).
+        // A blank spot inside the card must not reach the full-screen scrim.
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+        }
+
         FocusScope {
             anchors.fill: parent
             focus: networkPanel.opened

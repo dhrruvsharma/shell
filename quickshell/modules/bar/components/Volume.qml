@@ -11,7 +11,6 @@ BarPill {
     cursorShape: Qt.PointingHandCursor
 
     onClicked: {
-        Services.EdgeLine.showPanel("sound")
-        Services.EdgeLine.setOpen(true)
+        Services.EdgeLine.toggleBarPanel("sound")
     }
 }

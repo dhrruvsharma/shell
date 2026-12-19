@@ -18,7 +18,6 @@ BarPill {
     cursorShape: Qt.PointingHandCursor
 
     onClicked: {
-        Services.EdgeLine.showPanel("notifications")
-        Services.EdgeLine.setOpen(true)
+        Services.EdgeLine.toggleBarPanel("notifications")
     }
 }

@@ -114,6 +114,18 @@ Singleton {
 
     // Opened out.
     property bool open: false
+
+    // Bar popup dismissal (Omarchy test branch).
+    // Track only openings initiated by a bar widget, not ordinary Edge Line use.
+    property string barPopup: ""
+
+    Connections {
+        target: root
+        function onOpenChanged() {
+            if (!root.open)
+                root.barPopup = ""
+        }
+    }
     // (arranging ends as it folds up, however it does)
     onOpenChanged: {
         if (!root.open)
@@ -319,6 +331,20 @@ Singleton {
     function setActiveTab(i) {
         if (i >= 0 && i < root.tabs.length)
             adapter.activeTab = i;
+    }
+
+    // A second click on the same bar widget closes the Edge Line.
+    function toggleBarPanel(id) {
+        const i = root.tabOf(id);
+        if (i < 0 || !adapter.enabled)
+            return;
+        if (root.open && root.barPopup === id) {
+            root.setOpen(false);
+            return;
+        }
+        root.barPopup = id;
+        root.setActiveTab(i);
+        root.setOpen(true);
     }
 
     // Opens it out on the tab with this panel in it.

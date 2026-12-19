@@ -30,7 +30,12 @@ PanelWindow {
     // (On niri too, where mapping with it would take the keyboard from the
     // window you're in.)
     property bool keyboardReady: false
-    WlrLayershell.keyboardFocus: keyboardReady ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    // Bar popup dismissal (Omarchy test branch).
+    // Keep the existing mapping delay, but claim Esc for a click-opened card.
+    WlrLayershell.keyboardFocus: !keyboardReady || !Services.CalendarState.open
+        ? WlrKeyboardFocus.None
+        : Services.Opening.wantsPopupKeyboard("calendar")
+            ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
 
     Timer {
         id: keyboardDelay
@@ -128,6 +133,13 @@ PanelWindow {
     // the strip instead.
     Item {
         id: wrapper
+
+        Shortcut {
+            sequence: "Escape"
+            context: Qt.WindowShortcut
+            enabled: Services.CalendarState.open
+            onActivated: Services.CalendarState.close()
+        }
         y: calendarWindow.vertical ? calendarWindow.cardY : 0
         width: parent.width
         height: calendarWindow.vertical ? cal.height : parent.height

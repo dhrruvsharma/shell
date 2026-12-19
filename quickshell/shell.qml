@@ -171,8 +171,37 @@ ShellRoot {
 
     // How things open, on hover or a click (services/Opening, set in the
     // customizer): it asks, these do it.
+    // Bar popup dismissal (Omarchy test branch).
+    readonly property bool edgeBarPopupOpen: Services.EdgeLine.open
+        && Services.EdgeLine.barPopup !== ""
+    readonly property bool barPopupOpen: root.edgeBarPopupOpen
+        || Services.Opening.popupTargets.some(id => root.openNow[id] === true)
+    readonly property bool barPopupWantsKeyboard:
+        Services.Opening.popupTargets.some(id => id !== "calendar"
+            && root.openNow[id] === true && Services.Opening.wantsPopupKeyboard(id))
+
+    function closeBarPopups(exceptId) {
+        Services.Opening.cancelBarDwell();
+        for (const id of Services.Opening.popupTargets) {
+            // Wi-Fi and Bluetooth are two tabs of the same panel.
+            const sharedNetwork = (exceptId === "network" || exceptId === "bluetooth")
+                && (id === "network" || id === "bluetooth");
+            if (id !== exceptId && !sharedNetwork && root.openNow[id] === true)
+                root.openerAction(id, "close", null);
+        }
+        if (exceptId !== "edgeline" && root.edgeBarPopupOpen)
+            Services.EdgeLine.setOpen(false);
+    }
+
+    function dismissBarPopups() {
+        root.closeBarPopups("");
+    }
+
     function openerAction(target, action, arg) {
         const want = isOpen => action === "toggle" ? !isOpen : action === "open"
+        if ((Services.Opening.popupTargets.includes(target) || Services.Opening.edgeTargets.includes(target))
+            && want(root.openNow[target] === true))
+            root.closeBarPopups(target)
         if (target === "launcher") {
             if (want(launcherWindow.isOpen && !launcherWindow.closing))
                 launcherWindow.open()
@@ -242,6 +271,9 @@ ShellRoot {
 
     Connections {
         target: Services.Opening
+        function onDismissRequested() {
+            root.dismissBarPopups()
+        }
         function onRequested(target, action, arg) {
             root.openerAction(target, action, arg)
         }
@@ -249,6 +281,7 @@ ShellRoot {
 
     // What's open, for Opening (a peek that closes some other way is over).
     readonly property var openNow: ({
+        edgeBarPopup: root.edgeBarPopupOpen ? Services.EdgeLine.barPopup : "",
         launcher: launcherWindow.isOpen && !launcherWindow.closing,
         notes: notesLoader.item !== null && notesLoader.item.opened,
         github: ghPopout.opened,
@@ -474,7 +507,7 @@ ShellRoot {
         // layer animation off for this namespace, or the panels would be
         // drawn growing out of the corner as the surface grows.
         WlrLayershell.namespace: "quickshell:panels"
-        readonly property bool needed: mediaPanelLoader.active
+        readonly property bool needed: root.barPopupOpen || mediaPanelLoader.active
             || ghPopout.visible
             || systemPanel.visible
             || (updatesLoader.item !== null && updatesLoader.item.visible)
@@ -531,7 +564,8 @@ ShellRoot {
         // give it to this one for being there as the shell starts. So there
         // these panels claim it; the others (network, media, the readers…)
         // have it once clicked.
-        WlrLayershell.keyboardFocus: !Services.Compositor.focusNeedsClaim ? WlrKeyboardFocus.OnDemand
+        WlrLayershell.keyboardFocus: root.barPopupWantsKeyboard ? WlrKeyboardFocus.Exclusive
+            : !Services.Compositor.focusNeedsClaim ? WlrKeyboardFocus.OnDemand
             : !needed ? WlrKeyboardFocus.None
             : typing ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
 
@@ -554,6 +588,45 @@ ShellRoot {
                 anchors.fill: parent
                 focus: true
                 sourceComponent: Customizer {}
+            }
+
+            // A transparent dismissal surface, below the actual popup content.
+            // Keep the bar accessible for switching/toggling widgets.
+            MouseArea {
+                id: barPopupDismissArea
+                anchors.fill: parent
+                anchors.topMargin: Services.BarLayout.atTop && Services.BarLayout.shown ? Services.BarLayout.size : 0
+                anchors.bottomMargin: Services.BarLayout.atBottom && Services.BarLayout.shown ? Services.BarLayout.size : 0
+                anchors.leftMargin: Services.BarLayout.atLeft && Services.BarLayout.shown ? Services.BarLayout.size : 0
+                anchors.rightMargin: Services.BarLayout.atRight && Services.BarLayout.shown ? Services.BarLayout.size : 0
+                visible: root.barPopupOpen
+                enabled: visible
+                acceptedButtons: Qt.AllButtons
+
+                function inside(item, mouse) {
+                    if (!item || !item.visible)
+                        return false;
+                    return item.contains(item.mapFromItem(barPopupDismissArea, mouse.x, mouse.y));
+                }
+
+                onClicked: mouse => {
+                    // The small panels may have non-interactive areas. A click
+                    // there is not outside. Network and Weather have their own
+                    // click-away scrims above this one.
+                    if ((root.openNow.media && inside(mediaPanelLoader.item, mouse))
+                        || (root.openNow.system && inside(systemPanel, mouse))
+                        || (root.openNow.updates && inside(updatesLoader.item, mouse)))
+                        return;
+                    root.dismissBarPopups();
+                }
+            }
+
+            Shortcut {
+                sequence: "Escape"
+                context: Qt.WindowShortcut
+                enabled: root.barPopupOpen && !root.openNow.calendar
+                    && !root.edgeBarPopupOpen
+                onActivated: root.dismissBarPopups()
             }
 
             // The media and system panels hang from the middle of the bar's
@@ -755,6 +828,9 @@ ShellRoot {
         property bool altHeld: false
 
         mask: Region{
+            Region {
+                item: barPopupDismissArea.visible ? barPopupDismissArea : null
+            }
             Region{
                 item: mediaPanelLoader.active ? mediaPanelLoader : null
             }
@@ -905,6 +981,14 @@ ShellRoot {
     // What the edge line opens that lives elsewhere.
     Connections {
         target: Services.EdgeLine
+        function onOpenChanged() {
+            if (Services.EdgeLine.open)
+                root.closeBarPopups("edgeline")
+        }
+        function onBarPopupChanged() {
+            if (Services.EdgeLine.open && Services.EdgeLine.barPopup !== "")
+                root.closeBarPopups("edgeline")
+        }
         function onRequested(what) {
             root.openFromEdgeLine(what)
         }

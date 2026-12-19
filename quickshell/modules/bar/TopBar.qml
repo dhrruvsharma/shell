@@ -38,6 +38,27 @@ import qs.components
 Item {
     id: topBar
 
+    // Bar popup dismissal (Omarchy test branch).
+    // Observe a bar tap without taking the widget's click or drag away.
+    TapHandler {
+        id: barDismissTap
+        gesturePolicy: TapHandler.DragThreshold
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        property string popupBeforePress: ""
+        onPressedChanged: {
+            if (pressed)
+                popupBeforePress = Services.Opening.barPopupKey()
+        }
+        onTapped: {
+            const previous = popupBeforePress;
+            if (previous)
+                Qt.callLater(() => {
+                    if (Services.Opening.barPopupKey() === previous)
+                        Services.Opening.dismissRequested();
+                });
+        }
+    }
+
     // Fills the bar's strip (modules/bar/Bar.qml), whichever way it runs.
     anchors.fill: parent
     focus: true
