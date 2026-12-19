@@ -132,9 +132,25 @@ Singleton {
         if (!words || words.length === 0)
             return false
 
+        const realHome = Quickshell.env("RICE_REAL_HOME")
+        let command = app.terminal ? [terminal, "-e"].concat(words) : words
+
+        // External applications use the real desktop environment.
+        // Internal rice services retain their isolated HOME and XDG paths.
+        if (realHome) {
+            command = [
+                "/usr/bin/env",
+                "HOME=" + realHome,
+                "XDG_CONFIG_HOME=" + (Quickshell.env("RICE_REAL_XDG_CONFIG_HOME") || realHome + "/.config"),
+                "XDG_CACHE_HOME=" + (Quickshell.env("RICE_REAL_XDG_CACHE_HOME") || realHome + "/.cache"),
+                "XDG_DATA_HOME=" + (Quickshell.env("RICE_REAL_XDG_DATA_HOME") || realHome + "/.local/share"),
+                "XDG_STATE_HOME=" + (Quickshell.env("RICE_REAL_XDG_STATE_HOME") || realHome + "/.local/state")
+            ].concat(command)
+        }
+
         Quickshell.execDetached({
-            command: app.terminal ? [terminal, "-e"].concat(words) : words,
-            workingDirectory: app.workingDirectory || Quickshell.env("HOME")
+            command: command,
+            workingDirectory: app.workingDirectory || realHome || Quickshell.env("HOME")
         })
         _countLaunch(app)
         return true
