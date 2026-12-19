@@ -77,6 +77,23 @@ Singleton {
         : Hypr.Hyprland.workspaces.values.map(w => w.id).filter(id => id > 0).sort((a, b) => a - b)
     readonly property int lastId: root.workspaceIds.length > 0 ? root.workspaceIds[root.workspaceIds.length - 1] : 1
 
+    // Monitor-local workspace views. Keep the original focused/global
+    // API for the disc, overview, customizer, and untested Niri paths.
+    function workspaceIdsOnMonitor(monitorName) {
+        if (root.isNiri || !monitorName)
+            return root.workspaceIds;
+        return Hypr.Hyprland.workspaces.values
+            .filter(w => w.id > 0 && w.monitor?.name === monitorName)
+            .map(w => w.id).sort((a, b) => a - b);
+    }
+
+    function activeWorkspaceIdOnMonitor(monitorName) {
+        if (root.isNiri || !monitorName)
+            return root.focusedId;
+        const monitor = Hypr.Hyprland.monitors.values.find(m => m.name === monitorName);
+        return monitor?.activeWorkspace?.id ?? 0;
+    }
+
     // How many to draw, where a view has room for `least` at least.
     function slots(least) {
         const n = Math.max(least, root.focusedId, root.lastId);

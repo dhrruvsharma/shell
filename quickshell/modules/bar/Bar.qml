@@ -202,6 +202,7 @@ Scope {
 
                 TopBar {
                     id: topBar
+                    monitorName: bar.screen ? bar.screen.name : ""
                     opacity: bar.moving ? 0.35 : 1
 
                     Behavior on opacity {

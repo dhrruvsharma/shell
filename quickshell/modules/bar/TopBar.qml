@@ -38,6 +38,9 @@ import qs.components
 Item {
     id: topBar
 
+    // The output of this bar; previews without an explicit output stay global.
+    property string monitorName: ""
+
     // Bar popup dismissal (Omarchy test branch).
     // Observe a bar tap without taking the widget's click or drag away.
     TapHandler {
@@ -271,6 +274,8 @@ Item {
             onLoaded: {
                 if ("vertical" in item)
                     item["vertical"] = Qt.binding(() => topBar.vertical);
+                if ("monitorName" in item)
+                    item["monitorName"] = Qt.binding(() => topBar.monitorName);
                 if ("barId" in item)
                     item["barId"] = slot.atomId;
             }

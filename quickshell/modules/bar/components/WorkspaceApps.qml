@@ -10,6 +10,8 @@ Item {
 
     // TopBar's atom loader sets this for left/right bars.
     property bool vertical: false
+    property string monitorName: ""
+    readonly property int activeWorkspaceId: root.comp.activeWorkspaceIdOnMonitor(root.monitorName)
     readonly property int iconLimit: 3
     readonly property var comp: Services.Compositor
     readonly property var bar: Services.BarSettings
@@ -17,14 +19,15 @@ Item {
     readonly property color activeFill: bar.glyph
     readonly property color activeInk: bar.readableOn(activeFill)
 
-    // Existing positive workspace numbers, including a focused empty workspace.
-    // Avoid reserving bar space for every possible empty Hyprland workspace.
+    // Existing workspaces on this output, including its active empty one.
+    // Previews and Niri retain the original global/focused-output behavior.
     readonly property var ids: {
-        const result = root.comp.workspaceIds.filter(n => n > 0);
-        const active = root.comp.focusedId;
+        const result = root.comp.workspaceIdsOnMonitor(root.monitorName).filter(n => n > 0);
+        const active = root.activeWorkspaceId;
         if (active > 0 && !result.includes(active))
             result.push(active);
-        if (result.length === 0 && root.comp.exists(1))
+        // Never invent workspace 1 on another monitor during a hotplug.
+        if (result.length === 0 && (!root.monitorName || root.comp.isNiri) && root.comp.exists(1))
             result.push(1);
         return result.sort((a, b) => a - b);
     }
@@ -73,7 +76,7 @@ Item {
                 required property int modelData
                 readonly property int ws: modelData
                 readonly property var clients: root.comp.windowsOn(ws)
-                readonly property bool current: root.comp.focusedId === ws
+                readonly property bool current: root.activeWorkspaceId === ws
                 readonly property color ink: current ? root.activeInk : root.bar.ink
                 readonly property int shownIcons: Math.min(root.iconLimit, clients.length)
                 readonly property int extra: Math.max(0, clients.length - shownIcons)
