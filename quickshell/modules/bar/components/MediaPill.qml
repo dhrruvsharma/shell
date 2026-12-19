@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import Quickshell
+import Quickshell.Services.Mpris
 import qs.services
 import qs.colors
 import qs.components
@@ -16,8 +17,15 @@ Item {
     property int maxWidth: (!BarLayout.vertical && BarSettings.widthOf("media")) || BarSettings.autoWidths.media
 
     property var media: Media
-    // While something plays, unless it's hidden in the bar settings.
-    visible: media.activePlayer !== null && BarSettings.shown("media")
+    // Show playing media or a paused track that can be resumed.
+    readonly property string trackTitle: media.title.trim()
+    readonly property string displayTitle: trackTitle || media.currentPlayerName || "Playing"
+
+    visible: BarSettings.shown("media")
+        && media.activePlayer !== null
+        && (media.isPlaying
+            || (media.activePlayer.playbackState === MprisPlaybackState.Paused
+                && trackTitle.length > 0))
 
     // The capsule lies along the bar. On a standing bar it is turned on its
     // side (reading up a left bar and down a right one, the tops of the
@@ -303,8 +311,8 @@ Item {
                     Layout.preferredWidth: root.maxWidth - 20 - (note.visible ? note.implicitWidth + row.spacing : 0)
                     Layout.preferredHeight: implicitHeight
                     text: media.artist
-                        ? media.title + " — " + media.artist
-                        : media.title
+                        ? root.displayTitle + " — " + media.artist
+                        : root.displayTitle
                     color: BarSettings.ink
                     font.pixelSize: 15
                     gap: 50
