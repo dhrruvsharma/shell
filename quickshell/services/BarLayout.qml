@@ -33,11 +33,11 @@ QtObject {
     // panel calls it); hidden ones keep their place here.
     readonly property var knownIds: [
         "workspaces", "cpu", "battery", "clock", "bluetooth",
-        "network", "volume", "temp", "memory", "updates", "notifications", "settings", "power"
+        "network", "volume", "temp", "memory", "updates", "weather", "notifications", "settings", "power"
     ]
 
     readonly property var defaultLeft: [["workspaces"], ["cpu"], ["battery"], ["clock"], ["bluetooth"]]
-    readonly property var defaultRight: [["updates"], ["network"], ["volume"], ["temp"], ["memory"], ["notifications"], ["settings"], ["power"]]
+    readonly property var defaultRight: [["updates"], ["network"], ["volume"], ["temp"], ["memory"], ["weather"], ["notifications"], ["settings"], ["power"]]
 
     property var left: root.defaultLeft
     property var right: root.defaultRight
@@ -130,9 +130,10 @@ QtObject {
             if (!seen[id]) {
                 if (id === "workspaces")
                     cleanLeft.unshift([id])
-                else if (id === "notifications") {
+                else if (id === "notifications" || id === "weather") {
                     const index = cleanRight.findIndex(island =>
-                        island.includes("settings") || island.includes("power"))
+                        (id === "weather" && island.includes("notifications"))
+                        || island.includes("settings") || island.includes("power"))
                     cleanRight.splice(index >= 0 ? index : cleanRight.length, 0, [id])
                 } else
                     cleanRight.push([id])

@@ -37,6 +37,7 @@ Singleton {
         { id: "network", name: "Wi-Fi", icon: "wifi", description: "The network you're on", file: "components/Network.qml" },
         { id: "bluetooth", name: "Bluetooth", icon: "bluetooth", description: "Connected device", file: "components/Bluetooth.qml" },
         { id: "updates", name: "Updates", icon: "system_update_alt", description: "Packages to update", file: "components/Updates.qml" },
+        { id: "weather", name: "Weather", icon: "partly_cloudy_day", description: "Local weather and temperature", file: "components/Weather.qml" },
         { id: "notifications", name: "Notifications", icon: "notifications", description: "View notifications and Do Not Disturb", file: "components/Notifications.qml" },
         { id: "settings", name: "Settings button", icon: "settings", description: "Opens these settings", file: "components/Settings.qml" },
         { id: "power", name: "Power menu", icon: "power_settings_new", description: "Lock, sleep and session actions", file: "components/Power.qml" },
