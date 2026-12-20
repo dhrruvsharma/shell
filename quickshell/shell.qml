@@ -626,10 +626,9 @@ ShellRoot {
     // edge), on hover or on a click as services/Opening says. Each is a tiny
     // surface of its own, so the full-screen panel surface below can shrink
     // away while no panel is open. They stay on the screen's very edge,
-    // where the pointer stops by itself; where the bar lies on that edge
-    // they take its outermost two pixels (which the bar leaves them) and
-    // open on a click either way, so reaching for the bar doesn't set them
-    // off.
+    // where the pointer stops by itself. Adaptive edge triggers (Omarchy test branch).
+    // Their thickness follows HomeOutput, but where the bar lies on that edge
+    // keep its original two-pixel gap and click-only behaviour.
     // Declared before it: surfaces on one layer stack in creation order, and
     // the panels must cover the strips (rootPanel's mask leaves them out, so
     // they keep working while a panel is open, as when they lived inside it).
@@ -676,7 +675,7 @@ ShellRoot {
         anchors.bottom: true
         overBar: Services.BarLayout.atBottom && Services.BarLayout.shown
         implicitWidth: 900
-        implicitHeight: 2
+        implicitHeight: Services.HomeOutput.edgeThickness("bottom", overBar)
     }
 
     // The side strips stop short of a bottom bar.
@@ -687,7 +686,7 @@ ShellRoot {
         anchors.bottom: true
         margins.bottom: Services.BarLayout.reserveBottom
         overBar: Services.BarLayout.atRight && Services.BarLayout.shown
-        implicitWidth: 2
+        implicitWidth: Services.HomeOutput.edgeThickness("right", overBar)
         implicitHeight: 500
     }
 
@@ -698,7 +697,7 @@ ShellRoot {
         anchors.bottom: true
         margins.bottom: Services.BarLayout.reserveBottom
         overBar: Services.BarLayout.atLeft && Services.BarLayout.shown
-        implicitWidth: 2
+        implicitWidth: Services.HomeOutput.edgeThickness("left", overBar)
         implicitHeight: 600
     }
 
@@ -1721,7 +1720,17 @@ ShellRoot {
                 preferred: Services.HomeOutput.preferredName || "auto",
                 active: Services.HomeOutput.name,
                 fallback: Services.HomeOutput.usingFallback,
-                connected: Services.HomeOutput.outputs.map(s => s.name)
+                connected: Services.HomeOutput.outputs.map(s => s.name),
+                edgeMode: Services.HomeOutput.edgeMode,
+                sharedEdges: Services.HomeOutput.sharedEdges,
+                edgeThickness: {
+                    left: launcherTrigger.implicitWidth,
+                    right: githubTrigger.implicitWidth,
+                    bottom: notesDrawerTrigger.implicitHeight
+                },
+                geometry: Services.HomeOutput.outputs.map(s => ({
+                    name: s.name, x: s.x, y: s.y, width: s.width, height: s.height
+                }))
             })
         }
 
@@ -1729,6 +1738,12 @@ ShellRoot {
             const output = name === "auto" ? "" : name;
             if (!Services.HomeOutput.setPreferred(output))
                 return "Unknown or disconnected display: " + name;
+            return status();
+        }
+
+        function setEdgeMode(mode: string): string {
+            if (!Services.HomeOutput.setEdgeMode(mode))
+                return "Unknown edge mode: " + mode + " (original, comfortable, adaptive)";
             return status();
         }
 
