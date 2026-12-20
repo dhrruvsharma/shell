@@ -78,7 +78,7 @@ ShellRoot {
     // system tile: in minimal mode there's no bar to reach them from).
     function openFromEdgeLine(what) {
         if (what === "launcher") {
-            launcherWindow.open()
+            root.openLauncher("", false)
         } else if (what === "power") {
             if (!powerMenu.visible)
                 powerMenu.open()
@@ -121,6 +121,64 @@ ShellRoot {
             keybindsLoader.active = true
         if (!keybindsLoader.item.visible)
             keybindsLoader.item.open()
+    }
+
+    // Monitor-aware App Launcher (Omarchy test branch).
+    // Each connected output owns a lightweight LauncherWindow. Its scenes
+    // remain lazy, and at most one launcher is open. Never move a live
+    // launcher or the shared home window to another display.
+    property string launcherMonitorName: ""
+
+    function launcherFor(name) {
+        if (!name || !root.outputNamed(name))
+            return null;
+        for (const win of widgetPopupWindows.instances) {
+            if (win.modelData && win.modelData.name === name)
+                return win.launcherItem || null;
+        }
+        return null;
+    }
+
+    readonly property var activeLauncher: root.launcherFor(root.launcherMonitorName)
+    readonly property bool launcherOpen: root.activeLauncher !== null
+        && root.activeLauncher.isOpen
+
+    function launcherOn(name) {
+        return root.launcherOpen && root.launcherMonitorName === name;
+    }
+
+    readonly property bool launcherOutputGone: root.launcherMonitorName !== ""
+        && !root.outputNamed(root.launcherMonitorName)
+    onLauncherOutputGoneChanged: {
+        if (root.launcherOutputGone)
+            root.launcherMonitorName = "";
+    }
+
+    function closeLauncher() {
+        if (root.activeLauncher)
+            root.activeLauncher.close();
+    }
+
+    function openLauncher(monitorName, toggle) {
+        // The original edge and IPC entry points keep their home output.
+        // A bar click explicitly names its own output.
+        const name = monitorName || Services.HomeOutput.name;
+        const next = root.launcherFor(name);
+        if (!next)
+            return;
+        const current = root.activeLauncher;
+        if (next === current && next.isOpen && !next.closing) {
+            if (toggle)
+                next.close();
+            return;
+        }
+        root.closeBarPopups("launcher");
+        // Switching displays discards the old scene, not the new output's
+        // focus. Normal same-output closes retain the developer's animation.
+        if (current && current !== next && current.isOpen)
+            current.closed();
+        root.launcherMonitorName = name;
+        next.open();
     }
 
     // The customizer's book (SUPER+I; SUPER+B and the gear on the bar open
@@ -189,6 +247,7 @@ ShellRoot {
     }
 
     function prepareCustomizer(monitorName) {
+        root.closeLauncher();
         // Recover any orphaned open flag before processing another click.
         if (Services.Customizer.open
             && (!customizerLoader.item || !customizerLoader.item.visible
@@ -295,7 +354,7 @@ ShellRoot {
         || networkPanelLoader.active || weatherPanelLoader.active
         || (quickPaneLoader.item !== null && quickPaneLoader.item.visible)
     readonly property bool anyPanelUp: rootPanel.needed || root.barPopupOpen || root.popupContentsNeeded
-        || customizerLoader.active
+        || customizerLoader.active || root.launcherOpen
     onAnyPanelUpChanged: Services.Panorama.panelsUp = root.anyPanelUp
     readonly property bool widgetPopupsBusy: root.barPopupOpen || root.popupContentsNeeded
     onWidgetPopupsBusyChanged: {
@@ -342,8 +401,16 @@ ShellRoot {
 
     function openerAction(target, action, arg) {
         const want = isOpen => action === "toggle" ? !isOpen : action === "open"
+        if (target === "launcher") {
+            if (action === "close")
+                root.closeLauncher()
+            else
+                root.openLauncher(arg ? arg.monitorName : "", action === "toggle")
+            return
+        }
         if ((Services.Opening.popupTargets.includes(target) || Services.Opening.edgeTargets.includes(target))
             && want(root.openNow[target] === true)) {
+            root.closeLauncher()
             if (Services.Opening.popupTargets.includes(target)) {
                 root.selectPopupOutput(arg ? arg.monitorName : "");
                 if (target === "calendar")
@@ -351,12 +418,7 @@ ShellRoot {
             }
             root.closeBarPopups(target)
         }
-        if (target === "launcher") {
-            if (want(launcherWindow.isOpen && !launcherWindow.closing))
-                launcherWindow.open()
-            else
-                launcherWindow.close()
-        } else if (target === "notes") {
+        if (target === "notes") {
             if (want(notesLoader.item !== null && notesLoader.item.opened))
                 notesLoader.ensure().opened = true
             else if (notesLoader.item)
@@ -443,7 +505,7 @@ ShellRoot {
     // What's open, for Opening (a peek that closes some other way is over).
     readonly property var openNow: ({
         edgeBarPopup: root.edgeBarPopupOpen ? Services.EdgeLine.barPopup : "",
-        launcher: launcherWindow.isOpen && !launcherWindow.closing,
+        launcher: root.launcherOpen && !root.activeLauncher.closing,
         notes: notesLoader.item !== null && notesLoader.item.opened,
         github: ghPopout.opened,
         calendar: Services.CalendarState.open,
@@ -685,7 +747,6 @@ ShellRoot {
         WlrLayershell.namespace: "quickshell:panels"
         readonly property bool needed: ghPopout.visible
             || (notesLoader.item !== null && notesLoader.item.visible)
-            || launcherWindow.isOpen
             || wallpaperLoader.active
             || controlCenterLoader.active
             || chatLoader.active
@@ -715,8 +776,7 @@ ShellRoot {
         color: "transparent"
 
         // The panels you type in as they open, until they start to close.
-        readonly property bool typing: (launcherWindow.isOpen && !launcherWindow.closing)
-            || (wallpaperLoader.item !== null && wallpaperLoader.item.visible && !wallpaperLoader.item.closing)
+        readonly property bool typing: (wallpaperLoader.item !== null && wallpaperLoader.item.visible && !wallpaperLoader.item.closing)
             || (clipboardLoader.item !== null && clipboardLoader.item.visible)
             || (notepadLoader.item !== null && notepadLoader.item.visible)
             || (notesLoader.item !== null && notesLoader.item.opened)
@@ -879,10 +939,6 @@ ShellRoot {
                 sourceComponent: NotesDrawer {}
             }
 
-            LauncherWindow{
-                id: launcherWindow
-            }
-
             Loader {
                 id: wallpaperLoader
                 active: false
@@ -1020,9 +1076,6 @@ ShellRoot {
             Region {
                 item: ghPopout
             }
-            Region {
-                item: launcherWindow.isOpen ? launcherWindow : null
-            }
             Region{
                 item: wallpaperLoader.item && wallpaperLoader.item.visible ? wallpaperLoader.item : null
             }
@@ -1100,18 +1153,24 @@ ShellRoot {
             readonly property bool ownsPopup: root.popupOutput !== null && modelData
                 && root.popupOutput.name === modelData.name
             readonly property Item popupHost: host
+            readonly property alias launcherItem: monitorLauncher
+            readonly property bool homeLauncherUp: monitorLauncher.isOpen
+                && modelData && modelData.name === Services.HomeOutput.name
             readonly property bool ownsCustomizer: root.customizerHost === host
             readonly property bool bookVisible: ownsCustomizer && customizerLoader.item !== null
                 && customizerLoader.item.visible
             readonly property bool needed: root.barPopupOpen
                 || (ownsPopup && root.popupContentsNeeded)
                 || (ownsCustomizer && customizerLoader.active)
+                || monitorLauncher.isOpen
             readonly property real screenW: modelData ? modelData.width : 1
             readonly property real screenH: modelData ? modelData.height : 1
 
             WlrLayershell.namespace: "quickshell:panels"
             WlrLayershell.layer: WlrLayer.Top
-            WlrLayershell.keyboardFocus: ownsPopup && root.barPopupWantsKeyboard
+            WlrLayershell.keyboardFocus: monitorLauncher.isOpen && !monitorLauncher.closing
+                ? WlrKeyboardFocus.Exclusive
+                : ownsPopup && root.barPopupWantsKeyboard
                 ? WlrKeyboardFocus.Exclusive
                 : bookVisible && !root.barPopupOpen && Services.Compositor.focusNeedsClaim
                     ? WlrKeyboardFocus.Exclusive
@@ -1133,6 +1192,13 @@ ShellRoot {
                 id: host
                 width: popupWin.screenW
                 height: popupWin.screenH
+
+                LauncherWindow {
+                    id: monitorLauncher
+                    visible: isOpen
+                    z: 100
+                }
+
                 MouseArea {
                     id: otherOutputDismiss
                     anchors.fill: parent
@@ -1147,6 +1213,9 @@ ShellRoot {
                 }
             }
             mask: Region {
+                Region {
+                    item: monitorLauncher.isOpen ? monitorLauncher : null
+                }
                 Region {
                     item: popupWin.bookVisible ? customizerLoader.item : null
                 }
@@ -1180,6 +1249,29 @@ ShellRoot {
                     item: popupWin.ownsPopup && root.popupHost === host && updatesLoader.item
                         && updatesLoader.item.opened ? updatesLoader.item : null
                 }
+                // Only the home display has the original edge triggers.
+                // Keep their input strips reachable while its launcher is up.
+                Region {
+                    intersection: Intersection.Subtract
+                    x: (popupWin.screenW - notesDrawerTrigger.implicitWidth) / 2
+                    y: popupWin.screenH - notesDrawerTrigger.implicitHeight
+                    width: popupWin.homeLauncherUp ? notesDrawerTrigger.implicitWidth : 0
+                    height: notesDrawerTrigger.implicitHeight
+                }
+                Region {
+                    intersection: Intersection.Subtract
+                    x: popupWin.screenW - githubTrigger.implicitWidth
+                    y: popupWin.screenH - Services.BarLayout.reserveBottom - githubTrigger.implicitHeight
+                    width: popupWin.homeLauncherUp ? githubTrigger.implicitWidth : 0
+                    height: githubTrigger.implicitHeight
+                }
+                Region {
+                    intersection: Intersection.Subtract
+                    x: 0
+                    y: popupWin.screenH - Services.BarLayout.reserveBottom - launcherTrigger.implicitHeight
+                    width: popupWin.homeLauncherUp ? launcherTrigger.implicitWidth : 0
+                    height: launcherTrigger.implicitHeight
+                }
             }
         }
     }
@@ -1194,7 +1286,6 @@ ShellRoot {
     // A panel is up over the bar's part of the screen: the bar drops
     // beneath it, and so does the edge line (unless it's open).
     readonly property bool panelOver: (notesLoader.item !== null && notesLoader.item.opened)
-        || launcherWindow.isOpen
         || (Services.BarLayout.vertical && networkPanelLoader.item !== null && networkPanelLoader.item.visible)
         || (Services.BarLayout.vertical && weatherPanelLoader.item !== null && weatherPanelLoader.item.visible)
         || (Services.BarLayout.atRight && ghPopout.visible)
@@ -1219,7 +1310,7 @@ ShellRoot {
             Bar {
                 required property var modelData
                 outputScreen: modelData
-                coveredByPanel: root.panelOver
+                coveredByPanel: root.panelOver || root.launcherOn(modelData.name)
             }
         }
     }
@@ -1249,7 +1340,7 @@ ShellRoot {
             // shell panels it opens. Never follow individual widget clicks.
             screen: Services.HomeOutput.screen
             visible: Services.HomeOutput.screen !== null
-            covered: root.panelOver
+            covered: root.panelOver || root.launcherOn(Services.HomeOutput.name)
         }
     }
 
@@ -1624,7 +1715,10 @@ ShellRoot {
         target: "launcherWindow"
 
         function toggle() {
-            launcherWindow.toggle()
+            if (root.launcherOpen && !root.activeLauncher.closing)
+                root.closeLauncher()
+            else
+                root.openLauncher("", false)
         }
 
         // dial | trie | catalogue

@@ -32,11 +32,11 @@ QtObject {
     // has an entry in BarSettings.widgets (its file, and what the settings
     // panel calls it); hidden ones keep their place here.
     readonly property var knownIds: [
-        "workspaces", "cpu", "battery", "clock", "bluetooth",
+        "launcher", "workspaces", "cpu", "battery", "clock", "bluetooth",
         "network", "volume", "temp", "memory", "updates", "weather", "notifications", "settings", "power"
     ]
 
-    readonly property var defaultLeft: [["workspaces"], ["cpu"], ["battery"], ["clock"], ["bluetooth"]]
+    readonly property var defaultLeft: [["launcher"], ["workspaces"], ["cpu"], ["battery"], ["clock"], ["bluetooth"]]
     readonly property var defaultRight: [["updates"], ["network"], ["volume"], ["temp"], ["memory"], ["weather"], ["notifications"], ["settings"], ["power"]]
 
     property var left: root.defaultLeft
@@ -128,7 +128,7 @@ QtObject {
         for (var i = 0; i < root.knownIds.length; i++) {
             var id = root.knownIds[i]
             if (!seen[id]) {
-                if (id === "workspaces")
+                if (id === "workspaces" || id === "launcher")
                     cleanLeft.unshift([id])
                 else if (id === "notifications" || id === "weather") {
                     const index = cleanRight.findIndex(island =>

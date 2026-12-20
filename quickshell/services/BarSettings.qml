@@ -27,6 +27,7 @@ Singleton {
     // the media pill stays in the middle, the tray at the end, and the pet
     // walks in between. A new widget goes here and in BarLayout.knownIds.
     readonly property var widgets: [
+        { id: "launcher", name: "App Launcher", icon: "apps", description: "Open apps on this monitor", file: "components/AppLauncher.qml" },
         { id: "workspaces", name: "Workspaces", icon: "grid_view", description: "Switch workspaces and see running apps", file: "components/WorkspaceApps.qml" },
         { id: "clock", name: "Clock", icon: "schedule", description: "Date and time", file: "components/Clock.qml" },
         { id: "battery", name: "Battery", icon: "battery_5_bar", description: "Charge level", file: "components/Battery.qml" },
