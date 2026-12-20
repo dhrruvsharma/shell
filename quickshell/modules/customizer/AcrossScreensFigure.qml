@@ -23,7 +23,7 @@ Item {
     readonly property var triggers: [
         { name: "Launcher", edge: "Left", px: figure.home.edgeThickness("left", Services.BarLayout.atLeft && Services.BarLayout.shown) },
         { name: "GitHub", edge: "Right", px: figure.home.edgeThickness("right", Services.BarLayout.atRight && Services.BarLayout.shown) },
-        { name: "Notes", edge: "Bottom", px: figure.home.edgeThickness("bottom", Services.BarLayout.atBottom && Services.BarLayout.shown) }
+        { name: "Notepad", edge: "Bottom", px: figure.home.edgeThickness("bottom", Services.BarLayout.atBottom && Services.BarLayout.shown) }
     ]
 
     Item {

@@ -21,7 +21,6 @@ import qs.modules.workspacedisc
 import qs.modules.expose
 import qs.modules.cava
 import qs.aikira
-import qs.modules.notes
 import qs.modules.clipboard
 import qs.modules.notepad
 import qs.modules.ollama
@@ -59,6 +58,8 @@ ShellRoot {
         // DNS set from the edge line is kept an eye on (a notification if
         // it stops answering).
         Services.Dns.watch = false
+        // Isolated clipboard history (Omarchy test branch).
+        Services.ClipboardHistory.start()
     }
 
     // The control centre's ways into the other panels.
@@ -419,10 +420,16 @@ ShellRoot {
             root.closeBarPopups(target)
         }
         if (target === "notes") {
-            if (want(notesLoader.item !== null && notesLoader.item.opened))
-                notesLoader.ensure().opened = true
-            else if (notesLoader.item)
-                notesLoader.item.opened = false
+            // Notepad edge trigger (Omarchy test branch).
+            // Keep the saved "notes" opening preference; use the one
+            // existing Notepad instance, regardless of the entry point.
+            const isOpen = notepadLoader.item !== null && notepadLoader.item.visible
+            if (want(isOpen)) {
+                if (!isOpen)
+                    notepadLoader.ensure().open()
+            } else if (isOpen) {
+                notepadLoader.item.close()
+            }
         } else if (target === "github") {
             ghPopout.opened = want(ghPopout.opened)
         } else if (target === "calendar") {
@@ -506,7 +513,7 @@ ShellRoot {
     readonly property var openNow: ({
         edgeBarPopup: root.edgeBarPopupOpen ? Services.EdgeLine.barPopup : "",
         launcher: root.launcherOpen && !root.activeLauncher.closing,
-        notes: notesLoader.item !== null && notesLoader.item.opened,
+        notes: notepadLoader.item !== null && notepadLoader.item.visible,
         github: ghPopout.opened,
         calendar: Services.CalendarState.open,
         system: systemPanel.opened,
@@ -622,7 +629,7 @@ ShellRoot {
         visible: visBottom.visible
     }
     // Strips along the screen edges that open the launcher (the left edge),
-    // the notes drawer (the bottom edge) and the GitHub popout (the right
+    // the Notepad (the bottom edge) and the GitHub popout (the right
     // edge), on hover or on a click as services/Opening says. Each is a tiny
     // surface of its own, so the full-screen panel surface below can shrink
     // away while no panel is open. They stay on the screen's very edge,
@@ -670,7 +677,7 @@ ShellRoot {
     }
 
     EdgeTrigger {
-        id: notesDrawerTrigger
+        id: notepadTrigger
         target: "notes"
         anchors.bottom: true
         overBar: Services.BarLayout.atBottom && Services.BarLayout.shown
@@ -745,7 +752,6 @@ ShellRoot {
         // drawn growing out of the corner as the surface grows.
         WlrLayershell.namespace: "quickshell:panels"
         readonly property bool needed: ghPopout.visible
-            || (notesLoader.item !== null && notesLoader.item.visible)
             || wallpaperLoader.active
             || controlCenterLoader.active
             || chatLoader.active
@@ -778,7 +784,6 @@ ShellRoot {
         readonly property bool typing: (wallpaperLoader.item !== null && wallpaperLoader.item.visible && !wallpaperLoader.item.closing)
             || (clipboardLoader.item !== null && clipboardLoader.item.visible)
             || (notepadLoader.item !== null && notepadLoader.item.visible)
-            || (notesLoader.item !== null && notesLoader.item.opened)
             || (chatLoader.item !== null && chatLoader.item.visible)
             || (aikiraLoader.item !== null && aikiraLoader.item.visible)
             || (avatarLoader.item !== null && avatarLoader.item.visible)
@@ -925,18 +930,8 @@ ShellRoot {
                     rightMargin: Services.BarLayout.atRight ? 0 : Services.BarLayout.reserveRight
                 }
             }
-            LazyPanel {
-                id: notesLoader
-                // Not anchors.fill: a filling Loader resizes the drawer to the
-                // whole screen; this way it keeps its own 900×600 slide-up size.
-                // Framed, it comes up out of the frame's inner edge (over a
-                // bottom bar, as ever).
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: Services.BarLayout.atBottom ? 0 : Services.BarLayout.reserveBottom
-                anchors.horizontalCenter: parent.horizontalCenter
-                focus: true
-                sourceComponent: NotesDrawer {}
-            }
+            // The original NotesDrawer component is retained on disk;
+            // the bottom edge opens the existing Notepad instead.
 
             Loader {
                 id: wallpaperLoader
@@ -1067,9 +1062,6 @@ ShellRoot {
 
         mask: Region{
             Region{
-                item: notesLoader.item !== null && notesLoader.item.opened ? notesLoader.item : null
-            }
-            Region{
                 item: controlCenterLoader.item && controlCenterLoader.item.visible ? controlCenterLoader.item : null
             }
             Region {
@@ -1117,10 +1109,10 @@ ShellRoot {
             // The edge strips stay with their own surfaces below.
             Region {
                 intersection: Intersection.Subtract
-                x: (rootPanel.screenW - notesDrawerTrigger.implicitWidth) / 2
-                y: rootPanel.screenH - notesDrawerTrigger.implicitHeight
-                width: notesDrawerTrigger.implicitWidth
-                height: notesDrawerTrigger.implicitHeight
+                x: (rootPanel.screenW - notepadTrigger.implicitWidth) / 2
+                y: rootPanel.screenH - notepadTrigger.implicitHeight
+                width: notepadTrigger.implicitWidth
+                height: notepadTrigger.implicitHeight
             }
             Region {
                 intersection: Intersection.Subtract
@@ -1252,10 +1244,10 @@ ShellRoot {
                 // Keep their input strips reachable while its launcher is up.
                 Region {
                     intersection: Intersection.Subtract
-                    x: (popupWin.screenW - notesDrawerTrigger.implicitWidth) / 2
-                    y: popupWin.screenH - notesDrawerTrigger.implicitHeight
-                    width: popupWin.homeLauncherUp ? notesDrawerTrigger.implicitWidth : 0
-                    height: notesDrawerTrigger.implicitHeight
+                    x: (popupWin.screenW - notepadTrigger.implicitWidth) / 2
+                    y: popupWin.screenH - notepadTrigger.implicitHeight
+                    width: popupWin.homeLauncherUp ? notepadTrigger.implicitWidth : 0
+                    height: notepadTrigger.implicitHeight
                 }
                 Region {
                     intersection: Intersection.Subtract
@@ -1284,8 +1276,7 @@ ShellRoot {
     // it stands on the right, where they come out over the bar.
     // A panel is up over the bar's part of the screen: the bar drops
     // beneath it, and so does the edge line (unless it's open).
-    readonly property bool panelOver: (notesLoader.item !== null && notesLoader.item.opened)
-        || (Services.BarLayout.vertical && networkPanelLoader.item !== null && networkPanelLoader.item.visible)
+    readonly property bool panelOver: (Services.BarLayout.vertical && networkPanelLoader.item !== null && networkPanelLoader.item.visible)
         || (Services.BarLayout.vertical && weatherPanelLoader.item !== null && weatherPanelLoader.item.visible)
         || (Services.BarLayout.atRight && ghPopout.visible)
         || (wallpaperLoader.item !== null && wallpaperLoader.item.visible)
@@ -1726,7 +1717,7 @@ ShellRoot {
                 edgeThickness: {
                     left: launcherTrigger.implicitWidth,
                     right: githubTrigger.implicitWidth,
-                    bottom: notesDrawerTrigger.implicitHeight
+                    bottom: notepadTrigger.implicitHeight
                 },
                 geometry: Services.HomeOutput.outputs.map(s => ({
                     name: s.name, x: s.x, y: s.y, width: s.width, height: s.height
@@ -1838,6 +1829,27 @@ ShellRoot {
             if (clipboardLoader.item && !clipboardLoader.item.visible) {
                 closeClipboardTimer.start()
             }
+        }
+    }
+
+    // Isolated clipboard history (Omarchy test branch).
+    IpcHandler {
+        target: "clipboardHistory"
+
+        function status(): string {
+            return JSON.stringify({
+                isolatedRice: Services.ClipboardHistory.inRice,
+                enabled: Services.ClipboardHistory.historyEnabled,
+                collecting: Services.ClipboardHistory.collecting,
+                textWatcher: Services.ClipboardHistory.textRunning,
+                imageWatcher: Services.ClipboardHistory.imageRunning
+            });
+        }
+
+        function setEnabled(on: bool): string {
+            if (!Services.ClipboardHistory.setEnabled(on))
+                return "Clipboard capture is only managed in the isolated rice.";
+            return status();
         }
     }
 

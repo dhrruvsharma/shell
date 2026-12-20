@@ -8,7 +8,7 @@ import qs.services as Services
 
 // The plate for how things open: your screen, small, with the bar on its
 // edge and the places things open from marked and named round it (the
-// launcher's left edge, the notes' bottom edge, GitHub's right edge, the
+// launcher's left edge, the Notepad's bottom edge, GitHub's right edge, the
 // bar's widgets), each with how it opens. Pointing at one on the facing
 // page plays it: a pointer goes there and it opens, on hover or on a click.
 Item {
@@ -26,6 +26,9 @@ Item {
     readonly property real barT: 10
 
     function modeOf(t) {
+        // Notepad edge trigger (Omarchy test branch).
+        if (t === "notes" && Services.BarLayout.atBottom && Services.BarLayout.shown)
+            return "click";
         return Services.Opening.mode(t === "bar" ? "system" : t);
     }
 
@@ -179,9 +182,70 @@ Item {
                 border.color: BookStyle.accent
                 radius: 6
                 x: t === "launcher" ? -width * (1 - fig.shown) : t === "github" ? fig.sw - width * fig.shown : t === "notes" ? (fig.sw - width) / 2 : fig.sw * 0.3
-                y: t === "notes" ? fig.sh - height * fig.shown : t === "bar" ? (Services.BarLayout.atBottom ? fig.sh - fig.barT - height * fig.shown : fig.barT) : t === "launcher" ? fig.sh * 0.18 : fig.sh - height - (Services.BarLayout.atBottom ? fig.barT : 0)
-                width: t === "launcher" ? 120 : t === "notes" ? 900 * fig.k : t === "github" ? 850 * fig.k : 96
-                height: t === "launcher" ? fig.sh * 0.64 : t === "notes" ? 300 * fig.k : t === "github" ? 500 * fig.k : 70 * fig.shown
+                y: t === "notes" ? (fig.sh - height) / 2 : t === "bar" ? (Services.BarLayout.atBottom ? fig.sh - fig.barT - height * fig.shown : fig.barT) : t === "launcher" ? fig.sh * 0.18 : fig.sh - height - (Services.BarLayout.atBottom ? fig.barT : 0)
+                width: t === "launcher" ? 120 : t === "notes" ? 1040 * fig.k : t === "github" ? 850 * fig.k : 96
+                height: t === "launcher" ? fig.sh * 0.64 : t === "notes" ? 760 * fig.k : t === "github" ? 500 * fig.k : 70 * fig.shown
+                opacity: t === "notes" ? fig.shown : 1
+                scale: t === "notes" ? 0.94 + 0.06 * fig.shown : 1
+
+                // A schematic of the existing centred Notepad board.
+                Column {
+                    id: notepadPreview
+                    visible: opened.t === "notes"
+                    anchors.fill: parent
+                    anchors.margins: 9
+                    spacing: 6
+
+                    BookText {
+                        text: "Notepad"
+                        font.family: BookStyle.ui
+                        font.pixelSize: 11
+                        color: Colors.on_surface
+                        font.weight: Font.DemiBold
+                    }
+
+                    Rectangle {
+                        width: parent.width
+                        height: 11
+                        radius: 3
+                        color: Colors.surface_container_high
+                    }
+
+                    Row {
+                        width: parent.width
+                        spacing: 5
+
+                        Repeater {
+                            model: 3
+
+                            Rectangle {
+                                width: (notepadPreview.width - 10) / 3
+                                height: 52
+                                radius: 4
+                                color: Colors.surface_container_high
+                                border.width: 1
+                                border.color: Colors.withAlpha(Colors.on_surface, 0.12)
+
+                                Column {
+                                    anchors.fill: parent
+                                    anchors.margins: 6
+                                    spacing: 5
+
+                                    Repeater {
+                                        model: 3
+
+                                        Rectangle {
+                                            width: parent.width * 0.82
+                                            height: 2
+                                            radius: 1
+                                            color: Colors.withAlpha(Colors.on_surface, 0.38)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // A click lands.
@@ -259,7 +323,7 @@ Item {
     Callout {
         target: "notes"
         side: "bottom"
-        name: "The notes drawer"
+        name: "The Notepad"
         x: screen.x + fig.sw / 2 - width / 2
         y: screen.y + fig.sh + 26
         lineFromX: fig.sw / 2
@@ -399,12 +463,12 @@ Item {
         NumberAnimation { target: fig; property: "ripple"; from: 0; to: fig.clicks ? 1 : 0; duration: fig.clicks ? 380 : 1 }
         NumberAnimation { target: fig; property: "shown"; to: 1; duration: 320; easing.type: Easing.OutCubic }
         PauseAnimation { duration: 1100 }
-        // Away again: a peek closes behind it, a click's stays a moment more.
+        // Away again: a peek closes behind it; persistent panels stay, then the demonstration resets.
         ParallelAnimation {
             NumberAnimation { target: fig; property: "cx"; to: fig.sw * 0.5; duration: 600; easing.type: Easing.InOutCubic }
             NumberAnimation { target: fig; property: "cy"; to: fig.sh * 0.42; duration: 600; easing.type: Easing.InOutCubic }
         }
-        PauseAnimation { duration: fig.clicks || !Services.Opening.closeOnLeave ? 700 : Math.min(900, Services.Opening.closeDelay) }
+        PauseAnimation { duration: fig.pointing === "notes" || fig.pointing === "launcher" || fig.clicks || !Services.Opening.closeOnLeave ? 700 : Math.min(900, Services.Opening.closeDelay) }
         NumberAnimation { target: fig; property: "shown"; to: 0; duration: 260; easing.type: Easing.InCubic }
         NumberAnimation { target: fig; property: "pointer"; to: 0; duration: 200 }
         PauseAnimation { duration: 500 }

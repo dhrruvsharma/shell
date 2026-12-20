@@ -3,11 +3,13 @@ import QtQuick
 import qs.services as Services
 
 // Chapter I: how things open, on hover or on a click: the launcher, the
-// notes drawer and the GitHub/timer popout from the screen's edges, and the
+// Notepad and the GitHub/timer popout from the screen's edges, and the
 // panels of the bar's widgets; how long a widget waits under the pointer,
 // and whether what opened on hover closes again once the pointer leaves.
 Spread {
     id: spread
+
+    // Notepad edge trigger (Omarchy test branch).
 
     readonly property var op: Services.Opening
     readonly property var modes: [{ id: "hover", label: "Hover" }, { id: "click", label: "Click" }]
@@ -25,7 +27,7 @@ Spread {
         caption: ({
             launcher: "The launcher, from the left edge of the screen.",
             launcherStyle: "The launcher, from the left edge of the screen.",
-            notes: "The notes drawer, from the bottom edge.",
+            notes: "The Notepad, opened from the bottom edge.",
             github: "GitHub and the timer, from the right edge.",
             bar: "A panel from a widget on the bar.",
             barDelay: "A panel from a widget on the bar.",
@@ -42,7 +44,7 @@ Spread {
     Leaf {
         kicker: "§ 1"
         title: "Hover or click"
-        intro: "What opens as soon as the pointer reaches it, and what waits for a click. Anything that opened on hover is only a peek: it goes again once the pointer leaves it, unless you click into it."
+        intro: "What opens as soon as the pointer reaches it, and what waits for a click. Most panels opened on hover are peeks: they close when you leave them, unless you click into them. Launcher and Notepad stay open until dismissed."
         spacing: 20
 
         Entry {
@@ -74,8 +76,8 @@ Spread {
         Entry {
             width: parent.width
             key: "notes"
-            label: "The notes drawer"
-            note: "From the bottom edge." + spread.onBarNote("bottom")
+            label: "The Notepad"
+            note: "From the bottom edge. Stays open until dismissed." + spread.onBarNote("bottom")
 
             InkChoice {
                 options: spread.modes
@@ -132,7 +134,7 @@ Spread {
             width: parent.width
             key: "closeOnLeave"
             label: "Peeks close behind you"
-            note: "What opened on hover closes again once the pointer has left it and what opened it. A click inside keeps it."
+            note: "Hover peeks close when the pointer leaves; a click inside keeps them. This does not affect the launcher or Notepad."
 
             InkSwitch {
                 checked: spread.op.closeOnLeave
@@ -163,6 +165,20 @@ Spread {
             text: "As they were"
             quiet: true
             onClicked: spread.op.reset()
+        }
+
+        // Isolated clipboard history (Omarchy test branch).
+        Entry {
+            width: parent.width
+            label: "Clipboard history"
+            note: "Collect copied text and images while the rice is running. Copies marked sensitive are ignored, but not every app marks secrets. Turn off before copying unmarked secrets. Existing entries remain until cleared in Clipboard Manager."
+            dim: !Services.ClipboardHistory.inRice
+            enabled: Services.ClipboardHistory.inRice
+
+            InkSwitch {
+                checked: Services.ClipboardHistory.inRice && Services.ClipboardHistory.historyEnabled
+                onToggled: Services.ClipboardHistory.setEnabled(!Services.ClipboardHistory.historyEnabled)
+            }
         }
     }
 }

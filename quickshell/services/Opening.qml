@@ -5,7 +5,7 @@ import Quickshell
 import Quickshell.Io
 
 // How things open: on hover or on a click, set in the customizer's book.
-//   - the screen-edge strips: the launcher (left edge), the notes drawer
+//   - the screen-edge strips: the launcher (left edge), the Notepad
 //     (bottom) and the GitHub/timer popout (right);
 //   - the bar's widgets' panels: the calendar (clock), the system panel
 //     (CPU), the network panel (Wi-Fi, Bluetooth), the media panel (now
@@ -15,7 +15,7 @@ import Quickshell.Io
 // A panel opened by hover is a peek: it closes again a moment after the
 // pointer has left it and what opened it, unless it's been clicked into
 // (that keeps it, as a click on its widget does). The launcher, which takes
-// the whole screen, stays until it's closed. A bar widget waits
+// the whole screen, stays until it's closed, as does the Notepad. A bar widget waits
 // `barDelay` ms under the pointer first, so sweeping across the bar
 // doesn't open everything on the way.
 //
@@ -250,8 +250,11 @@ Singleton {
         // One peek at a time.
         if (root.peek && root.peek !== target && !root.pinned)
             root.requested(root.peek, "close", null);
-        if (target === "launcher") {
+        // Notepad edge trigger (Omarchy test branch).
+        // The launcher and Notepad stay open until explicitly dismissed.
+        if (target === "launcher" || target === "notes") {
             root.peek = "";
+            root.pinned = false;
         } else {
             root.peek = target;
             root.pinned = false;
