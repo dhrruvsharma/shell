@@ -718,39 +718,48 @@ Item {
             x: topBar.vertical && !petTrack.upward ? content.width : 0
             y: petTrack.upward ? content.height : 0
 
-            BarPet {
-                id: barPet
-
-                // Whether all of it is in a free stretch, not crossing an
-                // island (BarPet keeps 8 px clear of them).
-                readonly property bool clear: barPet.gaps.some(s => barPet.px >= s[0] + barPet.figW / 2 && barPet.px <= s[1] - barPet.figW / 2)
-
+            // Shared home output (Omarchy test branch).
+            // Create one companion, not just a hidden duplicate on other
+            // bars. Preserve instances used without a monitor (previews).
+            Loader {
                 anchors.fill: parent
-                reversed: petTrack.upward
-                // On one surface there's no container to hide it as it
-                // passes behind an island: it's ghosted there instead,
-                // unless held.
-                opacity: topBar.flat && barPet.placed && !barPet.clear && !barPet.dragging && !barPet.falling ? 0.22 : 1
+                active: !topBar.monitorName || topBar.monitorName === Services.HomeOutput.name
+                sourceComponent: Component {
+                    BarPet {
+                        id: barPet
 
-                Behavior on opacity {
-                    NumberAnimation {
-                        duration: 160
+                        // Whether all of it is in a free stretch, not crossing an
+                        // island (BarPet keeps 8 px clear of them).
+                        readonly property bool clear: barPet.gaps.some(s => barPet.px >= s[0] + barPet.figW / 2 && barPet.px <= s[1] - barPet.figW / 2)
+
+                        anchors.fill: parent
+                        reversed: petTrack.upward
+                        // On one surface there's no container to hide it as it
+                        // passes behind an island: it's ghosted there instead,
+                        // unless held.
+                        opacity: topBar.flat && barPet.placed && !barPet.clear && !barPet.dragging && !barPet.falling ? 0.22 : 1
+
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: 160
+                            }
+                        }
+
+                        gaps: {
+                            const pad = 8;
+                            const v = topBar.vertical;
+                            const l = (v ? leftRow.y + leftRow.height : leftRow.x + leftRow.width) + pad;
+                            const r = (v ? rightRow.y : rightRow.x) - pad;
+                            const m0 = (v ? mediaPill.y : mediaPill.x) - pad;
+                            const m1 = (v ? mediaPill.y + mediaPill.height : mediaPill.x + mediaPill.width) + pad;
+                            const spans = mediaPill.visible ? [[l, m0], [m1, r]] : [[l, r]];
+                            if (!petTrack.upward)
+                                return spans;
+                            // Up the bar, its x counts from the bottom.
+                            const n = petTrack.width;
+                            return spans.map(s => [n - s[1], n - s[0]]).reverse();
+                        }
                     }
-                }
-
-                gaps: {
-                    const pad = 8;
-                    const v = topBar.vertical;
-                    const l = (v ? leftRow.y + leftRow.height : leftRow.x + leftRow.width) + pad;
-                    const r = (v ? rightRow.y : rightRow.x) - pad;
-                    const m0 = (v ? mediaPill.y : mediaPill.x) - pad;
-                    const m1 = (v ? mediaPill.y + mediaPill.height : mediaPill.x + mediaPill.width) + pad;
-                    const spans = mediaPill.visible ? [[l, m0], [m1, r]] : [[l, r]];
-                    if (!petTrack.upward)
-                        return spans;
-                    // Up the bar, its x counts from the bottom.
-                    const n = petTrack.width;
-                    return spans.map(s => [n - s[1], n - s[0]]).reverse();
                 }
             }
         }

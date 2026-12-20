@@ -34,7 +34,7 @@ Spread {
             width: parent.width
             key: "enabled"
             label: "The edge line"
-            note: "Hidden, it takes minimal mode with it."
+            note: "One display only: the built-in screen when available, otherwise a connected display. It returns when the built-in screen comes back. Hidden, it takes minimal mode with it."
 
             InkSwitch {
                 checked: spread.line.enabled

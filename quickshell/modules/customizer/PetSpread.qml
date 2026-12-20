@@ -71,6 +71,7 @@ Spread {
             width: parent.width
             key: "shown"
             label: "On the bar"
+            note: "One bar only, on the Edge Line's home display: built-in when available, otherwise a connected display. Its shared panels open there too."
 
             InkSwitch {
                 checked: spread.pet.shown

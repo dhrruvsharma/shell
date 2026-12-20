@@ -132,8 +132,7 @@ ShellRoot {
     // Never fall back to a disconnected QsScreen retained by the old
     // shared panel. Resolve names against the current connected outputs.
     function defaultCustomizerOutput() {
-        return root.outputNamed(rootPanel.screen ? rootPanel.screen.name : "")
-            || Quickshell.screens[0] || null;
+        return Services.HomeOutput.screen;
     }
     readonly property var customizerOutput: root.outputNamed(root.customizerMonitorName)
         || root.defaultCustomizerOutput()
@@ -273,12 +272,12 @@ ShellRoot {
     }
 
     function selectPopupOutput(name) {
-        const screen = root.outputNamed(name) || rootPanel.screen || Quickshell.screens[0];
+        const screen = root.outputNamed(name) || Services.HomeOutput.screen;
         Services.Opening.popupMonitorName = screen ? screen.name : "";
     }
 
     readonly property var popupOutput: root.outputNamed(Services.Opening.popupMonitorName)
-        || rootPanel.screen || Quickshell.screens[0] || null
+        || Services.HomeOutput.screen
     property string calendarPopupMonitor: ""
     readonly property var popupHost: {
         const output = root.popupOutput;
@@ -508,7 +507,7 @@ ShellRoot {
     LazyLoader {
         active: Services.CalendarState.open || calendarLinger.running
         CalendarWindow {
-            screen: root.outputNamed(root.calendarPopupMonitor) || rootPanel.screen
+            screen: root.outputNamed(root.calendarPopupMonitor) || Services.HomeOutput.screen
         }
     }
     Timer {
@@ -666,6 +665,10 @@ ShellRoot {
 
     PanelWindow {
         id: rootPanel
+        // Shared home output (Omarchy test branch).
+        // Explicitly rebind when the internal output is removed or returns.
+        screen: Services.HomeOutput.screen
+        visible: Services.HomeOutput.screen !== null
 
         // Whether any panel is up (or on its way out). While none is, the
         // surface shrinks to a pixel in the corner rather than being unmapped
@@ -1237,8 +1240,10 @@ ShellRoot {
     LazyLoader {
         active: Services.EdgeLine.enabled
         EdgeLineWindow {
-            // Independent bar popups leave this persistent surface in place.
-            screen: rootPanel.screen
+            // One persistent line, on the same connected output as the
+            // shell panels it opens. Never follow individual widget clicks.
+            screen: Services.HomeOutput.screen
+            visible: Services.HomeOutput.screen !== null
             covered: root.panelOver
         }
     }
