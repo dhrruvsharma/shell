@@ -37,6 +37,7 @@ Item {
         wasteland: wastelandLayer,
         observatory: observatoryLayer,
         abyss: abyssLayer,
+        monsoon: monsoonLayer,
         devaloka: devalokaLayer,
         siege: siegeLayer,
         sekiro: sekiroLayer,
@@ -211,6 +212,16 @@ Item {
     Component {
         id: grimoireLayer
         GrimoireLayer {
+            boot: root.boot
+            now: clock.date
+            pxScale: root.pxScale
+        }
+    }
+
+    // Kerala Monsoon foundation (Omarchy test branch).
+    Component {
+        id: monsoonLayer
+        MonsoonLayer {
             boot: root.boot
             now: clock.date
             pxScale: root.pxScale

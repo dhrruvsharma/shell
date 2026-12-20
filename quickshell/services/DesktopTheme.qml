@@ -65,6 +65,28 @@ Singleton {
                 { icon: "timer", text: "Stage clock with a day-progress meter" }
             ]
         },
+        // Kerala Monsoon foundation (Omarchy test branch).
+        {
+            id: "monsoon",
+            name: "Kerala — Monsoon",
+            tagline: "Rain-washed glass and tropical mist",
+            icon: "rainy",
+            // Until its own lock surface is ready, retain the selected lock.
+            lockTheme: "",
+            description: "The stillness of Kerala after rain: translucent leaf-green water beads, soft mist and reflected amber light over your wallpaper. Gentle capsule-shaped tags; a fully curated Monsoon palette is available in Theme mode. The first edition uses the existing launcher and lock surfaces.",
+            hypr: { rounding: 16, range: 24, power: 3, glow: "primary", glowAlpha: "38", inactive: "00000044" },
+            bar: { shape: "pill", font: "Noto Sans", weight: Font.Medium, sizeDelta: 0, letterSpacing: 0.2, border: 1, borderRole: "primary", borderAlpha: 0.34 },
+            effects: {
+                subtle: "Static rain-glass desktop layer; a dedicated screen shader is not installed yet.",
+                strong: "Static rain-glass desktop layer; a dedicated screen shader is not installed yet."
+            },
+            changes: [
+                { icon: "rounded_corner", text: "Soft window corners and a gentle accent glow where compositor management is enabled" },
+                { icon: "water_drop", text: "Still water beads and mist over your chosen wallpaper" },
+                { icon: "view_agenda", text: "Rounded capsule tags with a fine reflective-colour border" },
+                { icon: "palette", text: "Monsoon forest, mist and brass palette in Theme mode; wallpaper accents in Hybrid" }
+            ]
+        },
         {
             id: "terminal",
             name: "Mainframe",
