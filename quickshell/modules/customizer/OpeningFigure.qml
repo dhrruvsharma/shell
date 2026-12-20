@@ -8,7 +8,7 @@ import qs.services as Services
 
 // The plate for how things open: your screen, small, with the bar on its
 // edge and the places things open from marked and named round it (the
-// launcher's left edge, the Notepad's bottom edge, GitHub's right edge, the
+// launcher's left edge, the Notepad's bottom edge, the selected right-edge action, the
 // bar's widgets), each with how it opens. Pointing at one on the facing
 // page plays it: a pointer goes there and it opens, on hover or on a click.
 Item {
@@ -24,10 +24,15 @@ Item {
     readonly property real sy: 64
     readonly property string edge: Services.BarLayout.edge
     readonly property real barT: 10
+    // Configurable right-edge action (Omarchy test branch).
+    readonly property bool rightEnabled: Services.Opening.rightAction !== "disabled"
+    readonly property string rightAction: Services.Opening.rightAction
 
     function modeOf(t) {
         // Notepad edge trigger (Omarchy test branch).
-        if (t === "notes" && Services.BarLayout.atBottom && Services.BarLayout.shown)
+        if (Services.BarLayout.shown && ((t === "notes" && Services.BarLayout.atBottom)
+                || (t === "github" && Services.BarLayout.atRight)
+                || (t === "launcher" && Services.BarLayout.atLeft)))
             return "click";
         return Services.Opening.mode(t === "bar" ? "system" : t);
     }
@@ -162,6 +167,7 @@ Item {
                 Rectangle {
                     required property string modelData
                     readonly property bool lit: fig.pointing === modelData
+                    visible: modelData !== "github" || fig.rightEnabled
                     readonly property real len: ({ launcher: 600, notes: 900, github: 500 })[modelData] * fig.k
                     readonly property real foot: Services.BarLayout.atBottom ? fig.barT : 0
                     x: modelData === "launcher" ? 0 : modelData === "github" ? fig.sw - 4 : (fig.sw - len) / 2
@@ -177,6 +183,7 @@ Item {
                 id: opened
                 readonly property string t: fig.pointing
                 visible: fig.shown > 0.01 && fig.pointing !== ""
+                    && (t !== "github" || fig.rightEnabled)
                 color: Colors.withAlpha(Colors.surface_container, 0.92)
                 border.width: 1
                 border.color: BookStyle.accent
@@ -187,6 +194,17 @@ Item {
                 height: t === "launcher" ? fig.sh * 0.64 : t === "notes" ? 760 * fig.k : t === "github" ? 500 * fig.k : 70 * fig.shown
                 opacity: t === "notes" ? fig.shown : 1
                 scale: t === "notes" ? 0.94 + 0.06 * fig.shown : 1
+
+                BookText {
+                    visible: opened.t === "github"
+                    anchors.centerIn: parent
+                    width: opened.width - 12
+                    text: Services.Opening.rightActionLabel
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 11
+                    color: Colors.on_surface
+                }
 
                 // A schematic of the existing centred Notepad board.
                 Column {
@@ -312,7 +330,7 @@ Item {
     Callout {
         target: "github"
         side: "right"
-        name: "GitHub, timer"
+        name: Services.Opening.rightActionLabel
         x: screen.x + fig.sw + 14
         y: screen.y + fig.sh * 0.55
         width: fig.sx - 14
@@ -390,6 +408,8 @@ Item {
                 id: nameText
                 anchors.right: callout.alignRight ? parent.right : undefined
                 text: callout.name
+                width: callout.target === "github" ? Math.max(1, callout.width) : implicitWidth
+                wrapMode: Text.WordWrap
                 font.family: BookStyle.ui
                 font.pixelSize: 13
                 font.weight: Font.DemiBold
@@ -399,6 +419,7 @@ Item {
 
             Row {
                 id: how
+                visible: callout.target !== "github" || fig.rightEnabled
                 anchors.right: callout.alignRight ? parent.right : undefined
                 spacing: 4
 
@@ -431,13 +452,14 @@ Item {
     property bool clicks: false
 
     onPointingChanged: fig.play()
+    onRightActionChanged: if (fig.pointing === "github") Qt.callLater(() => fig.play())
     Component.onCompleted: fig.play()
 
     function play() {
         demo.stop();
         fig.shown = 0;
         fig.ripple = 0;
-        if (!fig.pointing) {
+        if (!fig.pointing || (fig.pointing === "github" && !fig.rightEnabled)) {
             fig.pointer = 0;
             return;
         }
@@ -468,7 +490,7 @@ Item {
             NumberAnimation { target: fig; property: "cx"; to: fig.sw * 0.5; duration: 600; easing.type: Easing.InOutCubic }
             NumberAnimation { target: fig; property: "cy"; to: fig.sh * 0.42; duration: 600; easing.type: Easing.InOutCubic }
         }
-        PauseAnimation { duration: fig.pointing === "notes" || fig.pointing === "launcher" || fig.clicks || !Services.Opening.closeOnLeave ? 700 : Math.min(900, Services.Opening.closeDelay) }
+        PauseAnimation { duration: fig.pointing === "notes" || fig.pointing === "launcher" || (fig.pointing === "github" && fig.rightAction !== "github") || fig.clicks || !Services.Opening.closeOnLeave ? 700 : Math.min(900, Services.Opening.closeDelay) }
         NumberAnimation { target: fig; property: "shown"; to: 0; duration: 260; easing.type: Easing.InCubic }
         NumberAnimation { target: fig; property: "pointer"; to: 0; duration: 200 }
         PauseAnimation { duration: 500 }

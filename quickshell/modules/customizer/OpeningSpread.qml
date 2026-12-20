@@ -3,13 +3,14 @@ import QtQuick
 import qs.services as Services
 
 // Chapter I: how things open, on hover or on a click: the launcher, the
-// Notepad and the GitHub/timer popout from the screen's edges, and the
+// Notepad and configurable right-edge action from the screen's edges, and the
 // panels of the bar's widgets; how long a widget waits under the pointer,
 // and whether what opened on hover closes again once the pointer leaves.
 Spread {
     id: spread
 
     // Notepad edge trigger (Omarchy test branch).
+    // Configurable right-edge action (Omarchy test branch).
 
     readonly property var op: Services.Opening
     readonly property var modes: [{ id: "hover", label: "Hover" }, { id: "click", label: "Click" }]
@@ -28,7 +29,8 @@ Spread {
             launcher: "The launcher, from the left edge of the screen.",
             launcherStyle: "The launcher, from the left edge of the screen.",
             notes: "The Notepad, opened from the bottom edge.",
-            github: "GitHub and the timer, from the right edge.",
+            github: spread.op.rightAction === "disabled" ? "The right edge is disabled." : spread.op.rightActionLabel + ", from the right edge.",
+            rightAction: spread.op.rightAction === "disabled" ? "The right edge is disabled." : spread.op.rightActionLabel + ", from the right edge.",
             bar: "A panel from a widget on the bar.",
             barDelay: "A panel from a widget on the bar.",
             closeOnLeave: "A peek closes behind the pointer.",
@@ -37,14 +39,14 @@ Spread {
 
         OpeningFigure {
             anchors.fill: parent
-            pointing: ["barDelay", "closeOnLeave", "closeDelay"].includes(spread.focusKey) ? "bar" : spread.focusKey === "launcherStyle" ? "launcher" : spread.focusKey
+            pointing: ["barDelay", "closeOnLeave", "closeDelay"].includes(spread.focusKey) ? "bar" : spread.focusKey === "launcherStyle" ? "launcher" : spread.focusKey === "rightAction" ? "github" : spread.focusKey
         }
     }
 
     Leaf {
         kicker: "§ 1"
         title: "Hover or click"
-        intro: "What opens as soon as the pointer reaches it, and what waits for a click. Most panels opened on hover are peeks: they close when you leave them, unless you click into them. Launcher and Notepad stay open until dismissed."
+        intro: "What opens as soon as the pointer reaches it, and what waits for a click. Most panels opened on hover are peeks: they close when you leave them, unless you click into them. Launcher, Notepad and the alternative right-edge panels stay open until dismissed. In multi-monitor setups, Click may be more reliable than Hover on shared screen edges, as the pointer can easily cross into an adjacent display."
         spacing: 20
 
         Entry {
@@ -88,9 +90,39 @@ Spread {
 
         Entry {
             width: parent.width
+            key: "rightAction"
+            label: "Right-edge action"
+            note: "Choose what opens from the lower right edge on the home display."
+            stacked: true
+
+            Flow {
+                width: parent.width
+                spacing: 16
+
+                Repeater {
+                    model: spread.op.rightActions
+
+                    InkChoice {
+                        required property var modelData
+                        width: implicitWidth
+                        options: [modelData]
+                        current: spread.op.rightAction
+                        spacing: 0
+                        onChosen: id => spread.op.setRightAction(id)
+                    }
+                }
+            }
+        }
+
+        Entry {
+            width: parent.width
             key: "github"
-            label: "GitHub and the timer"
-            note: "From the lower part of the right edge." + spread.onBarNote("right")
+            label: "Right-edge activation"
+            note: spread.op.rightAction === "disabled" ? "No trigger while disabled."
+                : (spread.op.rightAction === "github" ? "GitHub retains its original hover peek."
+                    : "This panel stays open until dismissed.") + spread.onBarNote("right")
+            enabled: spread.op.rightAction !== "disabled"
+            dim: spread.op.rightAction === "disabled"
 
             InkChoice {
                 options: spread.modes
@@ -134,7 +166,7 @@ Spread {
             width: parent.width
             key: "closeOnLeave"
             label: "Peeks close behind you"
-            note: "Hover peeks close when the pointer leaves; a click inside keeps them. This does not affect the launcher or Notepad."
+            note: "Hover peeks close when the pointer leaves; a click inside keeps them. This does not affect the launcher, Notepad or alternative right-edge panels."
 
             InkSwitch {
                 checked: spread.op.closeOnLeave

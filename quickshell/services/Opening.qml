@@ -6,7 +6,7 @@ import Quickshell.Io
 
 // How things open: on hover or on a click, set in the customizer's book.
 //   - the screen-edge strips: the launcher (left edge), the Notepad
-//     (bottom) and the GitHub/timer popout (right);
+//     (bottom) and the selected right-edge action;
 //   - the bar's widgets' panels: the calendar (clock), the system panel
 //     (CPU), the network panel (Wi-Fi, Bluetooth), the media panel (now
 //     playing) and the updates panel. The gear and the memory widget open
@@ -81,6 +81,35 @@ Singleton {
     readonly property alias launcher: adapter.launcher
     readonly property alias notes: adapter.notes
     readonly property alias github: adapter.github
+
+    // Configurable right-edge action (Omarchy test branch).
+    // Keep the historical "github" target and mode for existing settings.
+    readonly property var rightActions: [
+        { id: "github", label: "GitHub & Timer" },
+        { id: "clipboard", label: "Clipboard Manager" },
+        { id: "notifications", label: "Notification Centre" },
+        { id: "controlCenter", label: "Control Centre" },
+        { id: "disabled", label: "Disabled" }
+    ]
+    readonly property string rightAction: root.rightActions.some(a => a.id === adapter.rightAction)
+        ? adapter.rightAction : "github"
+    readonly property string rightActionLabel: (root.rightActions.find(a => a.id === root.rightAction)?.label ?? "GitHub & Timer")
+
+    function setRightAction(id) {
+        if (root.rightActions.some(a => a.id === id))
+            adapter.rightAction = id;
+    }
+
+    onRightActionChanged: {
+        // Never let a GitHub peek's leave timer dismiss its replacement.
+        if (root.peek === "github") {
+            root.peek = "";
+            root.pinned = false;
+            leaveTimer.stop();
+        }
+        if (root._trigger && root._trigger.github)
+            root._trigger = root._set(root._trigger, "github", false);
+    }
     readonly property alias bar: adapter.bar
     readonly property int barDelay: Math.max(0, Math.min(1500, adapter.barDelay))
     readonly property alias closeOnLeave: adapter.closeOnLeave
@@ -128,6 +157,7 @@ Singleton {
         adapter.launcher = "hover";
         adapter.notes = "click";
         adapter.github = "hover";
+        root.setRightAction("github");
         adapter.bar = "click";
         adapter.barDelay = 300;
         adapter.closeOnLeave = true;
@@ -165,6 +195,8 @@ Singleton {
 
     // The pointer reached a trigger (an edge strip or a bar widget).
     function entered(target, arg, monitorName) {
+        if (target === "github" && root.rightAction === "disabled")
+            return;
         arg = root._barArg(target, arg, monitorName);
         root._trigger = root._set(root._trigger, root._triggerKey(target, monitorName), true);
         leaveTimer.stop();
@@ -191,6 +223,8 @@ Singleton {
     }
 
     function clicked(target, arg, monitorName) {
+        if (target === "github" && root.rightAction === "disabled")
+            return;
         arg = root._barArg(target, arg, monitorName);
         dwell.stop();
         root._waiting = "";
@@ -240,6 +274,8 @@ Singleton {
     }
 
     function _peekAt(target, arg) {
+        if (target === "github" && root.rightAction === "disabled")
+            return;
         if (root.isOpen(target)) {
             // Do not relocate a clicked/pinned panel merely by hovering.
             if (!root._differentMonitor(target, arg) || root.peek !== target || root.pinned)
@@ -251,8 +287,10 @@ Singleton {
         if (root.peek && root.peek !== target && !root.pinned)
             root.requested(root.peek, "close", null);
         // Notepad edge trigger (Omarchy test branch).
-        // The launcher and Notepad stay open until explicitly dismissed.
-        if (target === "launcher" || target === "notes") {
+        // The launcher, Notepad and alternative right-edge panels stay
+        // open until explicitly dismissed. GitHub retains its original peek.
+        if (target === "launcher" || target === "notes"
+                || (target === "github" && root.rightAction !== "github")) {
             root.peek = "";
             root.pinned = false;
         } else {
@@ -319,6 +357,7 @@ Singleton {
             property string launcher: "hover"
             property string notes: "click"
             property string github: "hover"
+            property string rightAction: "github"
             property string bar: "click"
             property int barDelay: 300
             property bool closeOnLeave: true

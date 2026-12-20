@@ -400,8 +400,72 @@ ShellRoot {
         root.closeBarPopups("");
     }
 
+    // Configurable right-edge action (Omarchy test branch).
+    // All of these use their existing instances, not new panel windows.
+    // The notifications panel is monitor-aware, but this edge belongs to home.
+    function rightEdgeOpen(which) {
+        if (which === "github")
+            return ghPopout.opened;
+        if (which === "clipboard")
+            return clipboardLoader.item !== null && clipboardLoader.item.visible;
+        if (which === "controlCenter")
+            return controlCenterLoader.item !== null && controlCenterLoader.item.opened;
+        if (which === "notifications")
+            return quickPaneLoader.item !== null && quickPaneLoader.item.opened
+                && quickPaneLoader.item.paneId === "notifications"
+                && Services.Opening.popupMonitorName === Services.HomeOutput.name;
+        return false;
+    }
+
+    function openRightEdge(action) {
+        const which = Services.Opening.rightAction;
+        if (which === "disabled" || !Services.HomeOutput.screen)
+            return;
+        const isOpen = root.rightEdgeOpen(which);
+        const want = action === "toggle" ? !isOpen : action === "open";
+        if (which === "notifications") {
+            // Use the regular notification routing and dismissal logic.
+            // A popup on another monitor moves home, rather than closing.
+            if (want || isOpen)
+                root.openerAction("notifications", want ? "open" : "close",
+                    { monitorName: Services.HomeOutput.name });
+            return;
+        }
+        if (want) {
+            root.closeLauncher();
+            root.closeBarPopups("github");
+        }
+        if (which === "github") {
+            ghPopout.opened = want;
+        } else if (which === "clipboard") {
+            if (want) {
+                closeClipboardTimer.stop();
+                if (!clipboardLoader.active)
+                    clipboardLoader.active = true;
+                if (clipboardLoader.item && !clipboardLoader.item.visible)
+                    clipboardLoader.item.open();
+            } else if (isOpen) {
+                clipboardLoader.item.close();
+            }
+        } else if (which === "controlCenter") {
+            if (want) {
+                closeControlCenterTimer.stop();
+                if (!controlCenterLoader.active)
+                    controlCenterLoader.active = true;
+                if (controlCenterLoader.item)
+                    controlCenterLoader.item.opened = true;
+            } else if (isOpen) {
+                controlCenterLoader.item.opened = false;
+            }
+        }
+    }
+
     function openerAction(target, action, arg) {
         const want = isOpen => action === "toggle" ? !isOpen : action === "open"
+        if (target === "github") {
+            root.openRightEdge(action)
+            return
+        }
         if (target === "launcher") {
             if (action === "close")
                 root.closeLauncher()
@@ -430,8 +494,6 @@ ShellRoot {
             } else if (isOpen) {
                 notepadLoader.item.close()
             }
-        } else if (target === "github") {
-            ghPopout.opened = want(ghPopout.opened)
         } else if (target === "calendar") {
             if (!want(Services.CalendarState.open))
                 Services.CalendarState.close()
@@ -507,6 +569,12 @@ ShellRoot {
         function onRequested(target, action, arg) {
             root.openerAction(target, action, arg)
         }
+        function onRightActionChanged() {
+            // The old GitHub-only panel must not linger when replaced.
+            // Leave independent clipboard/control/notification openings alone.
+            if (Services.Opening.rightAction !== "github" && ghPopout && ghPopout.opened)
+                ghPopout.opened = false
+        }
     }
 
     // What's open, for Opening (a peek that closes some other way is over).
@@ -514,7 +582,7 @@ ShellRoot {
         edgeBarPopup: root.edgeBarPopupOpen ? Services.EdgeLine.barPopup : "",
         launcher: root.launcherOpen && !root.activeLauncher.closing,
         notes: notepadLoader.item !== null && notepadLoader.item.visible,
-        github: ghPopout.opened,
+        github: root.rightEdgeOpen(Services.Opening.rightAction),
         calendar: Services.CalendarState.open,
         system: systemPanel.opened,
         network: networkPanelLoader.item !== null && networkPanelLoader.item.opened && networkPanelLoader.item.currentTab === 0,
@@ -689,11 +757,14 @@ ShellRoot {
     EdgeTrigger {
         id: githubTrigger
         target: "github"
+        visible: Services.HomeOutput.screen !== null && Services.Opening.rightAction !== "disabled"
         anchors.right: true
         anchors.bottom: true
         margins.bottom: Services.BarLayout.reserveBottom
         overBar: Services.BarLayout.atRight && Services.BarLayout.shown
-        implicitWidth: Services.HomeOutput.edgeThickness("right", overBar)
+        // Also removes this strip's subtraction from the panel input masks.
+        implicitWidth: Services.Opening.rightAction === "disabled" ? 0
+            : Services.HomeOutput.edgeThickness("right", overBar)
         implicitHeight: 500
     }
 
