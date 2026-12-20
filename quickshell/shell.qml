@@ -574,6 +574,11 @@ ShellRoot {
     component EdgeTrigger: PanelWindow {
         id: trigger
 
+        // The edge strips must share the home display of their panels.
+        // Do not keep the implicit output when the monitor is removed.
+        screen: Services.HomeOutput.screen
+        visible: Services.HomeOutput.screen !== null
+
         // What it opens (an Opening target); over the bar it opens on a
         // click either way.
         property string target: ""
