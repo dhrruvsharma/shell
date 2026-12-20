@@ -150,60 +150,74 @@ Spread {
             width: parent.width
         }
 
-        Column {
+        // Across Screens chapter (Omarchy test branch).
+        Flickable {
+            id: tocFlick
             anchors.top: headRule.bottom
             anchors.topMargin: 14
+            anchors.bottom: tocFooter.top
+            anchors.bottomMargin: 12
             width: parent.width
-            // closer set past nine chapters, to clear the note at the foot
-            spacing: BookContents.chapters.length > 9 ? 2 : 3
+            contentWidth: width
+            contentHeight: tocColumn.implicitHeight
+            interactive: contentHeight > height
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
 
-            Repeater {
-                model: BookContents.chapters
+            Column {
+                id: tocColumn
+                width: tocFlick.width
+                spacing: BookContents.chapters.length > 9 ? 2 : 3
 
-                Column {
-                    id: chapterBlock
+                Repeater {
+                    model: BookContents.chapters
 
-                    required property var modelData
-                    readonly property var sections: BookContents.spreads.map((s, i) => ({ s: s, i: i })).filter(e => e.s.chapter === chapterBlock.modelData.n)
+                    Column {
+                        id: chapterBlock
 
-                    width: parent.width
-                    spacing: 1
+                        required property var modelData
+                        readonly property var sections: BookContents.spreads.map((s, i) => ({ s: s, i: i })).filter(e => e.s.chapter === chapterBlock.modelData.n)
 
-                    Line {
                         width: parent.width
-                        numeral: BookStyle.roman(chapterBlock.modelData.n).toUpperCase()
-                        title: chapterBlock.modelData.title
-                        page: BookContents.pageOf(chapterBlock.sections[0].i)
-                        target: chapterBlock.sections[0].i
-                        major: true
-                    }
-
-                    Repeater {
-                        model: chapterBlock.sections
+                        spacing: 1
 
                         Line {
-                            required property var modelData
-                            width: chapterBlock.width
-                            title: modelData.s.section
-                            page: BookContents.pageOf(modelData.i) + 1
-                            target: modelData.i
-                            major: false
+                            width: parent.width
+                            numeral: BookStyle.roman(chapterBlock.modelData.n).toUpperCase()
+                            title: chapterBlock.modelData.title + (chapterBlock.modelData.disabled ? " (disabled)" : "")
+                            page: BookContents.pageOf(chapterBlock.sections[0].i)
+                            target: chapterBlock.sections[0].i
+                            major: true
                         }
-                    }
 
-                    Item {
-                        width: 1
-                        height: BookContents.chapters.length > 9 ? 0 : 4
+                        Repeater {
+                            model: chapterBlock.sections
+
+                            Line {
+                                required property var modelData
+                                width: chapterBlock.width
+                                title: modelData.s.section
+                                page: BookContents.pageOf(modelData.i) + 1
+                                target: modelData.i
+                                major: false
+                            }
+                        }
+
+                        Item {
+                            width: 1
+                            height: BookContents.chapters.length > 9 ? 0 : 4
+                        }
                     }
                 }
             }
         }
 
         BookText {
+            id: tocFooter
             anchors.bottom: parent.bottom
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
-            text: "Turn a page at its lower corner, or by the tabs on the book's edges. The ribbon brings you back here. ← → turn pages, 1–9 and 0 open a chapter, Esc closes."
+            text: "Turn a page at its lower corner, or by the tabs on the book's edges. The ribbon brings you back here. ← → turn pages, 1–9 and 0 open chapters I–X, Esc closes. Further chapters are reached by their tabs or contents."
             wrapMode: Text.WordWrap
             font.italic: true
             font.pixelSize: BookStyle.bodySize - 2
@@ -222,7 +236,7 @@ Spread {
         property int target: 0
         property bool major: false
 
-        height: line.major ? 27 : 21
+        height: BookContents.chapters.length > 10 ? (line.major ? 24 : 19) : (line.major ? 27 : 21)
 
         Row {
             id: lead

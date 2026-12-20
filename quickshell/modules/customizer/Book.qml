@@ -62,7 +62,8 @@ Item {
         pet: petC,
         edgeline: edgelineC,
         edgeTabs: edgeTabsC,
-        panorama: panoramaC
+        panorama: panoramaC,
+        screens: screensC
     })
 
     Component { id: contentsC; ContentsSpread {} }
@@ -82,6 +83,7 @@ Item {
     Component { id: edgelineC; EdgeLineSpread {} }
     Component { id: edgeTabsC; EdgeTabsSpread {} }
     Component { id: panoramaC; PanoramaSpread {} }
+    Component { id: screensC; AcrossScreensSpread {} }
 
     // Two slots: the open spread, and the one being turned to.
     property Loader front: slotA
@@ -488,10 +490,12 @@ Item {
             visible: !book.shut
             opacity: book.openness
             // 90 apart, closer when more chapters wouldn't fit the page
-            y: 64 + tab.index * Math.min(90, (book.pageH - 64 - 84) / Math.max(1, BookContents.chapters.length - 1))
+            // Across Screens chapter (Omarchy test branch).
+            readonly property real tabPitch: Math.min(90, (book.pageH - 64 - 84) / Math.max(1, BookContents.chapters.length - 1))
+            y: 64 + tab.index * tab.tabPitch
             x: tab.passed ? -book.board - tab.reach : book.pageW * 2 + book.board + tab.reach - width
             width: 76
-            height: 78
+            height: Math.min(78, tab.tabPitch - 2)
             z: tab.passed ? -1 : -1
 
             Behavior on x {
@@ -547,7 +551,7 @@ Item {
                 Text {
                     id: tipText
                     anchors.centerIn: parent
-                    text: tab.modelData.title
+                    text: tab.modelData.title + (tab.modelData.disabled ? " (disabled)" : "")
                     font.family: BookStyle.ui
                     font.pixelSize: 13
                     color: BookStyle.coverInk

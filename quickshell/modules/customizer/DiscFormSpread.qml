@@ -5,6 +5,7 @@ import qs.services as Services
 
 // Chapter III, § 2: the disc's corner, its look, its size, how far it
 // peeks out, and how many chambers it has.
+// Workspace Disc retained as a read-only illustration (Omarchy test branch).
 Spread {
     id: spread
 
@@ -12,6 +13,7 @@ Spread {
     readonly property var cornerNames: ({ topLeft: "Top left", topRight: "Top right", bottomLeft: "Bottom left", bottomRight: "Bottom right" })
 
     leftContent: Plate {
+        enabled: false
         chapter: 3
         title: "The Workspace Disc"
         opening: false
@@ -91,10 +93,12 @@ Spread {
     Leaf {
         kicker: "§ 2"
         title: "Its form and place"
-        intro: "Where it keeps, what it's made of, and how big. You can also drag the disc itself into another corner."
+        intro: "The original Workspace Disc is preserved in this edition but is currently disabled in favour of the bar-integrated workspace switcher. Where it keeps, what it's made of, and how big. You can also drag the disc itself into another corner."
         spacing: 18
 
         Entry {
+            enabled: false
+            dim: true
             width: parent.width
             key: "corner"
             label: "Its corner"
@@ -109,6 +113,8 @@ Spread {
         }
 
         Entry {
+            enabled: false
+            dim: true
             width: parent.width
             key: "skin"
             label: "Its look"
@@ -121,6 +127,8 @@ Spread {
         }
 
         Entry {
+            enabled: false
+            dim: true
             width: parent.width
             key: "size"
             label: "Size"
@@ -139,6 +147,8 @@ Spread {
         }
 
         Entry {
+            enabled: false
+            dim: true
             width: parent.width
             key: "peek"
             label: "Peeks out by"
@@ -157,6 +167,8 @@ Spread {
         }
 
         Entry {
+            enabled: false
+            dim: true
             width: parent.width
             key: "chambers"
             label: "Chambers"
@@ -171,11 +183,12 @@ Spread {
         }
 
         Entry {
+            enabled: false
+            dim: true
             width: parent.width
             key: "count"
             label: "How many"
             controlWidth: 290
-            dim: spread.wd.expressive
 
             InkSlider {
                 from: 3
@@ -187,11 +200,12 @@ Spread {
         }
 
         Entry {
+            enabled: false
+            dim: true
             width: parent.width
             key: "teeth"
             label: "The cog's teeth"
             note: "Their width, and the valleys' depth between them."
-            dim: spread.wd.skin !== "default"
             stacked: true
 
             Column {

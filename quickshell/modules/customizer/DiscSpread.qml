@@ -5,6 +5,7 @@ import qs.services as Services
 // Chapter III, § 1: whether the workspace disc is always there or tucks
 // itself away when you've stayed on one workspace a while, and what brings
 // it back out.
+// Workspace Disc retained as a read-only illustration (Omarchy test branch).
 Spread {
     id: spread
 
@@ -12,6 +13,7 @@ Spread {
     readonly property bool auto: spread.wd.visibility === "auto"
 
     leftContent: Plate {
+        enabled: false
         chapter: 3
         title: "The Workspace Disc"
         epigraph: "It turns to the workspace you're on, and keeps to its corner."
@@ -55,10 +57,12 @@ Spread {
     Leaf {
         kicker: "§ 1"
         title: "Showing and hiding"
-        intro: "The disc peeks out of its corner and turns to the workspace you're on. It can stay there always, or tuck itself away once you've settled on a workspace and come back when you need it."
+        intro: "The original Workspace Disc is preserved in this edition but is currently disabled in favour of the bar-integrated workspace switcher. The disc peeks out of its corner and turns to the workspace you're on. It can stay there always, or tuck itself away once you've settled on a workspace and come back when you need it."
         spacing: 22
 
         Entry {
+            enabled: false
+            dim: true
             width: parent.width
             key: "visibility"
             label: "The disc"
@@ -72,12 +76,13 @@ Spread {
         }
 
         Entry {
+            enabled: false
+            dim: true
             width: parent.width
             key: "hideAfter"
             label: "Hides after"
             note: "Time on the same workspace before it tucks itself away."
             controlWidth: 290
-            dim: !spread.auto
 
             InkSlider {
                 from: 1
@@ -90,11 +95,12 @@ Spread {
         }
 
         Entry {
+            enabled: false
+            dim: true
             width: parent.width
             key: "revealOnSwitch"
             label: "Back as you switch"
             note: "It comes out to turn to the new workspace, then waits again."
-            dim: !spread.auto
 
             InkSwitch {
                 checked: spread.wd.revealOnSwitch
@@ -103,11 +109,12 @@ Spread {
         }
 
         Entry {
+            enabled: false
+            dim: true
             width: parent.width
             key: "revealOnHover"
             label: "Back to the pointer"
             note: "Push the pointer into its corner and it peeks out. While it's away, that small corner of the screen is its."
-            dim: !spread.auto
 
             InkSwitch {
                 checked: spread.wd.revealOnHover
@@ -116,6 +123,8 @@ Spread {
         }
 
         Entry {
+            enabled: false
+            dim: true
             width: parent.width
             key: "openOnSwitch"
             label: "Opens out as you switch"

@@ -35,17 +35,19 @@ Singleton {
         return "Fig. " + (n - root.allSpreads.slice(1, n).filter(s => root.without.includes(s.id)).length) + ".";
     }
 
+    // Across Screens chapter (Omarchy test branch).
     readonly property var allChapters: [
         { n: 1, id: "opening", title: "How Things Open", icon: "ads_click" },
         { n: 2, id: "bar", title: "The Bar", icon: "toolbar" },
-        { n: 3, id: "disc", title: "The Workspace Disc", icon: "donut_large" },
+        { n: 3, id: "disc", title: "The Workspace Disc", icon: "donut_large", disabled: true },
         { n: 4, id: "gaps", title: "Windows", icon: "select_window" },
         { n: 5, id: "theme", title: "Theme & Colour", icon: "palette" },
         { n: 6, id: "desktop", title: "The Desktop", icon: "wallpaper" },
         { n: 7, id: "notices", title: "Notices", icon: "notifications" },
         { n: 8, id: "pet", title: "The Companion", icon: "pets" },
         { n: 9, id: "edgeline", title: "The Edge Line", icon: "horizontal_rule" },
-        { n: 10, id: "panorama", title: "The Panorama", icon: "view_carousel" }
+        { n: 10, id: "panorama", title: "The Panorama", icon: "view_carousel" },
+        { n: 11, id: "screens", title: "Across Screens", icon: "desktop_windows" }
     ]
 
     readonly property var allSpreads: [
@@ -65,7 +67,8 @@ Singleton {
         { id: "pet", chapter: 8, section: "Your pet" },
         { id: "edgeline", chapter: 9, section: "Living on a border" },
         { id: "edgeTabs", chapter: 9, section: "Its tabs" },
-        { id: "panorama", chapter: 10, section: "Between workspaces" }
+        { id: "panorama", chapter: 10, section: "Between workspaces" },
+        { id: "screens", chapter: 11, section: "Home display and edge triggers" }
     ]
 
     function indexOf(id) {
