@@ -126,15 +126,23 @@ ShellRoot {
     // The customizer's book (SUPER+I; SUPER+B and the gear on the bar open
     // it at the bar): `where` is a chapter or spread, "" for where it was.
     // Monitor-aware Settings book (Omarchy test branch).
+    // Settings output recovery (Omarchy test branch).
     property string customizerMonitorName: ""
-    readonly property var customizerOutput: root.outputNamed(root.customizerMonitorName)
-        || rootPanel.screen || Quickshell.screens[0] || null
 
-    // On the usual output leave the book in its existing window. For other
-    // outputs use the Phase 3 host; don't move the launcher or other panels.
+    // Never fall back to a disconnected QsScreen retained by the old
+    // shared panel. Resolve names against the current connected outputs.
+    function defaultCustomizerOutput() {
+        return root.outputNamed(rootPanel.screen ? rootPanel.screen.name : "")
+            || Quickshell.screens[0] || null;
+    }
+    readonly property var customizerOutput: root.outputNamed(root.customizerMonitorName)
+        || root.defaultCustomizerOutput()
+
+    // All outputs use the fixed per-output popup hosts, including the laptop.
+    // The legacy shared window is no longer a visual host for Settings.
     readonly property var customizerHost: {
         const output = root.customizerOutput;
-        if (!output || !rootPanel.screen || output.name === rootPanel.screen.name)
+        if (!output)
             return null;
         for (const win of widgetPopupWindows.instances) {
             if (win.modelData && win.modelData.name === output.name)
@@ -142,16 +150,32 @@ ShellRoot {
         }
         return null;
     }
-    readonly property bool customizerOnExternal: root.customizerHost !== null
 
-    // A disconnected output must not retain a book or its keyboard claim.
+    // If the output disappears, discard the old book rather than leaving a
+    // highlighted gear or invisible window with keyboard focus. Normal
+    // closes still use the original page-turn and fade animations.
+    function resetCustomizer() {
+        closeCustomizerTimer.stop();
+        Services.Customizer.opened(false);
+        customizerLoader.active = false;
+        root.customizerMonitorName = "";
+    }
+
     readonly property bool customizerOutputGone: root.customizerMonitorName !== ""
         && !root.outputNamed(root.customizerMonitorName)
     onCustomizerOutputGoneChanged: {
-        if (root.customizerOutputGone) {
-            if (customizerLoader.item)
-                customizerLoader.item.close();
-            root.customizerMonitorName = "";
+        if (root.customizerOutputGone)
+            root.resetCustomizer();
+    }
+
+    // Variants can replace a host during a display reconfiguration. Allow
+    // one event-loop turn for rebuilding; never keep a book on a lost host.
+    onCustomizerHostChanged: {
+        if (!root.customizerHost && customizerLoader.active) {
+            Qt.callLater(() => {
+                if (!root.customizerHost && customizerLoader.active)
+                    root.resetCustomizer();
+            });
         }
     }
 
@@ -160,35 +184,49 @@ ShellRoot {
         if (output) {
             root.customizerMonitorName = output.name;
         } else if (!Services.Customizer.open) {
-            const fallback = rootPanel.screen || Quickshell.screens[0];
+            const fallback = root.defaultCustomizerOutput();
             root.customizerMonitorName = fallback ? fallback.name : "";
         }
+    }
+
+    function prepareCustomizer(monitorName) {
+        // Recover any orphaned open flag before processing another click.
+        if (Services.Customizer.open
+            && (!customizerLoader.item || !customizerLoader.item.visible
+                || !root.customizerHost))
+            root.resetCustomizer();
+
+        root.selectCustomizerOutput(monitorName);
+        if (!root.customizerHost) {
+            root.resetCustomizer();
+            return false;
+        }
+        if (!customizerLoader.active)
+            customizerLoader.active = true;
+        if (!customizerLoader.item) {
+            root.resetCustomizer();
+            return false;
+        }
+        return true;
     }
 
     function toggleCustomizer(where, monitorName) {
         const requestedOutput = root.outputNamed(monitorName);
         const moving = Services.Customizer.open && requestedOutput
             && root.customizerOutput && requestedOutput.name !== root.customizerOutput.name;
-        root.selectCustomizerOutput(monitorName);
-        if (!customizerLoader.active)
-            customizerLoader.active = true;
-        if (!customizerLoader.item)
+        if (!root.prepareCustomizer(monitorName))
             return;
         if (moving) {
-            // Clicking another monitor's gear transfers the open book.
             customizerLoader.item.open(where);
             customizerLoader.item.forceActiveFocus();
         } else {
-            // Same monitor: original chapter/toggle behaviour.
+            // Same monitor: preserve the original chapter/toggle behaviour.
             customizerLoader.item.toggle(where);
         }
     }
 
     function openCustomizer(where, monitorName) {
-        root.selectCustomizerOutput(monitorName);
-        if (!customizerLoader.active)
-            customizerLoader.active = true;
-        if (customizerLoader.item)
+        if (root.prepareCustomizer(monitorName))
             customizerLoader.item.open(where);
     }
 
@@ -653,7 +691,6 @@ ShellRoot {
             || (avatarLoader.item !== null && avatarLoader.item.visible)
             || (lockThemesLoader.item !== null && lockThemesLoader.item.visible)
             || keybindsLoader.active
-            || (customizerLoader.active && !root.customizerOnExternal)
         // Switches go plainly while a panel's up (it would be in the picture).
         readonly property real screenW: screen ? screen.width : 1920
         readonly property real screenH: screen ? screen.height : 1200
@@ -679,7 +716,6 @@ ShellRoot {
             || (aikiraLoader.item !== null && aikiraLoader.item.visible)
             || (avatarLoader.item !== null && avatarLoader.item.visible)
             || (lockThemesLoader.item !== null && lockThemesLoader.item.visible)
-            || (!root.customizerOnExternal && customizerLoader.item !== null && customizerLoader.item.visible)
             || powerMenu.visible
         // niri only gives a surface that's already there the keyboard when
         // it's clicked or claims it (Compositor.focusNeedsClaim), and would
@@ -707,8 +743,8 @@ ShellRoot {
             Loader {
                 id: customizerLoader
                 parent: root.customizerHost || panelParking
-                // The book stays below widget popups on either output.
-                z: root.customizerOnExternal ? -1 : 0
+                // The book stays below widget popups on every output.
+                z: -1
                 active: false
                 anchors.fill: parent
                 focus: true
@@ -1017,10 +1053,6 @@ ShellRoot {
             }
             Region {
                 item: keybindsLoader.item && keybindsLoader.item.visible ? keybindsLoader.item : null
-            }
-            Region {
-                item: !root.customizerOnExternal && customizerLoader.item && customizerLoader.item.visible
-                    ? customizerLoader.item : null
             }
             // The edge strips stay with their own surfaces below.
             Region {
