@@ -1711,6 +1711,33 @@ ShellRoot {
         }
     }
 
+    // Preferred home display (Omarchy test branch).
+    // Test and inspect the service before its Book controls are installed.
+    IpcHandler {
+        target: "homeOutput"
+
+        function status(): string {
+            return JSON.stringify({
+                preferred: Services.HomeOutput.preferredName || "auto",
+                active: Services.HomeOutput.name,
+                fallback: Services.HomeOutput.usingFallback,
+                connected: Services.HomeOutput.outputs.map(s => s.name)
+            })
+        }
+
+        function setPreferred(name: string): string {
+            const output = name === "auto" ? "" : name;
+            if (!Services.HomeOutput.setPreferred(output))
+                return "Unknown or disconnected display: " + name;
+            return status();
+        }
+
+        function reset(): string {
+            Services.HomeOutput.reset();
+            return status();
+        }
+    }
+
     IpcHandler {
         target: "launcherWindow"
 
