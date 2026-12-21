@@ -161,6 +161,7 @@ Popout {
 
                 IconButton {
                     icon: "󰑐"
+                    visible: root.svc.checksEnabled
                     enabled: !root.svc.checking
                     opacity: root.svc.checking ? 0.4 : 1
                     onClicked: root.svc.refresh()
@@ -180,6 +181,8 @@ Popout {
                 readonly property int selCount: root.selected.length
                 icon: "󰇚"
                 label: {
+                    if (!root.svc.checksEnabled)
+                        return "Managed by " + root.svc.managedBy;
                     if (selCount > 0)
                         return "Update selected (" + selCount + ")";
                     return root.svc.count > 0 ? "Update all (" + root.svc.count + ")" : "System up to date";
@@ -312,9 +315,9 @@ Popout {
 
                 EmptyState {
                     visible: root.svc.count === 0 && !root.svc.checking
-                    glyph: "󰄬"
-                    title: "Everything is up to date"
-                    subtitle: "No pending package updates"
+                    glyph: root.svc.checksEnabled ? "󰄬" : "󰋽"
+                    title: root.svc.checksEnabled ? "Everything is up to date" : "Managed by " + root.svc.managedBy
+                    subtitle: root.svc.checksEnabled ? "No pending package updates" : "This shell isn't checking for updates"
                 }
 
                 Spinner {

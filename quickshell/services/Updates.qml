@@ -18,6 +18,12 @@ import Quickshell.Io
 Singleton {
     id: root
 
+    // Off while something else looks after the system's packages: nothing is
+    // checked or installed from here, the bar's widget is hidden, and the
+    // panel says who does it instead of claiming there's nothing to update.
+    readonly property bool checksEnabled: false
+    readonly property string managedBy: "Omarchy"
+
     // Parsed update records for each source, and the merged list the UI binds to.
     property var repoUpdates: []
     property var aurUpdates: []
@@ -35,15 +41,14 @@ Singleton {
     // Re-check every 30 minutes, plus once shortly after startup.
     Timer {
         interval: 30 * 60 * 1000
-        running: false
+        running: root.checksEnabled
         repeat: true
         triggeredOnStart: true
         onTriggered: root.refresh()
     }
 
     function refresh() {
-        return; // Disabled during testing
-        if (root.checking)
+        if (!root.checksEnabled || root.checking)
             return;
         root.checking = true;
         root._repoDone = false;
@@ -83,7 +88,8 @@ Singleton {
     // password and any confirmations itself; --hold keeps the window open so the
     // result stays visible, and closing it triggers a re-check.
     function updateAll() {
-        return; // Managed by Omarchy
+        if (!root.checksEnabled)
+            return;
         upgradeProc.command = [root.terminal, "--hold", "-e", "yay", "-Syu"];
         upgradeProc.running = true;
     }
@@ -97,8 +103,7 @@ Singleton {
 
     // Upgrade a specific set of packages in one terminal run.
     function updateMany(names) {
-        return; // Managed by Omarchy
-        if (!names || names.length === 0)
+        if (!root.checksEnabled || !names || names.length === 0)
             return;
         upgradeProc.command = [root.terminal, "--hold", "-e", "yay", "-S"].concat(names);
         upgradeProc.running = true;

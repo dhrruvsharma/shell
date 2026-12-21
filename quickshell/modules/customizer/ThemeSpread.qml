@@ -69,7 +69,7 @@ Spread {
 
         Entry {
             width: parent.width
-            visible: Services.Compositor.canShadeScreen
+            visible: Services.Compositor.canShadeScreen && Services.DesktopTheme.manage
             key: "effect"
             label: "Screen effect"
             note: spread.cur ? (spread.dt.screenEffect === "strong" ? spread.cur.effects.strong : spread.cur.effects.subtle) : "A theme's grade over the whole screen."

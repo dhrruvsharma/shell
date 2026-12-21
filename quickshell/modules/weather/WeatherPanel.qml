@@ -46,8 +46,9 @@ Item {
             scrim.opacity = 0
             root.waiting = true
             frameFallback.restart()
-            root.currentTab = 0
             focusScope.forceActiveFocus()
+            // Straight to the search until a city is chosen.
+            root.chooseTab(weather.hasLocation ? 0 : 1)
             weather.refresh(false)
         } else {
             root.waiting = false
@@ -289,7 +290,8 @@ Item {
                                             text: root.weather.available
                                                 ? "Feels like " + root.weather.formatValue(
                                                     root.weather.observation.apparent_temperature, "°C")
-                                                : "Waiting for weather data"
+                                                : root.weather.hasLocation ? "Waiting for weather data"
+                                                    : "Choose a city under Locations"
                                             color: Colors.on_surface_variant
                                             font.pixelSize: 12
                                             elide: Text.ElideRight
@@ -498,7 +500,9 @@ Item {
                         Layout.fillWidth: true
                         text: root.weather.searching ? "Searching…"
                             : root.weather.searchError || (root.weather.searchResults.length
-                                ? "MATCHING LOCATIONS" : "Search by city name to change the weather location.")
+                                ? "MATCHING LOCATIONS" : root.weather.hasLocation
+                                    ? "Search by city name to change the weather location."
+                                    : "Search for your city to see its weather.")
                         color: Colors.on_surface_variant
                         font.pixelSize: 12
                         wrapMode: Text.WordWrap

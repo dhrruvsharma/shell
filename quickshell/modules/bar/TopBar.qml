@@ -114,7 +114,8 @@ Item {
         for (const island of region) {
             const ids = island.filter(id =>
                 Services.BarSettings.shown(id)
-                && (id !== "battery" || Services.Battery.onBattery));
+                && (id !== "battery" || Services.Battery.onBattery)
+                && (id !== "updates" || Services.Updates.checksEnabled));
             if (ids.length > 0)
                 out.push(ids);
         }

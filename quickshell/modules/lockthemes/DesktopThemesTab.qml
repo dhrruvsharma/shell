@@ -734,7 +734,7 @@ Item {
 
                 // Screen effect
                 Column {
-                    visible: Services.Compositor.canShadeScreen
+                    visible: Services.Compositor.canShadeScreen && Services.DesktopTheme.manage
                     width: parent.width
                     spacing: 8
 

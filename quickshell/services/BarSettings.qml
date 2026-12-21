@@ -37,7 +37,7 @@ Singleton {
         { id: "volume", name: "Volume", icon: "volume_up", description: "Output level", file: "components/Volume.qml" },
         { id: "network", name: "Wi-Fi", icon: "wifi", description: "The network you're on", file: "components/Network.qml" },
         { id: "bluetooth", name: "Bluetooth", icon: "bluetooth", description: "Connected device", file: "components/Bluetooth.qml" },
-        { id: "updates", name: "Updates", icon: "system_update_alt", description: "Packages to update", file: "components/Updates.qml" },
+        { id: "updates", name: "Updates", icon: "system_update_alt", description: Updates.checksEnabled ? "Packages to update" : "Hidden: updates are managed by " + Updates.managedBy, file: "components/Updates.qml" },
         { id: "weather", name: "Weather", icon: "partly_cloudy_day", description: "Local weather and temperature", file: "components/Weather.qml" },
         { id: "notifications", name: "Notifications", icon: "notifications", description: "View notifications and Do Not Disturb", file: "components/Notifications.qml" },
         { id: "settings", name: "Settings button", icon: "settings", description: "Opens these settings", file: "components/Settings.qml" },

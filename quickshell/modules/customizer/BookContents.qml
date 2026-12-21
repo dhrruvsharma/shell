@@ -10,13 +10,15 @@ import qs.services
 //
 // On niri the book is without what only Hyprland can do (the windows'
 // chapter and the panorama's), its chapters and figures numbered without.
+// The same goes where the shell isn't managing them (`manage`, set in
+// shell.qml): their settings would change nothing.
 Singleton {
     id: root
 
-    // The spreads the compositor has no use for.
+    // The spreads the compositor has no use for, or the shell doesn't manage.
     readonly property var without: []
-        .concat(Compositor.canSetOptions ? [] : ["gaps", "glass"])
-        .concat(Compositor.canRouteSwitches ? [] : ["panorama"])
+        .concat(Compositor.canSetOptions && WindowLook.manage ? [] : ["gaps", "glass"])
+        .concat(Compositor.canRouteSwitches && Panorama.manage ? [] : ["panorama"])
     readonly property var spreads: root.allSpreads.filter(s => !root.without.includes(s.id))
         .map(s => Object.assign({}, s, { chapter: root.number(s.chapter) }))
     readonly property var chapters: root.allChapters.filter(c => !root.without.includes(c.id))

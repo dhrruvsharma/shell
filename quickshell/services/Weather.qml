@@ -9,7 +9,9 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    readonly property string locationName: config.location
+    // No city until you choose one: nothing is fetched before that.
+    readonly property bool hasLocation: config.location !== ""
+    readonly property string locationName: root.hasLocation ? config.location : "No location set"
     readonly property bool requested: BarSettings.shown("weather")
     readonly property bool busy: fetch.running
     readonly property bool searching: geocode.running
@@ -31,8 +33,8 @@ Singleton {
     readonly property int weatherCode: available ? observation.weather_code : -1
     readonly property bool daylight: !available || observation.is_day === 1
     readonly property var condition: describe(weatherCode, daylight)
-    readonly property string glyph: String.fromCodePoint(condition.glyph)
-    readonly property string temperatureLabel: available
+    readonly property string glyph: String.fromCodePoint(hasLocation ? condition.glyph : 0xF034E)
+    readonly property string temperatureLabel: !hasLocation ? "Set city" : available
         ? (stale ? "~" : "") + formatValue(observation.temperature_2m, "°C")
         : (busy ? "…" : "--°C")
     readonly property string updatedLabel: lastUpdated > 0
@@ -87,7 +89,7 @@ Singleton {
     }
 
     function refresh(force) {
-        if (!root.requested || fetch.running)
+        if (!root.requested || !root.hasLocation || fetch.running)
             return
         if (!force && Date.now() - root.lastAttempt < 30000)
             return
@@ -180,9 +182,10 @@ Singleton {
             .join(", ")
 
         root.locationRevision++
-        config.location = name
+        // The name last: it's what makes the location count as set.
         config.latitude = place.latitude
         config.longitude = place.longitude
+        config.location = name
 
         root.observation = null
         root.forecast = []
@@ -204,9 +207,9 @@ Singleton {
 
         adapter: JsonAdapter {
             id: config
-            property string location: "Mississauga, Ontario"
-            property real latitude: 43.58566
-            property real longitude: -79.65711
+            property string location: ""
+            property real latitude: 0
+            property real longitude: 0
             property int refreshMinutes: 30
         }
     }

@@ -28,3 +28,10 @@ __pycache__/
 /.idea/
 # Your Spotify sp_dc cookie, for the lyrics (services/LyricsService.qml)
 /lyrics.json
+# Your weather location, and home display, clipboard history, notification
+# and night light preferences
+/notifications.json
+/nightlight.json
+/weather.json
+/homeoutput.json
+/clipboardhistory.json

@@ -458,7 +458,7 @@ Singleton {
     // What a theme changes, for its description: each one's first line is
     // what it does to the windows.
     function changesOf(t) {
-        return !t ? [] : Compositor.canSetOptions ? t.changes : t.changes.slice(1);
+        return !t ? [] : Compositor.canSetOptions && root.manage ? t.changes : t.changes.slice(1);
     }
     readonly property string lockTheme: enabled && adapter.matchLock ? (current.lockTheme ?? "") : ""
     property bool ready: false
