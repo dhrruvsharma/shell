@@ -32,8 +32,17 @@ Item {
             devaloka: konark,
             siege: shield,
             sekiro: tsuba,
-            grimoire: circle
+            grimoire: circle,
+            monsoon: monsoon
         })[root.dial.themeId] ?? plain
+    }
+
+    // Monsoon palm dial (Omarchy test branch).
+    Component {
+        id: monsoon
+        MonsoonFace {
+            dial: root.dial
+        }
     }
 
     Component {

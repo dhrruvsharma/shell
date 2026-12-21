@@ -73,7 +73,7 @@ Singleton {
             icon: "rainy",
             // Until its own lock surface is ready, retain the selected lock.
             lockTheme: "",
-            description: "The stillness of Kerala after rain: translucent leaf-green water beads, soft mist and reflected amber light over your wallpaper. Gentle capsule-shaped tags; a fully curated Monsoon palette is available in Theme mode. The first edition uses the existing launcher and lock surfaces.",
+            description: "The stillness of Kerala after rain: translucent leaf-green water beads, soft mist and reflected amber light over your wallpaper. Gentle capsule-shaped tags; a fully curated Monsoon palette is available in Theme mode. A painted monsoon landscape fills the launcher wheel with rain-heavy sky, coconut palms and backwaters; the selected lock surface stays as it was.",
             hypr: { rounding: 16, range: 24, power: 3, glow: "primary", glowAlpha: "38", inactive: "00000044" },
             bar: { shape: "pill", font: "Noto Sans", weight: Font.Medium, sizeDelta: 0, letterSpacing: 0.2, border: 1, borderRole: "primary", borderAlpha: 0.34 },
             effects: {
