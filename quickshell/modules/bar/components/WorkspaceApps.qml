@@ -91,6 +91,10 @@ Item {
                     Math.max(28, contents.implicitHeight + 10) : implicitHeight
 
                 color: current ? root.activeFill : root.bar.atom
+                // Monsoon Glass material (Omarchy test branch).
+                // The workspace label uses its own ink rather than BarPill's
+                // empty text label; calculate the glass against that ink.
+                glassInk: tile.ink
 
                 MouseArea {
                     anchors.fill: parent

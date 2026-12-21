@@ -72,6 +72,30 @@ Item {
     readonly property bool lined: Services.StripShape.lined
     readonly property string trim: band.style.trim
 
+    // Monsoon Glass material (Omarchy test branch).
+    // Same colour finish as the individual pills, applied to the original
+    // path. It follows the band transform on every edge and every fillet.
+    MonsoonGlass {
+        id: bandGlass
+        active: Services.DesktopTheme.theme === "monsoon" && band.fill.a > 0
+        base: band.fill
+        ink: Services.BarSettings.ink
+        intensity: Math.min(1, band.t / 14)
+    }
+
+    property LinearGradient bandGlassGradient: LinearGradient {
+        x1: 0
+        y1: 0
+        x2: 0
+        y2: Math.max(1, band.t)
+        GradientStop { position: 0.00; color: bandGlass.rim }
+        GradientStop { position: 0.13; color: bandGlass.shoulder }
+        GradientStop { position: 0.36; color: bandGlass.body }
+        GradientStop { position: 0.73; color: bandGlass.depth }
+        GradientStop { position: 0.91; color: bandGlass.lower }
+        GradientStop { position: 1.00; color: bandGlass.reflected }
+    }
+
     // Lying along the top: x runs along the bar, y from the screen's edge
     // (0) to the inner edge (t).
     readonly property real l: band.vertical ? band.height : band.width
@@ -292,12 +316,29 @@ Item {
 
             ShapePath {
                 fillColor: band.fill
+                fillGradient: bandGlass.active ? bandGlassGradient : null
                 strokeColor: "transparent"
                 strokeWidth: 0
 
                 PathSvg {
                     path: band.fillPath
                 }
+            }
+        }
+
+        // Monsoon rain beads (Omarchy test branch).
+        // Inside the original local band coordinates, so the existing
+        // transform places them on the correct edge of a vertical/bottom bar.
+        // Do not decorate thin desktop frame sides or its far edge.
+        Loader {
+            id: monsoonBandBeads
+            anchors.fill: parent
+            active: bandGlass.active && band.piece === "bar"
+                && band.t >= 18 && band.l >= 100
+            sourceComponent: MonsoonBeads {
+                form: "band"
+                tint: band.fill
+                strength: band.fill.a
             }
         }
 

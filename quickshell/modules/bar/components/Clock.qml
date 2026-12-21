@@ -6,6 +6,9 @@ import qs.services as Services
 BarPill {
     id: pill
 
+    // Monsoon water lens (Omarchy test branch).
+    monsoonWaterLens: true
+
     readonly property bool active: Services.CalendarState.open
 
     text: Services.Time.format("d MMM • hh:mm AP")

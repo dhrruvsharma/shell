@@ -48,6 +48,16 @@ Item {
             id: pill
             anchors.fill: parent
 
+            // Monsoon water lens (Omarchy test branch).
+            // The media capsule rotates as before on vertical bars; this
+            // local effect follows it, independent of monitor or edge.
+            layer.enabled: DesktopTheme.theme === "monsoon" && root.visible
+                && pill.width >= 86 && pill.height >= 18
+            layer.effect: MonsoonWaterLens {
+                surfaceSize: Qt.vector2d(pill.width, pill.height)
+                lensPosition: 0.68
+            }
+
             // Desktop themes restyle the capsule; the HUD theme's is a chamfered
             // frame, Neon Noir's a cut-corner one, Art Deco's steps in at the
             // corners, Cathedral's is cusped, Broadsheet's ruled, Wasteland's

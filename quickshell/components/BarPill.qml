@@ -53,6 +53,12 @@ Rectangle {
     property int horizontalPadding: 16
     property int maxWidth: 0
     property bool vertical: false
+    // Monsoon water lens (Omarchy test branch).
+    // Explicit opt-in for the Clock, and only on its long horizontal face.
+    property bool monsoonWaterLens: false
+    readonly property bool monsoonLensActive: root.monsoonWaterLens
+        && Services.DesktopTheme.theme === "monsoon" && !root.vertical
+        && root.visible && root.width >= 86 && root.height >= 18
     // The TopBar supplies this to each loaded atom.
     property string monitorName: ""
     // Which of the bar's widgets this is (TopBar and the settings' preview
@@ -96,6 +102,28 @@ Rectangle {
     property bool interactive: root.command !== null || root.opens !== ""
     property alias cursorShape: mouse.cursorShape
     readonly property var look: Services.DesktopTheme.look
+    // Monsoon Glass material (Omarchy test branch).
+    // Some derived atoms (workspace icons) supply their own ink.
+    property color glassInk: root.textColor
+    readonly property bool glassEnabled: Services.DesktopTheme.theme === "monsoon" && root.color.a > 0
+
+    MonsoonGlass {
+        id: pillGlass
+        active: root.glassEnabled
+        base: root.color
+        ink: root.glassInk
+    }
+
+    // A gradient replaces the flat FILL only. The original color property
+    // still belongs to each widget, including its active/inactive states.
+    property Gradient pillGlassGradient: Gradient {
+        GradientStop { position: 0.00; color: pillGlass.rim }
+        GradientStop { position: 0.13; color: pillGlass.shoulder }
+        GradientStop { position: 0.36; color: pillGlass.body }
+        GradientStop { position: 0.73; color: pillGlass.depth }
+        GradientStop { position: 0.91; color: pillGlass.lower }
+        GradientStop { position: 1.00; color: pillGlass.reflected }
+    }
     // On the bar as one surface (one strip, or floating): no container,
     // mask or trim of its own.
     readonly property bool flat: Services.BarSettings.flat
@@ -116,14 +144,31 @@ Rectangle {
     bottomRightRadius: Services.DesktopTheme.corner(root.look, radius, 2)
     bottomLeftRadius: Services.DesktopTheme.corner(root.look, radius, 3)
     color: Services.BarSettings.atom
+    // Transparent flat atoms retain their existing no-container design.
+    // Already-lit atoms may have a nonzero fill even on a shared strip.
+    gradient: pillGlass.active ? pillGlassGradient : null
     border.width: root.flat || root.neon || root.deco || root.cusp || root.crenel || root.posture || root.look.shape === "print" ? 0 : root.look.border || (Services.BarSettings.outline ? 1 : 0)
     border.color: root.look.border ? Services.DesktopTheme.borderColor(root.look) : Services.BarSettings.outlineColor
-    layer.enabled: root.masked
-    layer.effect: MultiEffect {
-        maskEnabled: true
-        maskSource: maskLoader.item
-        maskThresholdMin: 0.5
-        maskSpreadAtMin: 1.0
+    // The original theme masks still use exactly the same effect.
+    layer.enabled: root.masked || root.monsoonLensActive
+    layer.effect: root.monsoonLensActive ? monsoonLensEffect : originalMaskEffect
+
+    Component {
+        id: originalMaskEffect
+        MultiEffect {
+            maskEnabled: true
+            maskSource: maskLoader.item
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 1.0
+        }
+    }
+
+    Component {
+        id: monsoonLensEffect
+        MonsoonWaterLens {
+            surfaceSize: Qt.vector2d(root.width, root.height)
+            lensPosition: 0.32
+        }
     }
     implicitHeight: root.vertical ? upright.implicitHeight + 12 : 22
     implicitWidth: root.vertical ? 28
@@ -176,6 +221,22 @@ Rectangle {
             ColorAnimation {
                 duration: 140
             }
+        }
+    }
+
+    // Monsoon rain beads (Omarchy test branch).
+    // Wider capsules only. Flat atoms share the band's own decorations;
+    // highly compact glyph buttons are already shaped like little drops.
+    Loader {
+        id: monsoonBeads
+        anchors.fill: parent
+        active: pillGlass.active && !root.flat && !root.monsoonLensActive
+            && root.width >= 18 && root.height >= 18
+            && (root.vertical ? root.height >= 44 : root.width >= 58)
+        sourceComponent: MonsoonBeads {
+            form: root.vertical ? "upright" : "pill"
+            tint: root.color
+            strength: root.color.a
         }
     }
 
