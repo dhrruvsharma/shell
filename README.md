@@ -1,67 +1,104 @@
-![](previews/rice-screenshots/theme-wasteland.jpg)
+<div align="center">
 
-Quickshell rice for Hyprland and niri. Each desktop theme takes its colours from the wallpaper. For installation and details, see [quickshell/README.md](quickshell/README.md).
+<img src="docs/assets/nirvana-logo.svg" width="160" alt="Nirvana Shell logo">
 
-## Desktop themes
+# Nirvana Shell
 
-| | |
-|:-:|:-:|
-| ![](previews/rice-screenshots/theme-hud.jpg) **HUD** | ![](previews/rice-screenshots/theme-terminal.jpg) **Mainframe** |
-| ![](previews/rice-screenshots/theme-cosmos.jpg) **Astral** | ![](previews/rice-screenshots/theme-zen.jpg) **Still** |
-| ![](previews/rice-screenshots/theme-xianxia.jpg) **Cave Abode** | ![](previews/rice-screenshots/theme-cyberpunk.jpg) **Neon Noir** |
-| ![](previews/rice-screenshots/theme-wabisabi.jpg) **Wabi-sabi** | ![](previews/rice-screenshots/theme-artdeco.jpg) **Art Deco** |
-| ![](previews/rice-screenshots/theme-gothic.jpg) **Cathedral** | ![](previews/rice-screenshots/theme-newspaper.jpg) **Broadsheet** |
-| ![](previews/rice-screenshots/theme-observatory.jpg) **Observatory** | ![](previews/rice-screenshots/theme-abyss.jpg) **Abyss** |
-| ![](previews/rice-screenshots/theme-devaloka.jpg) **Devaloka** | ![](previews/rice-screenshots/theme-siege.jpg) **Siege** |
+### Where art meets freedom.
 
-The Wasteland theme is shown at the top.
+An artistic, customizable Wayland desktop shell powered by Quickshell.
 
-## In use
+![Status](https://img.shields.io/badge/status-development_preview-orange)
+![Wayland](https://img.shields.io/badge/Wayland-desktop-blue)
+![License](https://img.shields.io/badge/license-GPL--3.0--or--later-green)
 
-![](previews/rice-screenshots/work-cyberpunk.jpg)
+</div>
 
-| | |
-|:-:|:-:|
-| ![](previews/rice-screenshots/work-terminal.jpg) | ![](previews/rice-screenshots/work-wabisabi.jpg) |
+## About
 
-## Panels
+Nirvana Shell is an independent open-source fork of
+[Dhrruv Sharma's shell](https://github.com/dhrruvsharma/shell).
 
-| | |
-|:-:|:-:|
-| ![](previews/rice-screenshots/panel-themes.jpg) **Themes: desktop** | ![](previews/rice-screenshots/panel-lock.jpg) **Themes: lock screen** |
-| ![](previews/rice-screenshots/panel-control.jpg) **Control center** | ![](previews/rice-screenshots/panel-launcher.jpg) **Launcher** |
-| ![](previews/rice-screenshots/panel-pet.jpg) **Pet hub** | |
+It builds upon the original project's artistic desktop experience,
+with a focus on multi-monitor usability, customization, portability
+and distinctive visual themes.
 
-## Credits
+## Features
 
-Parts of this shell are ported from [zesis-shell](https://github.com/zesis-shell/zesis) by Squirrel Modeller, which is licensed under GPL-3.0-or-later:
+- Multi-monitor bars and desktop frames.
+- Monitor-aware workspace switcher and application launcher.
+- Preferred home display with automatic hotplug fallback.
+- Adaptive and configurable screen-edge triggers.
+- Monitor-aware settings and supported bar popups.
+- Shared home-display behavior for Edge Line and Companion.
+- Expanded customization Book with a dedicated multi-monitor chapter.
+- Clipboard history integration in the isolated test environment.
+- Notepad and configurable right-edge actions.
+- Weather panel and additional palette customization.
 
-- **Cava visualizer**: `quickshell/shaders/cava.frag` (verbatim but for one line) and `quickshell/components/CavaShader.qml`
-- **Workspace disc**: `quickshell/modules/workspacedisc/` and `quickshell/services/WorkspaceDiscService.qml`
-- **Bar atom/island logic**: `quickshell/services/BarLayout.qml` and `quickshell/modules/bar/TopBar.qml`
+## Kerala Monsoon
 
-Each of these files has a header that names its upstream source.
+Nirvana Shell's first original theme, inspired by the tropical
+landscapes and monsoon rains of Kerala.
 
-The panorama's shader and its projection maths come from [Panaroma Workspace Switcher](https://github.com/hawike22405/Panaroma-Workspace-Switcher) by hawike22405 (MIT): `quickshell/shaders/panorama.frag` and `quickshell/modules/panorama/Projection.js` keep its copyright and permission notice. The rest of the panorama (taking the pictures, switching, the swipe, the overview) is written for this shell.
+- Nature-inspired color palette.
+- Translucent glass bar.
+- Refractive water droplets.
+- Painterly monsoon landscape inside the launcher dial.
+- Coconut-leaf selection pointer.
 
-The wallpaper picker's fan design (blades of wallpapers opening from a numbered hub on the screen's edge) is modelled on a view mode shown in [skwd-wall](https://github.com/liixini/skwd-wall) by liixini (MIT). No code is taken from it: `quickshell/modules/wallpaper/FanWedge.qml`, `FanHub.qml` and `quickshell/shaders/fan_wedge.frag` are written for this shell.
+The lock screen and remaining session visuals are under development.
 
-The wallpaper picker's carousel design (whole-wallpaper cards on a ring seen in 3D, the one in front flat in the middle and the rest turning away round its sides and sinking behind it) is modelled on the 3D layout of [Wallestile](https://github.com/coderPriyanshu007/Wallestile) by coderPriyanshu007. No code is taken from it: `quickshell/modules/wallpaper/CarouselCard.qml` and the carousel in `quickshell/modules/wallpaper/Wallpaper.qml` are written for this shell.
+## Development Status
 
-The Chikari and NovelArrow novel sources are ported to Python from [lnreader-plugins](https://github.com/LNReader/lnreader-plugins) by the LNReader project (MIT, copyright (c) 2021 Rajarshee Chatterjee): `quickshell/scripts/novel_server/providers/chikari.py` and `novelarrow.py` keep its copyright and permission notice. The FreeWebNovel source (`freewebnovel.py`) fetches its chapter list the way LNReader's plugin does.
+Nirvana Shell is currently a development preview, not a stable release.
+
+Initial testing has focused on an isolated Quickshell session
+running on Omarchy with Hyprland.
+
+### Compatibility and limitations
+
+- Niri and NixOS require further validation.
+- Lock, suspend and session integration require further testing.
+- Several system-management features remain disabled to avoid
+  conflicts with the existing Omarchy environment.
+- Clipboard history collection currently requires the isolated
+  test environment.
+- The original Workspace Disc is preserved but disabled.
+- Edge Line and Companion use a shared home display.
+- Wallhaven API keys are configured individually by users.
+
+General-purpose installation instructions will be published
+after portability and integration testing.
+
+## Roadmap
+
+- Complete Kerala Monsoon.
+- Introduce configurable compatibility profiles.
+- Validate Niri and NixOS support.
+- Improve installation and dependency management.
+- Develop additional original desktop themes.
+- Publish the first official alpha release.
+
+## Acknowledgements
+
+Nirvana Shell would not exist without the creativity and effort
+of [Dhrruv Sharma](https://github.com/dhrruvsharma), the original
+developer of the shell on which this project is based.
+
+The original Git history, copyright notices, license and
+upstream contributor acknowledgements are retained.
+
+See [UPSTREAM.md](UPSTREAM.md) for the original project
+documentation and complete upstream credits.
 
 ## License
 
-Copyright (C) 2026 dhrruvsharma
+Licensed under the GNU General Public License v3.0 or later.
 
-This project is licensed under the [GNU General Public License v3.0](LICENSE) or later. You can use, modify and redistribute it, but redistributed versions must stay under the same license and include their source.
+Original copyright (C) 2026 dhrruvsharma.
 
-## Useless Graph
+Nirvana Shell includes modifications developed in December 2026
+and is maintained independently of the original project.
 
-<a href="https://star-history.com/#dhrruvsharma/shell&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=dhrruvsharma/shell&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=dhrruvsharma/shell&type=Date" />
-    <img alt="Star history chart" src="https://api.star-history.com/svg?repos=dhrruvsharma/shell&type=Date" />
-  </picture>
-</a>
+See [LICENSE](LICENSE) for the complete license terms.
