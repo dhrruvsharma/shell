@@ -36,6 +36,7 @@ Spread {
         kicker: "§ 2"
         title: "Glass and shadow"
         intro: "How solid the windows are, and what happens to what's behind them."
+            + (spread.wl.manage ? "" : " These wait on \"Style the windows\", at the head of § 1.")
         spacing: 13
 
         Percent {
@@ -56,7 +57,7 @@ Spread {
         Percent {
             key: "decoration.dim_strength"
             label: "Dimmed by"
-            dim: !spread.flag("decoration.dim_inactive")
+            dim: !spread.wl.manage || !spread.flag("decoration.dim_inactive")
         }
 
         Rule {
@@ -72,19 +73,19 @@ Spread {
         Amount {
             key: "decoration.blur.size"
             label: "Its size"
-            dim: !spread.flag("decoration.blur.enabled")
+            dim: !spread.wl.manage || !spread.flag("decoration.blur.enabled")
         }
 
         Amount {
             key: "decoration.blur.passes"
             label: "Its passes"
-            dim: !spread.flag("decoration.blur.enabled")
+            dim: !spread.wl.manage || !spread.flag("decoration.blur.enabled")
         }
 
         Percent {
             key: "decoration.blur.vibrancy"
             label: "Vibrancy"
-            dim: !spread.flag("decoration.blur.enabled")
+            dim: !spread.wl.manage || !spread.flag("decoration.blur.enabled")
         }
 
         Rule {
@@ -101,13 +102,13 @@ Spread {
             key: "decoration.shadow.range"
             label: "Their reach"
             unit: "px"
-            dim: !spread.flag("decoration.shadow.enabled")
+            dim: !spread.wl.manage || !spread.flag("decoration.shadow.enabled")
         }
 
         Amount {
             key: "decoration.shadow.render_power"
             label: "Their falloff"
-            dim: !spread.flag("decoration.shadow.enabled")
+            dim: !spread.wl.manage || !spread.flag("decoration.shadow.enabled")
         }
 
         Rule {
@@ -128,6 +129,8 @@ Spread {
         overridden: spread.wl.has(t.key)
         resetText: spread.back
         onReset: spread.wl.clear(t.key)
+        enabled: spread.wl.manage
+        dim: !spread.wl.manage
 
         InkSwitch {
             checked: spread.flag(t.key)
@@ -146,6 +149,8 @@ Spread {
         overridden: spread.wl.has(n.key)
         resetText: spread.back
         onReset: spread.wl.clear(n.key)
+        enabled: spread.wl.manage
+        dim: !spread.wl.manage
 
         InkSlider {
             from: n.opt.min
@@ -168,6 +173,8 @@ Spread {
         overridden: spread.wl.has(p.key)
         resetText: spread.back
         onReset: spread.wl.clear(p.key)
+        enabled: spread.wl.manage
+        dim: !spread.wl.manage
 
         InkSlider {
             from: Math.round(p.opt.min * 100)

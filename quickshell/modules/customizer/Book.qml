@@ -551,7 +551,7 @@ Item {
                 Text {
                     id: tipText
                     anchors.centerIn: parent
-                    text: tab.modelData.title + (tab.modelData.disabled ? " (disabled)" : "")
+                    text: tab.modelData.title + (BookContents.isOff(tab.modelData.id) ? " (off)" : "")
                     font.family: BookStyle.ui
                     font.pixelSize: 13
                     color: BookStyle.coverInk

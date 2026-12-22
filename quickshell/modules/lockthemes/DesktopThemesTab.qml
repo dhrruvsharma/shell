@@ -131,7 +131,7 @@ Item {
         readonly property real s: width / 1920
         readonly property var look: desk.dt.lookFor(desk.selId)
         // (what the theme does to windows, where it can)
-        readonly property var hypr: desk.info && Services.Compositor.canSetOptions ? desk.info.hypr : null
+        readonly property var hypr: desk.info && Services.Compositor.canSetOptions && Services.DesktopTheme.manageWindows ? desk.info.hypr : null
         readonly property color glow: hypr ? (hypr.glow ? desk.dt.roleColor(hypr.glow, desk.selId) : "black") : "transparent"
         readonly property real rounding: (hypr ? hypr.rounding : 35) * s * 1.4
 
@@ -734,7 +734,7 @@ Item {
 
                 // Screen effect
                 Column {
-                    visible: Services.Compositor.canShadeScreen && Services.DesktopTheme.manage
+                    visible: Services.Compositor.canShadeScreen && Services.DesktopTheme.manageEffects
                     width: parent.width
                     spacing: 8
 

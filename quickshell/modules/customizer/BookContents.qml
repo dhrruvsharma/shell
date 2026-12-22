@@ -10,15 +10,15 @@ import qs.services
 //
 // On niri the book is without what only Hyprland can do (the windows'
 // chapter and the panorama's), its chapters and figures numbered without.
-// The same goes where the shell isn't managing them (`manage`, set in
-// shell.qml): their settings would change nothing.
+// A chapter whose feature is off (services/Features) stays in, as that's
+// where it's turned on.
 Singleton {
     id: root
 
-    // The spreads the compositor has no use for, or the shell doesn't manage.
+    // The spreads the compositor has no use for.
     readonly property var without: []
-        .concat(Compositor.canSetOptions && WindowLook.manage ? [] : ["gaps", "glass"])
-        .concat(Compositor.canRouteSwitches && Panorama.manage ? [] : ["panorama"])
+        .concat(Compositor.canSetOptions ? [] : ["gaps", "glass"])
+        .concat(Compositor.canRouteSwitches ? [] : ["panorama"])
     readonly property var spreads: root.allSpreads.filter(s => !root.without.includes(s.id))
         .map(s => Object.assign({}, s, { chapter: root.number(s.chapter) }))
     readonly property var chapters: root.allChapters.filter(c => !root.without.includes(c.id))
@@ -41,7 +41,7 @@ Singleton {
     readonly property var allChapters: [
         { n: 1, id: "opening", title: "How Things Open", icon: "ads_click" },
         { n: 2, id: "bar", title: "The Bar", icon: "toolbar" },
-        { n: 3, id: "disc", title: "The Workspace Disc", icon: "donut_large", disabled: true },
+        { n: 3, id: "disc", title: "The Workspace Disc", icon: "donut_large" },
         { n: 4, id: "gaps", title: "Windows", icon: "select_window" },
         { n: 5, id: "theme", title: "Theme & Colour", icon: "palette" },
         { n: 6, id: "desktop", title: "The Desktop", icon: "wallpaper" },
@@ -72,6 +72,11 @@ Singleton {
         { id: "panorama", chapter: 10, section: "Between workspaces" },
         { id: "screens", chapter: 11, section: "Home display and edge triggers" }
     ]
+
+    // Whether a chapter's feature is off, for its mark in the contents.
+    function isOff(id) {
+        return id === "disc" ? !Features.workspaceDisc : id === "gaps" ? !Features.windowStyling : false;
+    }
 
     function indexOf(id) {
         const i = root.spreads.findIndex(s => s.id === id);

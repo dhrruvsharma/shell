@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import Quickshell.Hyprland
 
 // The windows' look in Hyprland, set in the customizer's book: gaps,
 // borders, corners, opacity, blur, shadows, dimming, animations and the
@@ -11,10 +10,9 @@ import Quickshell.Hyprland
 // set here; what's set here goes on top of them.
 //
 // Applied at runtime with `hyprctl eval`, like the desktop theme's own
-// overrides: DesktopTheme puts these after its own whenever it applies
-// (switching themes, after a reload), and without a theme they're put back
-// here after a reload. Letting one go back to the theme's or the config's
-// takes a reload (which DesktopTheme answers by applying itself again).
+// overrides, and after them: HyprOverrides sends both together, puts them
+// back after a reload, and reloads when one's let go (which gives back the
+// theme's value or the config's).
 //
 // Hyprland only (Compositor.canSetOptions): niri takes its options from its
 // config alone, so there nothing is applied and the book has no chapter on
@@ -47,7 +45,8 @@ Singleton {
         "animations.enabled": { kind: "bool" }
     })
 
-    // Only the main shell applies them.
+    // Only the main shell applies them, and only while the feature is on
+    // (services/Features.windowStyling).
     property bool manage: false
 
     readonly property var overrides: adapter.overrides
@@ -92,7 +91,7 @@ Singleton {
         const next = Object.assign({}, adapter.overrides);
         next[key] = val;
         adapter.overrides = next;
-        applyTimer.restart();
+        HyprOverrides.request();
     }
 
     // Back to the theme's or the config's.
@@ -109,7 +108,7 @@ Singleton {
         if (!changed)
             return;
         adapter.overrides = next;
-        root._reload();
+        HyprOverrides.request();
     }
 
     function clearAll() {
@@ -142,36 +141,17 @@ Singleton {
         return "hl.config(" + emit(tree) + ")";
     }
 
-    function apply() {
-        if (!root.manage || !Compositor.canSetOptions)
-            return;
-        const lua = root.lua();
-        if (lua)
-            hyprctl.exec(["hyprctl", "eval", lua]);
-        root._applied = Object.keys(adapter.overrides);
-        refreshTimer.restart();
+    // What's wanted in force now, for HyprOverrides (see DesktopTheme's).
+    function hyprOverrides() {
+        if (!root.manage)
+            return { keys: [], lua: "" };
+        return { keys: Object.keys(adapter.overrides).filter(k => k in root.options).map(k => "look:" + k), lua: root.lua() };
     }
-
-    // What was last put in force here: a key gone from the file since (an
-    // edit by hand) needs the reload that lets the theme's or config's back.
-    property var _applied: []
 
     // One by its option, from text (IPC): "true"/"false", a number, a word.
     function setText(key, text) {
         const t = String(text).trim();
         root.set(key, t === "true" ? true : t === "false" ? false : isNaN(Number(t)) ? t : Number(t));
-    }
-
-    // A reload drops every runtime override; the theme (or we, without one)
-    // put theirs back once it's done.
-    property bool _reloading: false
-
-    function _reload() {
-        if (!root.manage || !Compositor.canSetOptions)
-            return;
-        root._reloading = true;
-        reloadGuard.restart();
-        hyprctl.exec(["hyprctl", "reload"]);
     }
 
     // Reads what Hyprland has for each option now.
@@ -183,58 +163,18 @@ Singleton {
     }
 
     Timer {
-        id: applyTimer
-        interval: 70
-        onTriggered: root.apply()
-    }
-
-    Timer {
         id: refreshTimer
         interval: 400
         onTriggered: root.refresh()
     }
 
-    Timer {
-        id: reloadGuard
-        interval: 3000
-        onTriggered: root._reloading = false
-    }
-
-    // After a reload (ours, the theme's, a new wallpaper's colours): put
-    // ours back if no theme is going to.
-    Timer {
-        id: reapply
-        interval: 350
-        onTriggered: {
-            if (!(DesktopTheme.manage && DesktopTheme.enabled))
-                root.apply();
-            else
-                refreshTimer.restart();
-        }
-    }
-
-    onManageChanged: if (root.manage) reapply.restart()
+    onManageChanged: HyprOverrides.request()
 
     Connections {
-        target: Hyprland
+        target: HyprOverrides
 
-        function onRawEvent(event) {
-            if (event.name !== "configreloaded")
-                return;
-            root._reloading = false;
-            if (root.manage)
-                reapply.restart();
-        }
-    }
-
-    Process {
-        id: hyprctl
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const out = text.trim();
-                if (out.startsWith("error"))
-                    console.warn("window look:", out);
-            }
+        function onSettled() {
+            refreshTimer.restart();
         }
     }
 
@@ -290,12 +230,7 @@ Singleton {
             if (Date.now() > root._quietUntil)
                 reload();
         }
-        onLoaded: {
-            if (root._applied.some(k => !(k in adapter.overrides)))
-                root._reload();
-            else
-                applyTimer.restart();
-        }
+        onLoaded: HyprOverrides.request()
         onAdapterUpdated: writeTimer.restart()
 
         adapter: JsonAdapter {

@@ -4,7 +4,8 @@ import qs.services as Services
 
 // Chapter IV, § 1: Hyprland's gaps, the windows' borders and corners, and
 // the layout they're tiled in. Each is the theme's (or hypr/hyprland.lua's)
-// until it's set here, and can go back to that.
+// until it's set here, and can go back to that. The feature's switch is at
+// the head of the page: while it's off nothing here or in § 2 is applied.
 Spread {
     id: spread
 
@@ -37,6 +38,23 @@ Spread {
         title: "Gaps, borders and corners"
         intro: "Set here, they go over what the desktop theme or your Hyprland config has, and stay through theme changes and reloads. The undo mark beside one gives it back."
         spacing: 20
+
+        Entry {
+            width: parent.width
+            key: "windowStyling"
+            label: "Style the windows"
+            note: "Off, your Hyprland config is left alone. On, the desktop theme's borders, corners and shadows apply, and what's set in this chapter. Turning it off reloads your config."
+
+            InkSwitch {
+                checked: Services.Features.windowStyling
+                onToggled: Services.Features.set("windowStyling", !Services.Features.windowStyling)
+            }
+        }
+
+        Rule {
+            width: parent.width
+            kind: "single"
+        }
 
         LookSlider {
             key: "general.gaps_in"
@@ -78,6 +96,8 @@ Spread {
             overridden: spread.wl.has("general.layout")
             resetText: "config's"
             onReset: spread.wl.clear("general.layout")
+            enabled: spread.wl.manage
+            dim: !spread.wl.manage
 
             InkChoice {
                 options: [{ id: "dwindle", label: "Dwindle" }, { id: "master", label: "Master" }, { id: "scrolling", label: "Scrolling" }]
@@ -89,6 +109,8 @@ Spread {
 
         InkButton {
             visible: spread.wl.count > 0
+            enabled: spread.wl.manage
+            opacity: spread.wl.manage ? 1 : 0.45
             icon: "undo"
             text: "Give every one back"
             quiet: true
@@ -111,6 +133,8 @@ Spread {
         overridden: spread.wl.has(ls.key)
         resetText: Services.DesktopTheme.enabled ? "theme's" : "config's"
         onReset: spread.wl.clear(ls.key)
+        enabled: spread.wl.manage
+        dim: !spread.wl.manage
 
         InkSlider {
             from: ls.opt.min

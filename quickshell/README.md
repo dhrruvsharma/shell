@@ -129,6 +129,7 @@ What you change in the shell is saved to files inside the config folder, which g
 | `dns.json` | Names given to your own DNS servers (the servers themselves are set on the connection, in NetworkManager) |
 | `edgecommands.json` | The IPC commands pinned to the edge line's commands tile |
 | `screenrecord.json` | Whether screen recordings take the system's sound |
+| `features.json` | Which optional features are on (window styling, desktop effects, Firefox theming, the workspace disc): all off until you turn them on, in the Customizer or with `qs ipc call features set <name> true` |
 | `windowlook.json` | Hyprland window settings set in the Customizer |
 | `palette.json` | Colour scheme: light or dark, kind, contrast |
 | `colors/Colors.json` | Colour scheme (written by matugen via `setwall`) |

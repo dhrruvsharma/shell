@@ -45,11 +45,15 @@ ShellRoot {
     // This instance owns the compositor side of desktop themes and writes
     // Firefox's stylesheets (the lock screen instance only reads the choice).
     Component.onCompleted: {
-        Services.DesktopTheme.manage = false
-        Services.FirefoxTheme.manage = false
-        Services.WindowLook.manage = false
-        // The panorama's runtime binds, swipe and animation (services/Panorama).
-        Services.Panorama.manage = false
+        // Each only does anything while its feature is on (services/Features).
+        Services.DesktopTheme.manageWindows = Qt.binding(() => Services.Features.windowStyling)
+        Services.DesktopTheme.manageEffects = Qt.binding(() => Services.Features.desktopEffects)
+        Services.WindowLook.manage = Qt.binding(() => Services.Features.windowStyling)
+        Services.FirefoxTheme.main = true
+        // The panorama's runtime binds, swipe and animation (services/Panorama):
+        // nothing's touched until its own setting is something other than
+        // Hyprland's slide.
+        Services.Panorama.manage = Services.Compositor.canRouteSwitches
         // Takes `expose` calls: on niri nothing else here needs it, and a
         // service is only made once something does.
         Services.ExposeState.open
@@ -665,10 +669,22 @@ ShellRoot {
         active: !Services.EdgeLine.minimal
         DesktopWidgetsLayer {}
     }
-    // Disabled in favour of the bar workspace widget
-    LazyLoader {
-        active: false
-        WorkspaceDiscWindow {}
+    // Off unless turned on (services/Features): the bar has the workspaces.
+    // One disc, recreated on the selected home display.
+    Variants {
+        model: Quickshell.screens
+
+        LazyLoader {
+            id: discLoader
+            required property var modelData
+
+            active: Services.Features.workspaceDisc
+                && Services.HomeOutput.name === modelData.name
+
+            WorkspaceDiscWindow {
+                screen: discLoader.modelData
+            }
+        }
     }
     // The grid of live windows (niri has its overview: services/ExposeState).
     LazyLoader {
@@ -1769,6 +1785,31 @@ ShellRoot {
 
         function toggle() {
             visBottom.visible = !visBottom.visible
+        }
+    }
+
+    // The optional features (services/Features), for scripts, and for turning
+    // one off when the screen can't be read:
+    //   qs ipc call features status
+    //   qs ipc call features set desktopEffects false
+    IpcHandler {
+        target: "features"
+
+        function status(): string {
+            const f = Services.Features;
+            const s = {};
+            for (const name of f.names)
+                s[name] = f[name];
+            s.panorama = Services.Panorama.switching;
+            s.homeDisplay = Services.HomeOutput.name;
+            s.firefox = Services.FirefoxTheme.status;
+            return JSON.stringify(s);
+        }
+
+        function set(name: string, on: bool): string {
+            if (!Services.Features.set(name, on))
+                return "Unknown feature: " + name + " (" + Services.Features.names.join(", ") + ")";
+            return status();
         }
     }
 

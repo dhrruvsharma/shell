@@ -35,3 +35,5 @@ __pycache__/
 /weather.json
 /homeoutput.json
 /clipboardhistory.json
+# Which optional features are on (services/Features.qml)
+/features.json

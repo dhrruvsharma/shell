@@ -184,7 +184,7 @@ Spread {
                         Line {
                             width: parent.width
                             numeral: BookStyle.roman(chapterBlock.modelData.n).toUpperCase()
-                            title: chapterBlock.modelData.title + (chapterBlock.modelData.disabled ? " (disabled)" : "")
+                            title: chapterBlock.modelData.title + (BookContents.isOff(chapterBlock.modelData.id) ? " (off)" : "")
                             page: BookContents.pageOf(chapterBlock.sections[0].i)
                             target: chapterBlock.sections[0].i
                             major: true

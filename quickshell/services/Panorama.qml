@@ -68,7 +68,8 @@ Singleton {
             console.log("PANO", Date.now() % 100000, ...args);
     }
 
-    // Only the main shell touches Hyprland (shell.qml sets it).
+    // Only the main shell touches Hyprland (shell.qml sets it). With
+    // `switching` at "hyprland" (Hyprland's own slide) nothing is applied.
     property bool manage: false
     // A shell panel is up (rootPanel): switches then go plainly, and no
     // pictures are taken of it (shell.qml keeps it current).
@@ -583,9 +584,10 @@ Singleton {
 
         adapter: JsonAdapter {
             id: adapter
-            // `switching` came later: "" falls back to `transitions`
+            // `switching` came later: "" falls back to `transitions` (off
+            // without a settings file, so it's never on unless chosen)
             property string switching: ""
-            property bool transitions: true
+            property bool transitions: false
             property bool gestures: true
             property string view: "panorama"
             property int duration: 650

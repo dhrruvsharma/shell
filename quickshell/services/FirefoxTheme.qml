@@ -12,11 +12,25 @@ import qs.colors
 //   quickshell-theme.css    firefox/chrome.css + the desktop theme's firefox/<id>.css
 //   quickshell-content.css  firefox/content.css (new tab, settings, add-ons)
 // Firefox reads them when it starts, so changes show on its next launch.
-// Only the main shell sets `manage`.
+//
+// On only with its feature (services/Features.firefoxTheme). Files of those
+// names that were there before are kept in chrome/.nirvana-backup, and put
+// back when it's turned off, when ours go (scripts/firefox-theme, which
+// stops, with nothing changed, if that folder isn't one of ours and whole:
+// nothing is written then). Nothing else in the profile is touched.
 Singleton {
     id: root
 
-    property bool manage: false
+    // Only the main shell sets it.
+    property bool main: false
+    readonly property bool manage: root.main && Features.firefoxTheme
+    // The folder made ready for our files (the originals set aside), or "".
+    property string readyDir: ""
+    property string lastError: ""
+    readonly property string status: root.lastError ? root.lastError
+        : !root.manage ? "off"
+        : root.readyDir ? "writing to " + root.readyDir
+        : root.chromeDir ? "preparing" : "no Firefox profile found"
     // The default profile's chrome/ folder ("" until found, or no Firefox).
     property string chromeDir: ""
     readonly property string sourceDir: Quickshell.shellPath("firefox")
@@ -24,11 +38,15 @@ Singleton {
 
     property var _written: ({})
 
+    // How scripts/firefox-theme knows a file is ours to replace and remove:
+    // the first line of each starts with this.
+    readonly property string mark: "/* Written by Nirvana Shell: replaced as the colours change, and removed when Firefox theming is turned off. */\n"
+
     function _write(name, text) {
-        if (!chromeDir || _written[name] === text)
+        if (!readyDir || _written[name] === text)
             return;
         const view = name === "colors" ? colorsOut : name === "theme" ? themeOut : contentOut;
-        view.setText(text);
+        view.setText(mark + text);
         const w = Object.assign({}, _written);
         w[name] = text;
         _written = w;
@@ -53,7 +71,7 @@ Singleton {
     }
 
     function sync() {
-        if (!manage || !chromeDir || !baseChrome.ready || !baseContent.ready)
+        if (!manage || !readyDir || readyDir !== chromeDir || !baseChrome.ready || !baseContent.ready)
             return;
         _write("colors", _colors());
         _write("theme", baseChrome.text() + (theme && themeCss.ready ? "\n" + themeCss.text() : ""));
@@ -66,8 +84,70 @@ Singleton {
         onTriggered: root.sync()
     }
 
-    onManageChanged: syncTimer.restart()
-    onChromeDirChanged: syncTimer.restart()
+    // ── Making room, and putting back ────────────────────────────────────────
+    // One step at a time towards what's wanted now, looked at again after each.
+    property string _doing: ""
+
+    function _step() {
+        if (!main || !Features.ready || helper.running)
+            return;
+        const script = Quickshell.shellPath("scripts/firefox-theme");
+        if (manage) {
+            if (!chromeDir || readyDir === chromeDir || lastError)
+                return;
+            _doing = chromeDir;
+            helper.exec([script, "begin", chromeDir, Features.firefoxDir]);
+        } else {
+            readyDir = "";
+            if (!Features.firefoxDir || lastError)
+                return;
+            _doing = "";
+            helper.exec([script, "end", Features.firefoxDir]);
+        }
+    }
+
+    Process {
+        id: helper
+        stderr: StdioCollector {
+            id: helperError
+        }
+        onExited: code => {
+            if (code !== 0) {
+                root.lastError = helperError.text.trim() || "couldn't prepare the Firefox profile";
+                console.warn("firefox theme:", root.lastError);
+                return;
+            }
+            Features.setFirefoxDir(root._doing);
+            root.readyDir = root._doing;
+            root._written = {};
+            stepTimer.restart();
+            syncTimer.restart();
+        }
+    }
+
+    // (a moment, so that settings read or changed together are taken together)
+    Timer {
+        id: stepTimer
+        interval: 400
+        onTriggered: root._step()
+    }
+
+    onMainChanged: stepTimer.restart()
+    onManageChanged: {
+        syncTimer.stop();
+        root.lastError = "";
+        stepTimer.restart();
+    }
+    onChromeDirChanged: stepTimer.restart()
+
+    Connections {
+        target: Features
+
+        function onReadyChanged() {
+            stepTimer.restart();
+        }
+    }
+
     onThemeChanged: syncTimer.restart()
 
     Connections {
@@ -166,16 +246,16 @@ Singleton {
 
     Output {
         id: colorsOut
-        path: root.chromeDir ? root.chromeDir + "/quickshell-colors.css" : ""
+        path: root.readyDir ? root.readyDir + "/quickshell-colors.css" : ""
     }
 
     Output {
         id: themeOut
-        path: root.chromeDir ? root.chromeDir + "/quickshell-theme.css" : ""
+        path: root.readyDir ? root.readyDir + "/quickshell-theme.css" : ""
     }
 
     Output {
         id: contentOut
-        path: root.chromeDir ? root.chromeDir + "/quickshell-content.css" : ""
+        path: root.readyDir ? root.readyDir + "/quickshell-content.css" : ""
     }
 }

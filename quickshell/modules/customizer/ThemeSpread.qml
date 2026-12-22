@@ -69,11 +69,25 @@ Spread {
 
         Entry {
             width: parent.width
-            visible: Services.Compositor.canShadeScreen && Services.DesktopTheme.manage
+            visible: Services.Compositor.canShadeScreen
+            key: "desktopEffects"
+            label: "Desktop effects"
+            note: "Lets the theme lay a shader over the whole screen. Off, none is loaded; turning it off reloads your Hyprland config."
+
+            InkSwitch {
+                checked: Services.Features.desktopEffects
+                onToggled: Services.Features.set("desktopEffects", !Services.Features.desktopEffects)
+            }
+        }
+
+        Entry {
+            width: parent.width
+            visible: Services.Compositor.canShadeScreen
+            enabled: Services.Features.desktopEffects
             key: "effect"
             label: "Screen effect"
             note: spread.cur ? (spread.dt.screenEffect === "strong" ? spread.cur.effects.strong : spread.cur.effects.subtle) : "A theme's grade over the whole screen."
-            dim: !spread.dt.enabled
+            dim: !Services.Features.desktopEffects || !spread.dt.enabled
 
             InkChoice {
                 options: [{ id: "off", label: "Off" }, { id: "subtle", label: "Subtle" }, { id: "strong", label: "Strong" }]
@@ -106,6 +120,20 @@ Spread {
             InkSwitch {
                 checked: spread.dt.matchLock
                 onToggled: spread.dt.setMatchLock(!spread.dt.matchLock)
+            }
+        }
+
+        Entry {
+            width: parent.width
+            key: "firefoxTheme"
+            label: "Firefox in these colours"
+            note: Services.Features.firefoxTheme
+                ? "Now: " + Services.FirefoxTheme.status + "."
+                : "Writes three stylesheets for your own userChrome.css and userContent.css to import; files of those names already there are kept, and put back when it's off."
+
+            InkSwitch {
+                checked: Services.Features.firefoxTheme
+                onToggled: Services.Features.set("firefoxTheme", !Services.Features.firefoxTheme)
             }
         }
 

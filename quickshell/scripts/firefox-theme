@@ -1,0 +1,230 @@
+#!/usr/bin/env bash
+# Sets aside a Firefox profile's own files where the shell's stylesheets go,
+# and puts them back (services/FirefoxTheme.qml writes the stylesheets).
+#
+#     firefox-theme begin CHROME_DIR [OLD_CHROME_DIR]
+#     firefox-theme end CHROME_DIR
+#
+# Only the three files in FILES are touched, never userChrome.css or anything
+# else in the profile. The originals wait in CHROME_DIR/.nirvana-backup, with
+# a manifest of what was there and its checksums. That folder is only used
+# if it's provably ours and whole: anything else about it (no manifest, a
+# file missing, changed or extra) stops both commands before they change
+# anything, with a line on why.
+#
+# Cut short at any point, running the same command again finishes the job.
+# Folders are made under names of their own (mktemp) and moved into place
+# whole; one left by a killed run only holds copies, and is never reused or
+# deleted. A stylesheet that's neither the original nor written by the shell
+# (its first line says so) is kept beside it as NAME.kept.XXXXXX.
+set -euo pipefail
+export LC_ALL=C
+umask 077
+
+FILES=(quickshell-colors.css quickshell-theme.css quickshell-content.css)
+BACKUP=.nirvana-backup
+MAGIC='nirvana-firefox-backup 1'
+MARK='/* Written by Nirvana Shell'
+
+TMP='' MADE_DIR=''
+
+die() { printf 'firefox-theme: %s\n' "$*" >&2; exit 1; }
+
+there() { [[ -e $1 || -L $1 ]]; }
+
+# What a file is, for the manifest: its contents, or where it links to.
+sum() {
+    local h
+    if [[ -L $1 ]]; then
+        h=$(readlink -n -- "$1" | sha256sum) || return 1
+        printf 'link:%s' "${h%% *}"
+    elif [[ -f $1 ]]; then
+        h=$(sha256sum <"$1") || return 1
+        printf 'file:%s' "${h%% *}"
+    else
+        return 1
+    fi
+}
+
+ours() {
+    local first=''
+    [[ -f $1 && ! -L $1 ]] || return 1
+    IFS= read -r first <"$1" || true
+    [[ $first == "$MARK"* ]]
+}
+
+# Removes what this run made and didn't finish: files by name, then the
+# folder if that leaves it empty.
+cleanup() {
+    local f
+    if [[ -n $TMP && -d $TMP ]]; then
+        for f in "${FILES[@]}" manifest; do rm -f -- "$TMP/$f"; done
+        rmdir -- "$TMP" 2>/dev/null || true
+    fi
+    if [[ -n $MADE_DIR ]]; then rmdir -- "$MADE_DIR" 2>/dev/null || true; fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+
+check() {
+    [[ $1 == /*/chrome ]] || die "not a profile's chrome folder: $1"
+}
+
+# One run at a time for a profile.
+lock() {
+    exec 9<"${1%/chrome}"
+    flock -w 5 9 || die "another run is busy with ${1%/chrome}"
+}
+
+# Reads and checks the backup in folder $1 into WAS[name] ("absent" or its
+# sum) and CREATED; dies, with nothing changed, unless it's ours and whole.
+# An original may be missing from it only if it's already back in its place.
+declare -A WAS
+CREATED=0
+verify() {
+    local dir=$1 b=$1/$BACKUP line f lines=() entry
+    WAS=() CREATED=0
+    local no="$b isn't a backup of ours, or isn't whole"
+    [[ -d $b && ! -L $b && -O $b ]] || die "$no (not a folder of yours); nothing changed"
+    [[ -f $b/manifest && ! -L $b/manifest && -O $b/manifest ]] || die "$no (it has no manifest); nothing changed"
+    mapfile -t lines <"$b/manifest"
+    [[ ${#lines[@]} -eq $((${#FILES[@]} + 3)) && ${lines[0]} == "$MAGIC" && ${lines[-1]} == complete ]] ||
+        die "$no (its manifest is damaged); nothing changed"
+    case ${lines[1]} in
+        'chrome created') CREATED=1 ;;
+        'chrome existed') ;;
+        *) die "$no (its manifest is damaged); nothing changed" ;;
+    esac
+    for line in "${lines[@]:2:${#FILES[@]}}"; do
+        [[ $line =~ ^(absent|(file|link):[0-9a-f]{64})\ ([a-z.-]+)$ ]] || die "$no (its manifest is damaged); nothing changed"
+        WAS[${BASH_REMATCH[3]}]=${BASH_REMATCH[1]}
+    done
+    for f in "${FILES[@]}"; do
+        [[ -n ${WAS[$f]-} ]] || die "$no (its manifest is damaged); nothing changed"
+        if there "$b/$f"; then
+            [[ ${WAS[$f]} != absent && $(sum "$b/$f") == "${WAS[$f]}" ]] || die "$no ($f has changed); nothing changed"
+        elif [[ ${WAS[$f]} != absent ]]; then
+            there "$dir/$f" && [[ $(sum "$dir/$f") == "${WAS[$f]}" ]] || die "$no ($f is missing); nothing changed"
+        fi
+    done
+    while IFS= read -r -d '' entry; do
+        entry=${entry##*/}
+        [[ $entry == manifest || -n ${WAS[$entry]-} ]] || die "$no (there's something else in it: $entry); nothing changed"
+    done < <(find "$b" -mindepth 1 -maxdepth 1 -print0)
+}
+
+# Out of the way of a file of ours, or of an original on its way back:
+# deleted if the shell wrote it, else kept under a name of its own.
+clear_place() {
+    local p=$1 kept
+    there "$p" || return 0
+    if ours "$p"; then
+        rm -f -- "$p"
+    else
+        kept=$(mktemp "$p.kept.XXXXXX")
+        mv -fT -- "$p" "$kept"
+        printf 'firefox-theme: kept %s, which the shell did not write, as %s\n' "$p" "$kept" >&2
+    fi
+}
+
+begin() {
+    local dir=$1 f created=existed
+    check "$dir"
+    [[ -d ${dir%/chrome} ]] || die "no such profile: ${dir%/chrome}"
+    lock "$dir"
+    if ! there "$dir/$BACKUP"; then
+        if [[ ! -d $dir ]]; then
+            mkdir -- "$dir"
+            MADE_DIR=$dir
+            created=created
+        fi
+        for f in "${FILES[@]}"; do
+            if there "$dir/$f"; then
+                sum "$dir/$f" >/dev/null || die "$dir/$f isn't a file that can be kept; nothing changed"
+            fi
+        done
+        TMP=$(mktemp -d "$dir/$BACKUP.tmp.XXXXXXXX")
+        {
+            printf '%s\nchrome %s\n' "$MAGIC" "$created"
+            for f in "${FILES[@]}"; do
+                if there "$dir/$f"; then
+                    cp -a -- "$dir/$f" "$TMP/$f"
+                    printf '%s %s\n' "$(sum "$TMP/$f")" "$f"
+                else
+                    printf 'absent %s\n' "$f"
+                fi
+            done
+            printf 'complete\n'
+        } >"$TMP/manifest"
+        for f in "${FILES[@]}" manifest; do
+            if [[ -f $TMP/$f && ! -L $TMP/$f ]]; then sync -- "$TMP/$f"; fi
+        done
+        there "$dir/$BACKUP" && die "$dir/$BACKUP has just appeared; nothing changed"
+        # (-n and -T: never over, or into, anything that's there)
+        mv -nT -- "$TMP" "$dir/$BACKUP"
+        [[ ! -d $TMP ]] || die "couldn't put the backup in place; nothing changed"
+        TMP='' MADE_DIR=''
+        sync -- "$dir"
+    fi
+    # From the backup as it is on the disk, new or from an earlier run.
+    verify "$dir"
+    for f in "${FILES[@]}"; do
+        there "$dir/$f" || continue
+        if ours "$dir/$f"; then
+            # an original that says so stays recoverable: it's in the backup
+            continue
+        elif [[ ${WAS[$f]} != absent && $(sum "$dir/$f") == "${WAS[$f]}" ]]; then
+            if there "$dir/$BACKUP/$f"; then
+                rm -f -- "$dir/$f"
+            else
+                # an `end` was cut short, and has put this one back already
+                mv -fT -- "$dir/$f" "$dir/$BACKUP/$f"
+            fi
+        else
+            clear_place "$dir/$f"
+        fi
+    done
+}
+
+end() {
+    local dir=$1 f done_dir
+    check "$dir"
+    [[ -d $dir ]] || return 0
+    lock "$dir"
+    there "$dir/$BACKUP" || return 0
+    verify "$dir"
+    for f in "${FILES[@]}"; do
+        if [[ ${WAS[$f]} == absent ]]; then
+            if ours "$dir/$f"; then rm -f -- "$dir/$f"; fi
+        elif there "$dir/$BACKUP/$f"; then
+            if there "$dir/$f" && [[ $(sum "$dir/$f") == "${WAS[$f]}" ]]; then
+                rm -f -- "$dir/$f" # a `begin` was cut short before this one
+            fi
+            clear_place "$dir/$f"
+            mv -nT -- "$dir/$BACKUP/$f" "$dir/$f"
+            ! there "$dir/$BACKUP/$f" || die "couldn't put $f back; it's still in $dir/$BACKUP"
+        fi
+    done
+    sync -- "$dir"
+    # Renamed at once, so it's never seen half taken apart; then emptied.
+    done_dir=$(mktemp -d "$dir/$BACKUP.done.XXXXXXXX")
+    mv -T -- "$dir/$BACKUP" "$done_dir"
+    rm -f -- "$done_dir/manifest"
+    rmdir -- "$done_dir"
+    if ((CREATED)); then rmdir -- "$dir" 2>/dev/null || true; fi
+}
+
+case ${1-} in
+    begin)
+        [[ $# -eq 2 || $# -eq 3 ]] || die "begin needs a folder"
+        check "$2"
+        if [[ -n ${3-} && $3 != "$2" ]]; then end "$3"; fi
+        begin "$2"
+        ;;
+    end)
+        [[ $# -eq 2 ]] || die "end needs a folder"
+        end "$2"
+        ;;
+    *) die "usage: firefox-theme begin CHROME_DIR [OLD_CHROME_DIR] | end CHROME_DIR" ;;
+esac

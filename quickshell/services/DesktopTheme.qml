@@ -2,7 +2,6 @@ pragma Singleton
 pragma ComponentBehavior: Bound
 import Quickshell
 import Quickshell.Io
-import Quickshell.Hyprland
 import QtQuick
 import qs.colors
 
@@ -13,7 +12,8 @@ import qs.colors
 //     (shaders/<id>_screen.frag.in, baked with the current colours). Applied
 //     at runtime with `hyprctl eval`; switching themes or turning them off
 //     runs `hyprctl reload` first, which restores the config exactly. The
-//     window settings made in the customizer (WindowLook) go on top.
+//     window settings made in the customizer (WindowLook) go on top. Both
+//     are sent by HyprOverrides, which also puts them back after a reload.
 //     Not on niri, whose options can't be set from outside: there the
 //     windows stay as niri's config has them.
 //   - the desktop: a static layer drawn over the wallpaper
@@ -22,8 +22,11 @@ import qs.colors
 //   - shell UI: bar primitives take their shape and type from `look`.
 // Nothing here animates continuously, so an idle desktop costs nothing extra.
 //
-// Only the main shell sets `manage`; other instances (the lock screen) just
-// read the choice, e.g. `lockTheme` to match the lock to the desktop.
+// The Hyprland side is two features, on or off each by itself
+// (services/Features): the windows' look (`manageWindows`) and the screen
+// shader (`manageEffects`). Only the main shell sets them; other instances
+// (the lock screen) just read the choice, e.g. `lockTheme` to match the lock
+// to the desktop.
 Singleton {
     id: root
 
@@ -458,12 +461,13 @@ Singleton {
     // What a theme changes, for its description: each one's first line is
     // what it does to the windows.
     function changesOf(t) {
-        return !t ? [] : Compositor.canSetOptions && root.manage ? t.changes : t.changes.slice(1);
+        return !t ? [] : Compositor.canSetOptions && root.manageWindows ? t.changes : t.changes.slice(1);
     }
     readonly property string lockTheme: enabled && adapter.matchLock ? (current.lockTheme ?? "") : ""
     property bool ready: false
-    property bool manage: false
-    property string lastError: ""
+    property bool manageWindows: false
+    property bool manageEffects: false
+    readonly property bool manage: root.manageWindows || root.manageEffects
 
     function has(id) {
         return themes.some(t => t.id === id);
@@ -796,7 +800,6 @@ Singleton {
 
     // ── Compositor ───────────────────────────────────────────────────────────
     readonly property string shaderPath: Quickshell.env("HOME") + "/.cache/quickshell/desktop-theme.frag"
-    property bool _reverting: false
     // Theme whose screen shader template is loaded; "" while loading, "-" if
     // it has none.
     property string _templateId: ""
@@ -812,16 +815,11 @@ Singleton {
         return q.r.toFixed(4) + ", " + q.g.toFixed(4) + ", " + q.b.toFixed(4);
     }
 
-    function _sync() {
-        if (!manage || !ready || !Compositor.canSetOptions)
-            return;
-        if (enabled)
-            _apply();
-        else if (adapter.appliedTheme)
-            _revert();
-    }
-
+    // The overrides as Lua, only those of the features that are on.
     function _lua(t, shader) {
+        const screen = manageEffects ? "screen_shader = \"" + shader + "\"" : "";
+        if (!manageWindows)
+            return "hl.config({ decoration = { " + screen + " } })";
         const h = t.hypr;
         const color = h.glow ? _hex(roleColor(h.glow, t.id)) + h.glowAlpha : h.shadow;
         let shadow = "enabled = true, range = " + h.range + ", render_power = " + h.power
@@ -833,7 +831,7 @@ Singleton {
         let deco = "rounding = " + h.rounding + ", shadow = { " + shadow + " }";
         if (h.dim)
             deco += ", dim_inactive = true, dim_strength = " + h.dim;
-        let lua = "hl.config({ decoration = { " + deco + ", screen_shader = \"" + shader + "\" }";
+        let lua = "hl.config({ decoration = { " + deco + (screen ? ", " + screen : "") + " }";
         if (h.border) {
             // Gradients as hyprland.lua writes them (two stops, even for one colour).
             const gradient = (roles, alpha) => {
@@ -848,13 +846,26 @@ Singleton {
         return lua + " })";
     }
 
-    function _apply() {
-        const id = adapter.theme;
+    // What this service wants in force in Hyprland now, for HyprOverrides to
+    // send: `keys` name it, `lua` sets it, `theme` is remembered in
+    // appliedTheme. `leftover`: a theme an earlier run of the shell put in
+    // force may still be, and isn't wanted; only looked at while a feature is
+    // on, as it may be from a session long gone. Null: not everything has
+    // been read yet (this asks again once it has).
+    function hyprOverrides() {
+        if (!ready)
+            return null;
+        const on = manage && enabled;
+        const id = on ? adapter.theme : "";
+        const out = { keys: [], lua: "", theme: id,
+            leftover: manage && adapter.appliedTheme !== "" && adapter.appliedTheme !== id };
+        if (!on)
+            return out;
         const effect = adapter.screenEffect;
         let shader = "";
-        if (effect !== "off") {
+        if (manageEffects && effect !== "off") {
             if (_templateId === "")
-                return; // template still loading; its onLoaded syncs again
+                return null; // template still loading; its onLoaded syncs again
             if (_templateId === id) {
                 const strong = effect === "strong";
                 const text = template.text()
@@ -867,41 +878,29 @@ Singleton {
                 shader = shaderPath;
             }
         }
-        // What's set in the customizer's book goes on top of the theme.
-        const lua = _lua(themeFor(id), shader) + " " + WindowLook.lua();
-        if (adapter.appliedTheme && adapter.appliedTheme !== id) {
-            // Another theme's overrides are live: start from the real config.
-            _reverting = true;
-            revertGuard.restart();
-            hyprctl.exec(["sh", "-c", "hyprctl reload >/dev/null && hyprctl eval \"$1\"", "sh", lua]);
-        } else {
-            hyprctl.exec(["hyprctl", "eval", lua]);
-        }
-        adapter.appliedTheme = id;
+        if (manageWindows)
+            out.keys.push("windows:" + id);
+        if (manageEffects)
+            out.keys.push("effects:" + id);
+        out.lua = _lua(themeFor(id), shader);
+        return out;
     }
 
-    function _revert() {
-        _reverting = true;
-        revertGuard.restart();
-        adapter.appliedTheme = "";
-        hyprctl.exec(["hyprctl", "reload"]);
-    }
-
-    // If the reload's event never arrives, don't swallow the next real one.
-    Timer {
-        id: revertGuard
-        interval: 3000
-        onTriggered: root._reverting = false
+    // HyprOverrides has sent what was wanted, of theme `id` ("" for none).
+    function noteApplied(id) {
+        if (adapter.appliedTheme !== id)
+            adapter.appliedTheme = id;
     }
 
     // Coalesces bursts (a new wallpaper rewrites every colour at once).
     Timer {
         id: syncTimer
         interval: 250
-        onTriggered: root._sync()
+        onTriggered: HyprOverrides.request()
     }
 
-    onManageChanged: syncTimer.restart()
+    onManageWindowsChanged: syncTimer.restart()
+    onManageEffectsChanged: syncTimer.restart()
     onReadyChanged: syncTimer.restart()
     onThemeChanged: syncTimer.restart()
     onScreenEffectChanged: syncTimer.restart()
@@ -917,35 +916,6 @@ Singleton {
         function onTertiaryChanged() {
             if (root.enabled)
                 syncTimer.restart();
-        }
-    }
-
-    // A config reload wipes the runtime overrides: put them back, unless the
-    // reload was ours.
-    Connections {
-        target: Hyprland
-
-        function onRawEvent(event) {
-            if (event.name !== "configreloaded")
-                return;
-            if (root._reverting) {
-                root._reverting = false;
-            } else if (root.manage && root.enabled) {
-                adapter.appliedTheme = "";
-                syncTimer.restart();
-            }
-        }
-    }
-
-    Process {
-        id: hyprctl
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const out = text.trim();
-                root.lastError = out.startsWith("error") ? out : "";
-                if (root.lastError)
-                    console.warn("desktop theme:", root.lastError);
-            }
         }
     }
 
