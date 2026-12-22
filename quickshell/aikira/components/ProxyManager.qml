@@ -65,7 +65,7 @@ Item {
         color: Colors.surface_container
 
         RowLayout {
-            anchors { fill: parent; leftMargin: 16; rightMargin: 16 }
+            anchors { fill: parent; leftMargin: 16; rightMargin: 52 }
             Text { text: "proxy manager"; font { pixelSize: 15; weight: Font.Medium; letterSpacing: 0.3 }
                 color: Colors.on_surface }
             Item { Layout.fillWidth: true }
