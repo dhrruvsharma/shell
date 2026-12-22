@@ -151,6 +151,20 @@ Item {
         }
     }
 
+    IconButton {
+        anchors {
+            top: parent.top
+            right: parent.right
+            topMargin: 12
+            rightMargin: 12
+        }
+        z: 1001
+        icon: "󰅖"
+        iconSize: 18
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.visible = false
+    }
+
     RowLayout {
         anchors.fill: parent
         spacing: 0
