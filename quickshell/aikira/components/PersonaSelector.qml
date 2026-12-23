@@ -38,7 +38,7 @@ Item {
         color: Colors.surface_container
 
         RowLayout {
-            anchors { fill: parent; leftMargin: 20; rightMargin: 52 }
+            anchors { fill: parent; leftMargin: 20; rightMargin: 16 }
             spacing: 12
 
             ColumnLayout {

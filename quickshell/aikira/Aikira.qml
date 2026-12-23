@@ -153,14 +153,13 @@ Item {
 
     IconButton {
         anchors {
-            top: parent.top
+            bottom: parent.bottom
             right: parent.right
-            topMargin: 12
+            bottomMargin: 12
             rightMargin: 12
         }
         z: 1001
-        icon: "󰅖"
-        iconSize: 18
+        icon: "󰖰"
         cursorShape: Qt.PointingHandCursor
         onClicked: root.visible = false
     }
