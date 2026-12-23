@@ -1,0 +1,177 @@
+# Nirvana Shell's checks: whitespace and shell syntax, the regression tests
+# on Ubuntu and on Arch Linux, and the packages the installer depends on.
+#
+# Read-only: the token can only read this repository, no secrets are used,
+# the checkout keeps no credentials, and nothing is pushed or published.
+# Each job runs on a fresh GitHub-hosted machine (the Arch job in a
+# container on one), thrown away afterwards. The tests' root mode runs only
+# there, in a PID namespace of its own (the Ubuntu job's, made by
+# .github/scripts/isolated.sh, or the container's), and the test suites use
+# mock package managers, so nothing is ever really upgraded.
+#
+# Actions are pinned to full commit SHAs. To update one, look up the tag's
+# commit (git ls-remote https://github.com/actions/checkout refs/tags/vX.Y.Z)
+# and change the SHA and its comment together.
+
+name: Tests
+
+on:
+  push:
+    branches: [development, main]
+  pull_request:
+    branches: [development, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    name: Whitespace and shell syntax
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Whitespace is checked on what this push or pull request changes:
+      # the pull request's own commits, or those since the last push (the
+      # last commit alone for a new branch, a forced push or a manual run).
+      - name: Lint
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=
+          if [[ $EVENT == pull_request ]]; then
+              base=$(git merge-base "$PR_BASE" HEAD)
+          elif [[ $EVENT == push && $BEFORE =~ ^[0-9a-f]{40}$ && $BEFORE != 0000000000000000000000000000000000000000 ]] &&
+              git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
+              base=$BEFORE
+          fi
+          : "${base:=$(git rev-parse HEAD^)}"
+          .github/scripts/lint.sh "$base"
+
+      # The package check's own tests, with mock pacman and AUR answers.
+      - name: Package check tests
+        run: .github/scripts/check-packages.test.sh
+
+  ubuntu:
+    name: Tests (Ubuntu)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tool versions
+        run: |
+          bash --version | head -n 1
+          node --version
+          env --version | head -n 1
+          flock --version
+          setpriv --version
+          unshare --version
+
+      - name: Updates service tests
+        run: node quickshell/tests/updates-service.js
+
+      # Both runs are from a copy everyone can read (root mode runs the tests
+      # as nobody, who can't reach the runner's home), each in a PID
+      # namespace of its own (.github/scripts/isolated.sh), so the tests see
+      # and can signal only their own processes. Making one takes root, which
+      # this disposable runner has through sudo; no host setting is changed.
+      - name: Copy the repository for the test runs
+        run: |
+          copy=$(mktemp -d)
+          tar --exclude=./.git -cf - . | tar -xf - -C "$copy"
+          chmod -R a+rX "$copy"
+          echo "COPY=$copy" >>"$GITHUB_ENV"
+
+      # The runner's own user, without privileges. Should a PID namespace be
+      # out of reach, this run goes on without one, and says so.
+      - name: Upgrade script tests, as the runner's own user
+        run: |
+          suite=(env -i PATH=/usr/bin:/bin HOME="$HOME" bash "$COPY/quickshell/tests/system-upgrade.sh")
+          if sudo -n .github/scripts/isolated.sh --check; then
+              sudo -n .github/scripts/isolated.sh --user "$(id -un)" -- "${suite[@]}"
+          else
+              echo "::warning title=No PID namespace::The ordinary-user tests ran without a PID namespace of their own"
+              "${suite[@]}"
+          fi
+
+      # Root mode, which runs the tests as nobody and adds two checks: only on
+      # a disposable runner, and only in a PID namespace of its own.
+      - name: Upgrade script tests, as root (disposable runner only)
+        if: runner.environment == 'github-hosted'
+        run: |
+          sudo -n .github/scripts/isolated.sh --check ||
+              { echo "::error title=No PID namespace::Root tests run only in a PID namespace of their own"; exit 1; }
+          sudo -n .github/scripts/isolated.sh -- \
+              env -i PATH=/usr/bin:/bin NIRVANA_ALLOW_ROOT_TESTS=1 bash "$COPY/quickshell/tests/system-upgrade.sh"
+
+  arch:
+    name: Tests and packages (Arch Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      # Arch is rolling, so this follows the current image, and the first
+      # step brings it fully up to date (a full upgrade, never a partial
+      # one, in a container thrown away afterwards).
+      image: archlinux:base
+      # The container is the tests' PID namespace; a real init in it reaps
+      # the processes they leave behind.
+      options: --init
+    steps:
+      - name: Update the container and install the test tools
+        run: |
+          if [[ ! -d /etc/pacman.d/gnupg ]]; then
+              pacman-key --init
+              pacman-key --populate archlinux
+          fi
+          pacman -Syu --noconfirm --needed git nodejs util-linux coreutils curl jq
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tool versions
+        run: |
+          bash --version | head -n 1
+          node --version
+          env --version | head -n 1
+          pacman --version | grep -m 1 Pacman
+
+      - name: Updates service tests
+        run: node quickshell/tests/updates-service.js
+
+      # The container runs as root: the ordinary-user run is as a user made
+      # for it, and both run from a copy that user can read.
+      - name: Upgrade script tests, as an ordinary user
+        run: |
+          useradd --create-home nirvana-test
+          copy=$(mktemp -d)
+          tar --exclude=./.git -cf - . | tar -xf - -C "$copy"
+          chmod -R a+rX "$copy"
+          echo "COPY=$copy" >>"$GITHUB_ENV"
+          setpriv --reuid=nirvana-test --regid=nirvana-test --init-groups \
+              env -i PATH=/usr/bin HOME=/home/nirvana-test bash "$copy/quickshell/tests/system-upgrade.sh"
+
+      - name: Upgrade script tests, as root (disposable container only)
+        if: runner.environment == 'github-hosted'
+        run: NIRVANA_ALLOW_ROOT_TESTS=1 bash "$COPY/quickshell/tests/system-upgrade.sh"
+
+      - name: Packages in the official repositories and the AUR
+        run: .github/scripts/check-packages.sh quickshell/install.sh

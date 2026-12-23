@@ -8,8 +8,15 @@
 #
 # Run as yourself (on Omarchy too: its detection is pointed at the test's own
 # folders). Run as root, everything runs as `nobody` instead, as for an
-# ordinary user, and two checks that need root are added.
+# ordinary user, and two checks that need root are added. Root runs are for
+# disposable machines (CI's runners and containers) only, so they refuse to
+# start unless NIRVANA_ALLOW_ROOT_TESTS=1 says this is one.
 set -u
+if [[ $EUID -eq 0 && ${NIRVANA_ALLOW_ROOT_TESTS-} != 1 ]]; then
+    echo "Not running as root here: run these tests as yourself. Root runs are for" >&2
+    echo "disposable CI machines, with NIRVANA_ALLOW_ROOT_TESTS=1." >&2
+    exit 2
+fi
 S=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/scripts/system-upgrade
 W=$(mktemp -d)
 chmod 755 "$W"
