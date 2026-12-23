@@ -8,6 +8,8 @@ import qs.components
 Item {
     id: root
 
+    signal closeRequested()
+
     Rectangle {
         anchors.fill: parent
         color: Colors.surface_container_low
@@ -104,6 +106,14 @@ Item {
                             font.pixelSize: 10; color: Colors.inverse_on_surface
                         }
                     }
+                }
+
+                IconButton {
+                    implicitWidth: 32; implicitHeight: 32; radius: 8
+                    icon: "󰅖"
+                    hoverColor: Colors.surface_container_high
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.closeRequested()
                 }
             }
         }

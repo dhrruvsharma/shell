@@ -25,6 +25,13 @@ Item {
         }
     }
 
+    // The stream process dies with the panel, so a reply cut off by closing it
+    // would otherwise leave AppState streaming and the input disabled for good.
+    Component.onDestruction: {
+        AppState.streaming = false
+        AppState.streamBuffer = ""
+    }
+
     Connections {
         target: AppState
         function onErrorOccurred(msg) { errorToast.show(msg) }
@@ -151,19 +158,6 @@ Item {
         }
     }
 
-    IconButton {
-        anchors {
-            bottom: parent.bottom
-            right: parent.right
-            bottomMargin: 12
-            rightMargin: 12
-        }
-        z: 1001
-        icon: "󰖰"
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.visible = false
-    }
-
     RowLayout {
         anchors.fill: parent
         spacing: 0
@@ -171,6 +165,7 @@ Item {
         Sidebar {
             Layout.preferredWidth: 260
             Layout.fillHeight: true
+            onCloseRequested: root.visible = false
         }
 
         Rectangle {
