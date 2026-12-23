@@ -1,0 +1,463 @@
+#!/usr/bin/env bash
+# Package updates for the shell's Updates service (services/Updates.qml).
+#
+#     system-upgrade probe        what this system has: key=value lines
+#     system-upgrade check-repo   pending repository updates (checkupdates)
+#     system-upgrade check-aur    pending AUR updates (yay or paru)
+#     system-upgrade launch       opens the upgrade in your terminal
+#     system-upgrade run TOKEN    the upgrade itself (what `launch` opens)
+#     system-upgrade status       launching, running, idle, or done <code>
+#
+# Checks never touch the system's package database: checkupdates syncs a
+# copy of it, and `-Qua` only asks the AUR. The only thing that changes the
+# system is `run`, a full upgrade (-Syu) and nothing less, started by you and
+# run in a terminal you can see. yay and paru run as you and ask for your
+# password themselves; without either it's `sudo pacman -Syu`. No prompt,
+# confirmation or error is skipped or hidden.
+#
+# One upgrade at a time, and only one that was asked for just now:
+#   - `launch` issues a token, random and good for one run within
+#     LAUNCH_WAIT seconds, and opens the terminal with it; `run` uses it up
+#     before anything else. A late, repeated or made-up one is refused.
+#   - `run` holds a lock, which the package manager inherits, and records
+#     the package manager's process (its PID and start time), since sudo
+#     closes inherited descriptors: while either is alive, it's running, even
+#     if the window's script has been killed.
+#   - With a systemd user session the upgrade runs in a scope of its own
+#     (nirvana-upgrade-*.scope), so that stopping the terminal's unit doesn't
+#     stop it too. If that scope can't be made, it asks before going on
+#     without one. Neither protects pacman from the window being closed (a
+#     hangup), so the window says not to close it until it's finished.
+#
+# On Omarchy its own tools look after packages: `probe` says so, and
+# everything else here refuses.
+#
+# A check prints the updates ("name old -> new"), then one of "@@status ok",
+# "@@status none", "@@status unavailable" or "@@status failed", and any
+# messages as "@@error ..." lines. Anything not clearly an answer is
+# "failed": "ok" is exit 0, nothing on stderr, and every line an update;
+# "none" is the tool's code for nothing to do, with no output at all.
+#
+# The terminal is $TERMINAL (its words split as a shell would, quotes kept),
+# otherwise xdg-terminal-exec, otherwise the first of a few common ones.
+set -uo pipefail
+export LC_ALL=C
+
+SELF=$(readlink -f -- "${BASH_SOURCE[0]}")
+CHECK_TIMEOUT=${NIRVANA_CHECK_TIMEOUT:-120}
+# A launch's token lapses if no run has taken it within this long.
+LAUNCH_WAIT=30
+
+have() { command -v -- "$1" >/dev/null 2>&1; }
+say() { printf 'system-upgrade: %s\n' "$*" >&2; }
+
+# The folder for the lock and the last result: private to you, never a
+# shared one. $XDG_RUNTIME_DIR if it's a proper one, otherwise your cache.
+DIR=
+state_dir() {
+    local base=${XDG_RUNTIME_DIR:-}
+    if [[ -z $base || ! -d $base || -L $base || ! -O $base ]] || [[ $(stat -c %a -- "$base") != 700 ]]; then
+        base=${XDG_CACHE_HOME:-$HOME/.cache}
+        mkdir -p -m 700 -- "$base" 2>/dev/null
+    fi
+    DIR=$base/nirvana-upgrade
+    mkdir -m 700 -- "$DIR" 2>/dev/null
+    if [[ ! -d $DIR || -L $DIR || ! -O $DIR ]] || [[ $(stat -c %a -- "$DIR") != 700 ]]; then
+        say "$DIR isn't a private folder of yours (it must be yours, mode 700, not a link)"
+        exit 7
+    fi
+    LOCK=$DIR/lock STATE=$DIR/result
+}
+
+# Where Omarchy lives when it's installed. NIRVANA_OMARCHY_DIRS (a list
+# separated by colons) replaces these, for the tests.
+omarchy() {
+    local d dirs real
+    [[ -n ${OMARCHY_PATH:-} && -d $OMARCHY_PATH ]] && return 0
+    if [[ -n ${NIRVANA_OMARCHY_DIRS+x} ]]; then
+        IFS=: read -ra dirs <<<"$NIRVANA_OMARCHY_DIRS"
+    else
+        # (the shell may run with a HOME of its own, as in a test setup)
+        real=$(getent passwd "$(id -un)" | cut -d: -f6)
+        dirs=(/usr/share/omarchy "$HOME/.local/share/omarchy" ${real:+"$real/.local/share/omarchy"})
+    fi
+    for d in "${dirs[@]}"; do
+        [[ -n $d && -d $d ]] && return 0
+    done
+    return 1
+}
+
+aur_helper() {
+    if have yay; then echo yay; elif have paru; then echo paru; fi
+}
+
+# What `run` would upgrade with: yay, paru, sudo-pacman, pacman (as root),
+# or none.
+backend() {
+    local h
+    if [[ $EUID -eq 0 ]]; then
+        if have pacman; then echo pacman; else echo none; fi
+        return
+    fi
+    h=$(aur_helper)
+    if [[ -n $h ]]; then echo "$h"
+    elif have sudo && have pacman; then echo sudo-pacman
+    else echo none; fi
+}
+
+# The terminal's command line to run "$@" in, one word per line (NUL-ended).
+terminal() {
+    local words=() w t name
+    if [[ -n ${TERMINAL:-} ]]; then
+        # Split as a shell would, quotes and backslashes honoured, nothing
+        # expanded or run (xargs, not eval).
+        if ! printf '%s' "$TERMINAL" | xargs printf '' >/dev/null 2>&1; then
+            say "\$TERMINAL can't be read (an unmatched quote?): $TERMINAL"
+            return 1
+        fi
+        while IFS= read -r -d '' w; do words+=("$w"); done < <(printf '%s' "$TERMINAL" | xargs printf '%s\0')
+    elif have xdg-terminal-exec; then
+        words=(xdg-terminal-exec)
+    else
+        for t in kitty alacritty foot ghostty wezterm konsole gnome-terminal ptyxis xterm; do
+            if have "$t"; then words=("$t"); break; fi
+        done
+    fi
+    ((${#words[@]})) && have "${words[0]}" || return 1
+    name=${words[0]##*/}
+    case $name in
+        xdg-terminal-exec) ;;
+        wezterm) words+=(start --) ;;
+        gnome-terminal | ptyxis | kgx | tilix) words+=(--) ;;
+        *) words+=(-e) ;;
+    esac
+    printf '%s\0' "${words[@]}" "$@"
+}
+
+probe() {
+    local t=
+    if omarchy; then echo managed=omarchy; else echo managed=; fi
+    if have checkupdates; then echo checkupdates=1; else echo checkupdates=0; fi
+    echo "aur=$(aur_helper)"
+    echo "backend=$(backend)"
+    if IFS= read -r -d '' t < <(terminal 2>/dev/null); then :; else t=; fi
+    echo "terminal=$t"
+}
+
+# Runs a check: $1 its kind (repo or aur), the rest the command. Output and
+# errors go to files, not a pipe, so that a stray process holding a pipe
+# can't keep this waiting; and the timeout ends in SIGKILL, for the whole
+# process group, if SIGTERM is ignored.
+check() {
+    local kind=$1 out err code line
+    shift
+    out=$(mktemp) && err=$(mktemp) || { echo "@@status failed"; echo "@@error couldn't make a temporary file"; return 0; }
+    # (in a subshell of its own, so that bash's "Killed" notice goes nowhere)
+    (timeout -k 5 "$CHECK_TIMEOUT" "$@" >"$out" 2>"$err" </dev/null; exit $?) 2>/dev/null
+    code=$?
+    if [[ $code -eq 124 || $code -eq 137 ]]; then
+        echo "@@status failed"
+        echo "@@error timed out after ${CHECK_TIMEOUT}s"
+    elif [[ $code -eq 0 && -s $out && ! -s $err ]] && records "$out"; then
+        cat -- "$out"
+        echo "@@status ok"
+    elif [[ $kind == repo && $code -eq 2 && ! -s $out && ! -s $err ]]; then
+        echo "@@status none" # checkupdates: nothing to update
+    elif [[ $kind == aur && $code -le 1 && ! -s $out && ! -s $err ]]; then
+        echo "@@status none" # -Qua: 1 (or 0) with not a word when there's nothing
+    else
+        echo "@@status failed"
+        if [[ -s $out ]] && ! records "$out"; then
+            echo "@@error unexpected output: $(grep -vEm1 "$RECORD" "$out" | head -c 200)"
+        fi
+        [[ -s $err ]] || echo "@@error exited with code $code"
+    fi
+    while IFS= read -r line; do
+        [[ -n $line ]] && printf '@@error %s\n' "$line"
+    done <"$err"
+    rm -f -- "$out" "$err"
+}
+
+# An update as checkupdates and -Qua give it (paru marks some "[ignored]").
+RECORD='^[^[:space:]]+ [^[:space:]]+ -> [^[:space:]]+( \[ignored\])?$'
+records() {
+    ! grep -qvE "$RECORD" "$1"
+}
+
+check_repo() {
+    omarchy && { echo "@@status unavailable"; echo "@@error managed by Omarchy"; return; }
+    have checkupdates || { echo "@@status unavailable"; echo "@@error checkupdates isn't installed (it's in pacman-contrib)"; return; }
+    check repo checkupdates
+}
+
+check_aur() {
+    local h
+    omarchy && { echo "@@status unavailable"; echo "@@error managed by Omarchy"; return; }
+    h=$(aur_helper)
+    [[ -n $h ]] || { echo "@@status unavailable"; echo "@@error neither yay nor paru is installed"; return; }
+    check aur "$h" -Qua
+}
+
+locked() {
+    [[ -e $LOCK ]] && ! (exec 8<"$LOCK" && flock -n 8) 2>/dev/null
+}
+
+# A process's start time, which tells it from a later one given its PID.
+started() {
+    local stat
+    stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
+    stat=${stat##*) }
+    read -ra stat <<<"$stat"
+    printf '%s' "${stat[19]-}"
+}
+
+# The package manager `run` started (or the sudo around it), if it's alive.
+active() {
+    local pid at now
+    [[ -f $DIR/active ]] && read -r pid at <"$DIR/active" && [[ $pid =~ ^[0-9]+$ ]] || return 1
+    now=$(started "$pid") && [[ -n $now && $now == "$at" ]]
+}
+
+now() { date +%s; }
+
+# Tokens: launch.<token> holds when it lapses; `run` renames it to
+# claimed.<token> (only one rename can win) and gives itself CLAIM_WAIT
+# more seconds to get going, which covers its question about the scope;
+# `upgrade` checks that time once more, then uses the claim up.
+#
+# Every change to them, and every look at them, is made holding
+# tokens.lock: a lock of their own, apart from the upgrade's, so that a
+# launch getting ready never looks like an upgrade running.
+CLAIM_WAIT=600
+valid_token() { [[ $1 =~ ^[0-9a-f]{32}$ ]]; }
+
+tokens_lock() {
+    exec 7>>"$DIR/tokens.lock"
+    flock -w 10 7 || { say "the launch tokens are busy; try again"; exit 9; }
+}
+# (let go before anything long-lived starts, so nothing inherits it)
+tokens_unlock() { exec 7>&-; }
+
+# A claim that hasn't lapsed: used up (removed) if it's good, or if not.
+use_claim() {
+    local until ok=1
+    if read -r until <"$DIR/claimed.$1" 2>/dev/null && [[ $until =~ ^[0-9]+$ ]] && ((until >= $(now))); then
+        ok=0
+    fi
+    rm -f -- "$DIR/claimed.$1"
+    return $ok
+}
+
+# Any token not yet lapsed; lapsed ones are cleared away. (Holding
+# tokens.lock.)
+pending() {
+    local f until found=1
+    for f in "$DIR"/launch.* "$DIR"/claimed.*; do
+        [[ -f $f ]] || continue
+        if read -r until <"$f" && [[ $until =~ ^[0-9]+$ ]] && ((until >= $(now))); then
+            found=0
+        else
+            rm -f -- "$f"
+        fi
+    done
+    return $found
+}
+
+status() {
+    local code out
+    state_dir
+    tokens_lock
+    if locked || active; then
+        out=running
+    elif pending; then
+        out=launching
+    elif [[ -f $STATE ]] && read -r code <"$STATE" && [[ $code =~ ^[0-9]+$ ]]; then
+        out="done $code"
+    else
+        out=idle
+    fi
+    tokens_unlock
+    echo "$out"
+}
+
+launch() {
+    local cmd=() w token tmp
+    state_dir
+    omarchy && { say "packages are managed by Omarchy; use its update instead"; exit 3; }
+    [[ $(backend) != none ]] || { say "there's nothing to upgrade with: install sudo, or yay or paru"; exit 6; }
+    # Held while deciding, so that two launches can't both go. (Only looked
+    # at, the upgrade's own lock: taking it would look like an upgrade.)
+    tokens_lock
+    if locked || active; then say "an upgrade is already running"; exit 4; fi
+    if pending; then say "an upgrade is already starting"; exit 4; fi
+    token=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')
+    valid_token "$token" || { say "couldn't make a token"; exit 1; }
+    while IFS= read -r -d '' w; do cmd+=("$w"); done < <(terminal "$SELF" run "$token")
+    ((${#cmd[@]})) || { say "no terminal found: set \$TERMINAL to the one you use"; exit 5; }
+    tmp=$(mktemp -- "$DIR/.token.XXXXXX") && echo $(($(now) + LAUNCH_WAIT)) >"$tmp" && mv -f -- "$tmp" "$DIR/launch.$token" ||
+        { say "couldn't save the token"; exit 1; }
+    rm -f -- "$STATE"
+    tokens_unlock
+    # Detached: some terminals hand the window to a server and return at
+    # once, so the shell follows the run by `status`, not by this process.
+    setsid -f -- "${cmd[@]}" >/dev/null 2>&1 </dev/null
+}
+
+pause() {
+    echo
+    printf 'Press any key to close this window.'
+    read -rsn1 || true
+    echo
+}
+
+refuse() {
+    echo "$*"
+    pause
+    exit 8
+}
+
+# The terminal's part: takes the token, then runs the upgrade, in a systemd
+# scope of its own where there's a user session for one.
+run() {
+    local token=${1-} until key code
+    state_dir
+    valid_token "$token" || refuse "This window wasn't opened by the shell's Update all, so it won't upgrade anything."
+    tokens_lock
+    if ! mv -T -- "$DIR/launch.$token" "$DIR/claimed.$token" 2>/dev/null; then
+        tokens_unlock
+        refuse "This upgrade was already started, or has lapsed: start it again from the panel."
+    fi
+    if ! read -r until <"$DIR/claimed.$token" || ! [[ $until =~ ^[0-9]+$ ]] || ((until < $(now))); then
+        rm -f -- "$DIR/claimed.$token"
+        tokens_unlock
+        refuse "This upgrade waited too long for its window and has lapsed: start it again from the panel."
+    fi
+    echo $(($(now) + CLAIM_WAIT)) >"$DIR/claimed.$token"
+    tokens_unlock
+
+    if have systemd-run && systemctl --user show-environment >/dev/null 2>&1; then
+        systemd-run --user --scope --quiet --collect \
+            --unit="nirvana-upgrade-$token" --description="Nirvana Shell: system upgrade" -- "$SELF" upgrade "$token" scope
+        code=$?
+        # (it got as far as the upgrade if it left its mark)
+        if [[ -e $DIR/reached.$token ]]; then
+            rm -f -- "$DIR/reached.$token"
+            exit "$code"
+        fi
+        echo "The upgrade couldn't be given a systemd scope of its own (systemd-run ended with code $code)."
+    else
+        echo "There's no systemd user session to give the upgrade a scope of its own."
+    fi
+    echo "Without one, stopping this terminal's unit (or logging out) stops the upgrade too."
+    printf 'Upgrade anyway? [y/N] '
+    read -rsn1 key || key=
+    echo "$key"
+    if [[ $key != [yY] ]]; then
+        tokens_lock
+        rm -f -- "$DIR/claimed.$token"
+        tokens_unlock
+        refuse "Nothing was changed."
+    fi
+    upgrade "$token" none
+}
+
+upgrade() {
+    local token=${1-} where=${2-} code=0 b pid
+    state_dir
+    valid_token "$token" || exit 8
+    if [[ $where == scope ]]; then : >"$DIR/reached.$token"; fi
+    # The lock is kept open, on purpose, in everything started from here.
+    exec 9>>"$LOCK"
+    tokens_lock
+    if ! flock -n 9 || active; then
+        rm -f -- "$DIR/claimed.$token"
+        tokens_unlock
+        echo "An upgrade is already running in another window."
+        pause
+        exit 4
+    fi
+    # Only once, and only in time: holding both locks, the claim's time is
+    # checked once more and the claim used up.
+    if [[ ! -e $DIR/claimed.$token ]]; then
+        tokens_unlock
+        echo "This upgrade wasn't started from the shell."
+        pause
+        exit 8
+    fi
+    if ! use_claim "$token"; then
+        tokens_unlock
+        echo "This upgrade has lapsed while it waited: nothing was changed. Start it again from the panel."
+        pause
+        exit 8
+    fi
+    tokens_unlock
+    rm -f -- "$STATE" "$DIR/active"
+    # The exit code, for the shell, once this window is done with.
+    trap 'c=$?; rm -f -- "$DIR/active"; printf "%s\n" "$c" >"$STATE.new" && mv -f -- "$STATE.new" "$STATE"' EXIT
+    # A hangup, Ctrl+C or TERM reaches the package manager too, and this
+    # waits it out: the result, its own exit code, is only written once it
+    # has ended.
+    trap ':' HUP TERM INT
+
+    if omarchy; then
+        echo "Packages on this system are managed by Omarchy: use its update instead."
+        pause
+        exit 3
+    fi
+    b=$(backend)
+    local cmd=()
+    case $b in
+        yay | paru) cmd=("$b" -Syu); echo ":: Full system upgrade with $b (repositories and AUR)" ;;
+        pacman) cmd=(pacman -Syu); echo ":: Full system upgrade with pacman" ;;
+        sudo-pacman) cmd=(sudo pacman -Syu); echo ":: Full system upgrade with pacman (no yay or paru, so AUR packages are left alone)" ;;
+        *) echo "There's nothing to upgrade with here: install sudo, or yay or paru."; pause; exit 6 ;;
+    esac
+    echo ":: Don't close this window until it says it has finished."
+    echo
+    # In the background, to know its PID, but with this terminal for its
+    # input and in the same process group, so it's as if in the foreground.
+    # A subshell of ours stands around it, for two things: it outlives
+    # sudo's closing of descriptors and this script being killed (it's what
+    # `active` records), and it writes down the exit code, which bash's
+    # `wait` can lose to a signal arriving at the same moment. It ignores the
+    # signals itself; the package manager gets their defaults back (bash has
+    # background jobs ignore Ctrl+C, env undoes that).
+    rm -f -- "$DIR/code"
+    (
+        trap '' INT QUIT HUP TERM
+        env --default-signal=INT,QUIT,HUP,TERM -- "${cmd[@]}" <&0
+        echo $? >"$DIR/code.new" && mv -f -- "$DIR/code.new" "$DIR/code"
+    ) <&0 &
+    pid=$!
+    printf '%s %s\n' "$pid" "$(started "$pid")" >"$DIR/active"
+    while kill -0 "$pid" 2>/dev/null; do
+        wait "$pid"
+    done
+    if ! read -r code <"$DIR/code" 2>/dev/null || ! [[ $code =~ ^[0-9]+$ ]]; then
+        code=1
+        echo ":: (It ended without leaving its exit code.)"
+    fi
+    rm -f -- "$DIR/active" "$DIR/code"
+    echo
+    if ((code == 0)); then
+        echo ":: Finished."
+    else
+        echo ":: The upgrade ended with code $code. Nothing has been hidden above: scroll up for what happened."
+    fi
+    pause
+    exit "$code"
+}
+
+case ${1-} in
+    probe) probe ;;
+    check-repo) check_repo ;;
+    check-aur) check_aur ;;
+    status) status ;;
+    launch) launch ;;
+    run) run "${2-}" ;;
+    upgrade) upgrade "${2-}" "${3-}" ;;
+    *)
+        echo "usage: system-upgrade probe|check-repo|check-aur|launch|status" >&2
+        exit 2
+        ;;
+esac

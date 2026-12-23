@@ -7,9 +7,9 @@ import qs.colors
 import qs.services as Services
 
 // Popout hanging from the bar's far end, by the Updates atom. Lists pending
-// pacman/AUR updates and offers "update all", "update selected", or a
-// per-package update, each handing off to a terminal (see Updates service).
-// Detection stays passwordless.
+// pacman/AUR updates and offers one thing to do with them: a full system
+// upgrade, in your terminal (see the Updates service). On Omarchy it says
+// that Omarchy looks after them instead.
 Popout {
     id: root
     // In the corner at the bar's far end (shell.qml places it): top right
@@ -52,36 +52,22 @@ Popout {
 
     readonly property var svc: Services.Updates
 
-    // Names of packages ticked for a batch update.
-    property var selected: []
-
-    function isSelected(name) {
-        return root.selected.indexOf(name) >= 0;
-    }
-    function toggle(name) {
-        var s = root.selected.slice();
-        var i = s.indexOf(name);
-        if (i >= 0)
-            s.splice(i, 1);
-        else
-            s.push(name);
-        root.selected = s;
-    }
-    function selectAll() {
-        var s = [];
-        for (var i = 0; i < root.svc.updates.length; i++)
-            s.push(root.svc.updates[i].name);
-        root.selected = s;
-    }
-    function clearSelection() {
-        root.selected = [];
-    }
-
-    // A fresh check invalidates the old selection; closing clears it too.
-    onOpenedChanged: if (!root.opened) root.clearSelection()
-    Connections {
-        target: root.svc
-        function onLastCheckedChanged() { root.clearSelection(); }
+    // What the list's place says when there's no list.
+    readonly property var message: {
+        const s = root.svc;
+        if (s.status === "managed")
+            return { glyph: "󰋽", title: "Managed by " + s.managedBy, text: "Use " + s.managedBy + "'s own update to upgrade this system." };
+        if (s.upgrading)
+            return { glyph: "󰚰", title: "Upgrading in a terminal", text: "The list is checked again when that window closes." };
+        if (s.status === "unavailable")
+            return { glyph: "󰀦", title: "Can't check for updates", text: s.repoError || "checkupdates isn't installed (it's in pacman-contrib)." };
+        if (s.status === "failed")
+            return { glyph: "󰀦", title: "The update check failed", text: s.repoError || "Try again in a moment." };
+        if (s.upToDate)
+            return { glyph: "󰄬", title: "Everything is up to date", text: "No pending package updates" };
+        if (s.status === "partial" && s.count === 0)
+            return { glyph: "󰀦", title: "The AUR couldn't be checked", text: "No repository updates are waiting; AUR packages may be." };
+        return null;
     }
 
     implicitHeight: root.joined && root.lying ? root.fullHeight * root.unfold : root.fullHeight
@@ -146,22 +132,9 @@ Popout {
 
                 Item { Layout.fillWidth: true }
 
-                // Select-all / clear toggle.
-                IconButton {
-                    visible: root.svc.count > 0
-                    icon: root.selected.length === root.svc.count ? "󰄲" : "󰄱"
-                    iconColor: root.selected.length > 0 ? Colors.primary : Colors.on_surface_variant
-                    onClicked: {
-                        if (root.selected.length === root.svc.count)
-                            root.clearSelection();
-                        else
-                            root.selectAll();
-                    }
-                }
-
                 IconButton {
                     icon: "󰑐"
-                    visible: root.svc.checksEnabled
+                    visible: !root.svc.managed
                     enabled: !root.svc.checking
                     opacity: root.svc.checking ? 0.4 : 1
                     onClicked: root.svc.refresh()
@@ -175,27 +148,52 @@ Popout {
             }
 
             // ---- primary action ----------------------------------------
-            // Updates the ticked packages when any are selected, otherwise the
-            // whole system.
+            // Only ever the whole system, never some packages: on Arch a
+            // partial upgrade isn't supported.
             ActionButton {
-                readonly property int selCount: root.selected.length
+                readonly property bool can: root.svc.canUpgrade && !root.svc.upgrading
+                    && !root.svc.upToDate && root.svc.status !== "checking"
+                visible: !root.svc.managed
                 icon: "󰇚"
-                label: {
-                    if (!root.svc.checksEnabled)
-                        return "Managed by " + root.svc.managedBy;
-                    if (selCount > 0)
-                        return "Update selected (" + selCount + ")";
-                    return root.svc.count > 0 ? "Update all (" + root.svc.count + ")" : "System up to date";
-                }
-                buttonColor: root.svc.count > 0 ? Colors.primary_container : Colors.surface_container
-                enabled: root.svc.count > 0
-                opacity: root.svc.count > 0 ? 1 : 0.5
+                label: root.svc.upgrading ? "Upgrade running…"
+                    : root.svc.count > 0 ? "Update all (" + root.svc.count + ")"
+                    : !root.svc.canUpgrade && root.svc.probed ? "Can't upgrade from here"
+                    : root.svc.upToDate ? "System up to date"
+                    : "Run a full upgrade"
+                buttonColor: can ? Colors.primary_container : Colors.surface_container
+                enabled: can
+                opacity: can ? 1 : 0.5
                 onClicked: {
-                    if (selCount > 0)
-                        root.svc.updateMany(root.selected);
-                    else
-                        root.svc.updateAll();
+                    root.svc.updateAll();
                     root.opened = false;
+                }
+            }
+
+            // How it'll run, and what couldn't be checked or opened.
+            StyledText {
+                Layout.fillWidth: true
+                visible: text !== ""
+                wrapMode: Text.WordWrap
+                font.pixelSize: 11
+                color: root.svc.launchError || root.svc.aurStatus === "failed" ? Colors.error : Colors.on_surface_variant
+                text: {
+                    const s = root.svc;
+                    if (s.managed || !s.probed)
+                        return "";
+                    if (s.launchError)
+                        return s.launchError;
+                    if (s.backend === "none")
+                        return "There's nothing to upgrade with: install sudo, or yay or paru.";
+                    const lines = [];
+                    if (s.aurStatus === "failed")
+                        lines.push("The AUR check failed: " + (s.aurError || "no reason given") + ". Repository updates are still listed.");
+                    else if (s.aurHelper === "")
+                        lines.push("AUR packages aren't checked or upgraded: install yay or paru for that.");
+                    if (s.lastExitCode > 0 && !s.upgrading)
+                        lines.push("The last upgrade ended with code " + s.lastExitCode + ".");
+                    if (s.terminal === "")
+                        lines.push("No terminal found to run the upgrade in: set $TERMINAL.");
+                    return lines.join("\n");
                 }
             }
 
@@ -214,26 +212,20 @@ Popout {
                     spacing: 4
                     model: root.svc.updates
                     clip: true
-                    visible: root.svc.count > 0
+                    visible: root.svc.count > 0 && !root.svc.upgrading
 
                     ScrollBar.vertical: StyledScrollBar {}
 
                     delegate: Rectangle {
                         id: row
                         required property var modelData
-                        readonly property bool checked: root.isSelected(row.modelData.name)
                         width: list.width - 12
                         implicitHeight: 46
                         radius: Services.DesktopTheme.rad(10)
-                        color: row.checked ? Colors.withAlpha(Colors.primary, 0.12)
-                             : rowMouse.containsMouse ? Colors.surface_container_high : "transparent"
+                        color: rowHover.hovered ? Colors.surface_container_high : "transparent"
 
-                        // Clicking anywhere on the row toggles its selection.
-                        MouseArea {
-                            id: rowMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            onClicked: root.toggle(row.modelData.name)
+                        HoverHandler {
+                            id: rowHover
                         }
 
                         RowLayout {
@@ -241,25 +233,6 @@ Popout {
                             anchors.leftMargin: 10
                             anchors.rightMargin: 8
                             spacing: 10
-
-                            // Checkbox.
-                            Rectangle {
-                                Layout.alignment: Qt.AlignVCenter
-                                implicitWidth: 20
-                                implicitHeight: 20
-                                radius: Services.DesktopTheme.rad(6)
-                                color: row.checked ? Colors.primary : "transparent"
-                                border.width: row.checked ? 0 : 1.5
-                                border.color: Colors.outline
-
-                                MaterialIcon {
-                                    anchors.centerIn: parent
-                                    visible: row.checked
-                                    text: "󰄬"
-                                    font.pixelSize: 14
-                                    color: Colors.on_primary
-                                }
-                            }
 
                             ColumnLayout {
                                 Layout.fillWidth: true
@@ -300,29 +273,20 @@ Popout {
                                 }
                             }
 
-                            // Quick single-package update, independent of the ticks.
-                            IconButton {
-                                icon: "󰇚"
-                                iconColor: Colors.primary
-                                onClicked: {
-                                    root.svc.updateOne(row.modelData.name);
-                                    root.opened = false;
-                                }
-                            }
                         }
                     }
                 }
 
                 EmptyState {
-                    visible: root.svc.count === 0 && !root.svc.checking
-                    glyph: root.svc.checksEnabled ? "󰄬" : "󰋽"
-                    title: root.svc.checksEnabled ? "Everything is up to date" : "Managed by " + root.svc.managedBy
-                    subtitle: root.svc.checksEnabled ? "No pending package updates" : "This shell isn't checking for updates"
+                    visible: !list.visible && root.message !== null
+                    glyph: root.message?.glyph ?? ""
+                    title: root.message?.title ?? ""
+                    subtitle: root.message?.text ?? ""
                 }
 
                 Spinner {
                     anchors.centerIn: parent
-                    visible: root.svc.checking && root.svc.count === 0
+                    visible: !list.visible && root.message === null
                     running: visible
                 }
             }

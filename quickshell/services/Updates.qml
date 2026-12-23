@@ -3,53 +3,85 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Pacman/AUR update tracker.
+// Pacman and AUR updates, through scripts/system-upgrade.
 //
-// Detection is passwordless and never touches the real database:
-//   * `checkupdates` (pacman-contrib) diffs against a throwaway synced db  -> repo updates
-//   * `yay -Qua`                                                            -> AUR updates
-// Both emit lines of the form "name oldver -> newver", which we parse into
-// { name, oldVer, newVer, aur } records.
+// Checking is passwordless and never touches the system's package database:
+// `checkupdates` (pacman-contrib) for the repositories, and `yay -Qua` or
+// `paru -Qua` for the AUR when one is installed. Each check ends as one of:
+//   ok           updates are waiting (`repoUpdates`, `aurUpdates`)
+//   none         nothing to update
+//   unavailable  it can't check: the tool isn't installed
+//   failed       the check went wrong (`repoError`, `aurError` say how);
+//                anything that isn't clearly "nothing to update" is this
 //
-// Applying updates DOES need root, so we never handle the password ourselves:
-// updateAll()/updateOne() just launch a terminal running `yay`, which wraps
-// pacman and prompts for sudo (and any conflict/replace confirmations) right
-// there in the terminal. When that terminal window closes we re-check.
+// Upgrading is only ever a full system upgrade (-Syu), when you ask for it,
+// in your terminal: yay or paru as you (they ask for your password), or
+// `sudo pacman -Syu` without them (`backend`; "none" if there's nothing to
+// upgrade with). The list is checked again once that window closes, even if
+// a check was under way just then.
+//
+// On Omarchy all of this is left to Omarchy (`managed`): nothing is checked
+// or run, and the bar's widget is hidden.
 Singleton {
     id: root
 
-    // Off while something else looks after the system's packages: nothing is
-    // checked or installed from here, the bar's widget is hidden, and the
-    // panel says who does it instead of claiming there's nothing to update.
-    readonly property bool checksEnabled: false
-    readonly property string managedBy: "Omarchy"
+    readonly property string script: Quickshell.shellPath("scripts/system-upgrade")
 
-    // Parsed update records for each source, and the merged list the UI binds to.
+    // From the probe ("" until it has run).
+    property bool probed: false
+    property string managedBy: ""
+    readonly property bool managed: root.managedBy !== ""
+    property string aurHelper: ""
+    // yay, paru, sudo-pacman, pacman (as root), or none.
+    property string backend: ""
+    readonly property bool canUpgrade: root.probed && !root.managed && root.backend !== "" && root.backend !== "none"
+    property string terminal: ""
+
+    property string repoStatus: "unknown"
+    property string aurStatus: "unknown"
+    property string repoError: ""
+    property string aurError: ""
     property var repoUpdates: []
     property var aurUpdates: []
     readonly property var updates: root.repoUpdates.concat(root.aurUpdates)
     readonly property int count: root.updates.length
 
-    // True while either probe is in flight. Both must finish before it clears.
+    // Taken together, for the bar and the panel: managed, checking, failed
+    // (the repositories couldn't be checked), unavailable (they can't be),
+    // partial (they could, the AUR couldn't: so not "up to date" even at 0),
+    // ok (count says how many, 0 for none), or unknown before the first check.
+    readonly property bool repoChecked: root.repoStatus === "ok" || root.repoStatus === "none"
+    readonly property string status: root.managed ? "managed"
+        : root.checking && root.lastChecked === 0 ? "checking"
+        : root.repoStatus === "failed" ? "failed"
+        : root.repoStatus === "unavailable" ? "unavailable"
+        : root.repoChecked && root.aurStatus === "failed" ? "partial"
+        : root.repoChecked ? "ok"
+        : root.checking ? "checking" : "unknown"
+    // Nothing waiting, for certain.
+    readonly property bool upToDate: root.status === "ok" && root.count === 0
+
     property bool checking: false
+    // Asked for while a check was running: one more, from scratch, after it.
+    property bool _again: false
     property bool _repoDone: true
     property bool _aurDone: true
+    property double lastChecked: 0
 
-    property double lastChecked: 0        // ms epoch of the last completed check
-    property string terminal: "kitty"     // terminal used to run the actual upgrade
-
-    // Re-check every 30 minutes, plus once shortly after startup.
-    Timer {
-        interval: 30 * 60 * 1000
-        running: root.checksEnabled
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: root.refresh()
-    }
+    // An upgrade window is open; and why the last one couldn't be opened.
+    property bool upgrading: false
+    property string launchError: ""
+    // The last run's exit code, -1 for none yet.
+    property int lastExitCode: -1
 
     function refresh() {
-        if (!root.checksEnabled || root.checking)
+        if (!root.probed || root.managed)
             return;
+        if (root.checking) {
+            root._again = true;
+            return;
+        }
+        root._again = false;
         root.checking = true;
         root._repoDone = false;
         root._aurDone = false;
@@ -57,23 +89,55 @@ Singleton {
         aurProc.running = true;
     }
 
-    // "name old -> new" lines -> record array. Blank/garbage lines are skipped.
-    function _parse(text, isAur) {
-        var out = [];
-        if (!text)
-            return out;
-        var lines = text.trim().split("\n");
-        for (var i = 0; i < lines.length; i++) {
-            var parts = lines[i].trim().split(/\s+/);
-            if (parts.length < 4 || parts[2] !== "->")
-                continue;
-            out.push({
-                name: parts[0],
-                oldVer: parts[1],
-                newVer: parts[3],
-                aur: isAur
-            });
+    // The one way to upgrade: everything, in a terminal.
+    function updateAll() {
+        if (!root.canUpgrade || root.upgrading)
+            return;
+        root.launchError = "";
+        root.upgrading = true;
+        root._sawRun = false;
+        root._launchedAt = Date.now();
+        launchProc.running = true;
+    }
+
+    // A check's output: updates, then "@@status ...", then "@@error ..." lines.
+    // Read as strictly as it's written: one status line; with "ok", at least
+    // one update and nothing else; with "none", nothing at all; and with
+    // either, no errors. Anything else is "failed", never "up to date".
+    function _read(text, aur) {
+        const out = { status: "failed", error: "", updates: [] };
+        const errors = [];
+        const statuses = [];
+        let odd = "";
+        for (const raw of String(text).split("\n")) {
+            const line = raw.trim();
+            if (line.startsWith("@@status "))
+                statuses.push(line.slice(9));
+            else if (line.startsWith("@@error "))
+                errors.push(line.slice(8));
+            else if (line !== "") {
+                const m = line.match(/^(\S+) (\S+) -> (\S+)( \[ignored\])?$/);
+                if (m)
+                    out.updates.push({ name: m[1], oldVer: m[2], newVer: m[3], aur: aur });
+                else if (!odd)
+                    odd = line;
+            }
         }
+        out.status = statuses.length === 1 ? statuses[0] : "failed";
+        if (!["ok", "none", "unavailable", "failed"].includes(out.status))
+            out.status = "failed";
+        const listed = out.updates.length > 0 || odd !== "";
+        if ((out.status === "ok" && (odd !== "" || out.updates.length === 0)) || (out.status === "none" && listed)) {
+            out.status = "failed";
+            errors.unshift(odd ? "unexpected output: " + odd.slice(0, 200) : "the check's answer didn't add up");
+        } else if ((out.status === "ok" || out.status === "none") && errors.length > 0) {
+            out.status = "failed"; // an answer and an error together: not an answer
+        }
+        if (out.status !== "ok")
+            out.updates = [];
+        // Notes from a check that went fine are kept out of the way.
+        if (out.status !== "none" && out.status !== "ok")
+            out.error = errors.slice(0, 3).join("\n");
         return out;
     }
 
@@ -81,42 +145,53 @@ Singleton {
         if (root._repoDone && root._aurDone) {
             root.checking = false;
             root.lastChecked = Date.now();
+            if (root._again)
+                root.refresh();
         }
     }
 
-    // Full system upgrade (repo + AUR) in a terminal. yay prompts for the sudo
-    // password and any confirmations itself; --hold keeps the window open so the
-    // result stays visible, and closing it triggers a re-check.
-    function updateAll() {
-        if (!root.checksEnabled)
-            return;
-        upgradeProc.command = [root.terminal, "--hold", "-e", "yay", "-Syu"];
-        upgradeProc.running = true;
+    // Every 30 minutes, and once after the probe.
+    Timer {
+        interval: 30 * 60 * 1000
+        running: root.probed && !root.managed
+        repeat: true
+        onTriggered: root.refresh()
     }
 
-    // Upgrade a single package. Works for both repo and AUR packages via yay.
-    function updateOne(name) {
-        if (!name)
-            return;
-        root.updateMany([name]);
-    }
-
-    // Upgrade a specific set of packages in one terminal run.
-    function updateMany(names) {
-        if (!root.checksEnabled || !names || names.length === 0)
-            return;
-        upgradeProc.command = [root.terminal, "--hold", "-e", "yay", "-S"].concat(names);
-        upgradeProc.running = true;
-    }
-
-    // checkupdates exits 2 when there are simply no updates; that is not an error,
-    // and stdout is empty, so parsing handles it naturally.
     Process {
-        id: repoProc
-        command: ["checkupdates"]
+        id: probeProc
+        running: true
+        command: [root.script, "probe"]
         stdout: StdioCollector {
             onStreamFinished: {
-                root.repoUpdates = root._parse(text, false);
+                const v = {};
+                for (const line of text.split("\n")) {
+                    const i = line.indexOf("=");
+                    if (i > 0)
+                        v[line.slice(0, i)] = line.slice(i + 1);
+                }
+                root.managedBy = v.managed === "omarchy" ? "Omarchy" : "";
+                root.aurHelper = v.aur ?? "";
+                root.backend = v.backend ?? "none";
+                root.terminal = v.terminal ?? "";
+                root.probed = true;
+                if (!root.managed) {
+                    statusProc.running = true;
+                    root.refresh();
+                }
+            }
+        }
+    }
+
+    Process {
+        id: repoProc
+        command: [root.script, "check-repo"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const r = root._read(text, false);
+                root.repoStatus = r.status;
+                root.repoError = r.error;
+                root.repoUpdates = r.status === "ok" ? r.updates : [];
                 root._repoDone = true;
                 root._finish();
             }
@@ -125,19 +200,84 @@ Singleton {
 
     Process {
         id: aurProc
-        command: ["yay", "-Qua"]
+        command: [root.script, "check-aur"]
         stdout: StdioCollector {
             onStreamFinished: {
-                root.aurUpdates = root._parse(text, true);
+                const r = root._read(text, true);
+                root.aurStatus = r.status;
+                root.aurError = r.error;
+                root.aurUpdates = r.status === "ok" ? r.updates : [];
                 root._aurDone = true;
                 root._finish();
             }
         }
     }
 
+    // ── The upgrade window ───────────────────────────────────────────────────
+    property bool _sawRun: false
+    property double _launchedAt: 0
+
     Process {
-        id: upgradeProc
-        // Terminal closed -> the upgrade run is over, refresh the list.
-        onExited: root.refresh()
+        id: launchProc
+        command: [root.script, "launch"]
+        stderr: StdioCollector {
+            id: launchErr
+        }
+        onExited: code => {
+            if (code !== 0) {
+                root.launchError = launchErr.text.trim() || "Couldn't open a terminal (code " + code + ")";
+                root.upgrading = false;
+            }
+        }
+    }
+
+    // While a window is open, how it's doing: the window itself can't be
+    // followed, as some terminals return at once.
+    Timer {
+        interval: 2000
+        repeat: true
+        running: root.upgrading
+        onTriggered: statusProc.running = true
+    }
+
+    Process {
+        id: statusProc
+        command: [root.script, "status"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const s = text.trim();
+                if (s === "running") {
+                    root._sawRun = true;
+                    root.upgrading = true;
+                    return;
+                }
+                if (!root.upgrading) {
+                    // (the shell was restarted while one was starting: follow it)
+                    if (s === "launching") {
+                        root.upgrading = true;
+                        root._sawRun = false;
+                        root._launchedAt = Date.now();
+                    }
+                    return;
+                }
+                // Still starting (and never an end, even after "running"):
+                // its token lapses by itself, which then shows as idle.
+                if (s === "launching") {
+                    root._launchedAt = Date.now();
+                    return;
+                }
+                // (launch clears the last run's result, so "done" is this run's)
+                if (root._sawRun || s.startsWith("done")) {
+                    // Over (closed): check again.
+                    root.upgrading = false;
+                    const m = s.match(/^done (\d+)$/);
+                    root.lastExitCode = m ? Number(m[1]) : -1;
+                    root.refresh();
+                } else if (Date.now() - root._launchedAt > 35000) {
+                    root.upgrading = false;
+                    root.launchError = "The terminal didn't start the upgrade.";
+                }
+            }
+        }
     }
 }

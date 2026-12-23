@@ -115,7 +115,7 @@ Item {
             const ids = island.filter(id =>
                 Services.BarSettings.shown(id)
                 && (id !== "battery" || Services.Battery.onBattery)
-                && (id !== "updates" || Services.Updates.checksEnabled));
+                && (id !== "updates" || !Services.Updates.managed));
             if (ids.length > 0)
                 out.push(ids);
         }
