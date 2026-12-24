@@ -1,5 +1,6 @@
 # Nirvana Shell's checks: whitespace and shell syntax, the regression tests
-# on Ubuntu and on Arch Linux, and the packages the installer depends on.
+# on Ubuntu and on Arch Linux, the packages the installer depends on, and
+# the starter compositor configs.
 #
 # Read-only: the token can only read this repository, no secrets are used,
 # the checkout keeps no credentials, and nothing is pushed or published.
@@ -88,6 +89,12 @@ jobs:
       - name: Updates service tests
         run: node quickshell/tests/updates-service.js
 
+      # The starter configs, as text (lua and niri are in the Arch job).
+      - name: Starter config tests
+        run: |
+          bash quickshell/tests/starter-configs.sh
+          bash quickshell/tests/starter-configs.test.sh
+
       # Both runs are from a copy everyone can read (root mode runs the tests
       # as nobody, who can't reach the runner's home), each in a PID
       # namespace of its own (.github/scripts/isolated.sh), so the tests see
@@ -175,3 +182,41 @@ jobs:
 
       - name: Packages in the official repositories and the AUR
         run: .github/scripts/check-packages.sh quickshell/install.sh
+
+  # The starter configs with the compositors installed: the Hyprland config
+  # run through the keybinds probe against Hyprland's own API stubs, niri's
+  # through `niri validate`, and every evaluated test case. Read-only.
+  starters:
+    name: Starter configs (Arch Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: archlinux:base
+      options: --init
+    steps:
+      - name: Update the container and install the compositors
+        run: |
+          if [[ ! -d /etc/pacman.d/gnupg ]]; then
+              pacman-key --init
+              pacman-key --populate archlinux
+          fi
+          pacman -Syu --noconfirm --needed git jq lua hyprland niri
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tool versions
+        run: |
+          lua -v
+          niri --version
+          Hyprland --version | head -n 1
+          pacman -Ql hyprland | grep '/hl\.meta\.lua$' || echo "no Hyprland API stubs found"
+
+      - name: Starter config tests, strict
+        env:
+          NIRVANA_STARTERS_STRICT: 1
+        run: bash quickshell/tests/starter-configs.sh
+
+      - name: Starter config test cases, evaluated ones included
+        run: bash quickshell/tests/starter-configs.test.sh

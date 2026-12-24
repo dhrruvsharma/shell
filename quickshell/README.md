@@ -477,7 +477,7 @@ Shots are saved in `~/Pictures/screenshots` as `screenshot_<date>_<time>.png` (s
 
 `scripts/screenrecord` + `services/ScreenRecord.qml`
 
-Record from the edge line's pill or the System panel's *Screen* tab: the focused monitor until you stop it, saved to `~/Videos/recordings` as `recording_<date>_<time>.mp4` (or set `RECORDING_DIR`). Both have the **system sound** switch: on (the default), the recording takes what the default output plays, through its monitor source; off, it's silent. It's for the next recording, and is kept in `screenrecord.json`. A notification says where the video went (click it, or **Play**, to watch it; **Show in folder**), or why nothing was recorded; one whose sound source can't be opened is recorded without it, and says so.
+Record from the edge line's pill, the System panel's *Screen* tab, or ALT + R in the starter configs (ALT + R again, or ALT + SHIFT + R, stops it; through `qs ipc call screenRecord`, so the key keeps to the same sound switch): the focused monitor until you stop it, saved to `~/Videos/recordings` as `recording_<date>_<time>.mp4` (or set `RECORDING_DIR`). Both have the **system sound** switch: on (the default), the recording takes what the default output plays, through its monitor source; off, it's silent. It's for the next recording, and is kept in `screenrecord.json`. A notification says where the video went (click it, or **Play**, to watch it; **Show in folder**), or why nothing was recorded; one whose sound source can't be opened is recorded without it, and says so.
 
 wf-recorder only records sound it's given a source for (`-a`), which is why recordings from the old Record button had no sound at all.
 

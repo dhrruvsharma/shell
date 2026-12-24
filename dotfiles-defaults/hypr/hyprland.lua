@@ -1,22 +1,33 @@
+-- Hyprland, set up for the Quickshell config next door. Only a starting
+-- point: this file is yours once it's installed, and the installer never
+-- replaces it. Reference: https://wiki.hypr.land/Configuring/
+--
+-- Hardware-neutral on purpose: no graphics-vendor, monitor or device
+-- settings. For NVIDIA, see https://wiki.hypr.land/Nvidia/ and add what it
+-- says for your card here. Monitors are set in quickshell.lua (scale 1, which
+-- the panels are sized for); devices go in hl.device({ name = ..., ... }),
+-- with names from `hyprctl devices`.
+--
+-- What these keys and autostarts run, and where it comes from (the installer
+-- installs all of it): kitty, wpctl (wireplumber), brightnessctl, playerctl,
+-- and the shell's own scripts in ~/.config/quickshell/scripts. No file
+-- manager is bound: add yours (SUPER + E is free for it).
+-- SUPER + L is kept free for screen locking.
+
 local colors = require("colors")
 
 ---------------------
 ---- MY PROGRAMS ----
 ---------------------
 
-local terminal    = "kitty"
-local fileManager = "dolphin"
-local mainMod     = "SUPER"
+local terminal = "kitty"
+local mainMod  = "SUPER"
 
 -------------------
 ---- AUTOSTART ----
 -------------------
 
 hl.on("hyprland.start", function()
-    hl.exec_cmd("nm-applet")
-    hl.exec_cmd("kdeconnectd")
-    hl.exec_cmd("kdeconnect-indicator")
-    hl.exec_cmd("wl-paste --watch cliphist store")
     -- THP off for Quickshell: see the wrapper's header
     hl.exec_cmd(os.getenv("HOME") .. "/.config/quickshell/scripts/qs-nothp qs")
 end)
@@ -27,21 +38,15 @@ end)
 
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
-hl.env("XCURSOR_THEME", "Bibata-Modern-Ice-Right")
-hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
-hl.env("QT_STYLE_OVERRIDE", "Kvantum")
-hl.env("QT_QPA_PLATFORM", "wayland")
+-- Qt apps on Wayland, or X11 through XWayland where Qt has no Wayland plugin
+hl.env("QT_QPA_PLATFORM", "wayland;xcb")
 hl.env("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1")
+-- Scale 1, as the panels are sized for
 hl.env("QT_AUTO_SCREEN_SCALE_FACTOR", "0")
 hl.env("QT_SCALE_FACTOR", "1")
-hl.env("MOZ_ENABLE_WAYLAND", "1")
 hl.env("GDK_SCALE", "1")
 hl.env("GDK_DPI_SCALE", "1")
-hl.env("LIBVA_DRIVER_NAME", "nvidia")
-hl.env("__GL_VRR_ALLOWED", "0")
-hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
-hl.env("GBM_BACKEND", "nvidia-drm")
-hl.env("NVD_BACKEND", "direct")
+hl.env("MOZ_ENABLE_WAYLAND", "1")
 
 -----------------------
 ---- LOOK AND FEEL ----
@@ -74,8 +79,10 @@ hl.config({
         rounding       = 35,
         rounding_power = 2,
 
-        active_opacity     = 0.65,
-        inactive_opacity   = 0.55,
+        -- Windows are opaque. The shell's optional Window Styling (off by
+        -- default) and your own rules can change that.
+        active_opacity     = 1.0,
+        inactive_opacity   = 1.0,
         fullscreen_opacity = 1.0,
 
         shadow = {
@@ -101,7 +108,6 @@ hl.config({
         kb_model     = "",
         kb_options   = "",
         kb_rules     = "",
-        left_handed  = true,
         follow_mouse = 1,
         sensitivity  = 0, -- -1.0 - 1.0, 0 means no modification.
 
@@ -126,19 +132,14 @@ hl.config({
     },
 })
 
-----------------
----- DEVICES ----
-----------------
+------------------
+---- GESTURES ----
+------------------
 
 hl.gesture({
     fingers   = 3,
     direction = "horizontal",
     action    = "workspace",
-})
-
-hl.device({
-    name        = "epic-mouse-v1",
-    sensitivity = -0.5,
 })
 
 ---------------------
@@ -151,31 +152,17 @@ require("quickshell")
 hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + C", hl.dsp.window.close())
 hl.bind(mainMod .. " + M", hl.dsp.exit())
-hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }))
-hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("~/.config/scripts/change-layout.sh"))
-hl.bind(mainMod .. " + G", hl.dsp.exec_cmd("~/.local/bin/goland"))
--- App launchers (ALT)
-hl.bind("ALT + D", hl.dsp.exec_cmd("discord"))
-hl.bind("ALT + V", hl.dsp.exec_cmd("prime-run vesktop"))
-hl.bind("ALT + M", hl.dsp.exec_cmd("spotify-launcher"))
-hl.bind("ALT + G", hl.dsp.exec_cmd("google-chrome-stable"))
-hl.bind("ALT + T", hl.dsp.exec_cmd("postman"))
-hl.bind("ALT + S", hl.dsp.exec_cmd("slack"))
-hl.bind("ALT + W", hl.dsp.exec_cmd("~/.local/bin/webstorm"))
-hl.bind("ALT + F", hl.dsp.exec_cmd("firefox"))
-hl.bind("ALT + E", hl.dsp.exec_cmd("ez-fm"))
-hl.bind("ALT + C", hl.dsp.exec_cmd("code"))
 
 -- Screenshots (Print)
 hl.bind("Print",         hl.dsp.exec_cmd("~/.config/quickshell/scripts/screenshot save output"))
 hl.bind("SHIFT + Print", hl.dsp.exec_cmd("~/.config/quickshell/scripts/screenshot save area"))
 hl.bind("CTRL + Print",  hl.dsp.exec_cmd("~/.config/quickshell/scripts/screenshot copy area"))
 
--- Screen recording (wf-recorder)
-hl.bind("ALT + R", hl.dsp.exec_cmd([[wf-recorder -o $(hyprctl -j activeworkspace | jq -r '.monitor') -f "$HOME/recordings/record_$(date +%Y-%m-%d_%H-%M-%S).mp4" &]]))
--- NOTE: original was `exec, [kill -SIGINT wf-recorder` (malformed). Fixed to pkill.
-hl.bind("ALT + SHIFT + R", hl.dsp.exec_cmd("pkill -SIGINT -x wf-recorder"))
+-- Screen recording through the shell, with or without the system's sound as
+-- its switch is set: the focused monitor, to ~/Videos/recordings
+hl.bind("ALT + R",         hl.dsp.exec_cmd("qs ipc call screenRecord toggle"))
+hl.bind("ALT + SHIFT + R", hl.dsp.exec_cmd("qs ipc call screenRecord stop"))
 
 -- Fullscreen
 hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
@@ -232,43 +219,4 @@ hl.window_rule({
     name           = "suppress-maximize-events",
     match          = { class = ".*" },
     suppress_event = "maximize",
-})
-
-hl.window_rule({
-    name      = "slack-ws2",
-    match     = { class = "^(Slack)$" },
-    workspace = "2",
-    opacity   = "1 1",
-})
-
-hl.window_rule({
-    name      = "spotify-ws3",
-    match     = { class = "^(spotify)$" },
-    workspace = "3",
-    opacity   = "0.75 0.75",
-})
-
-hl.window_rule({
-    name      = "discord-ws4",
-    match     = { class = "^(discord)$" },
-    workspace = "4",
-    opacity   = "1 1",
-})
-
-hl.window_rule({
-    name    = "chrome-opacity",
-    match   = { class = "^(Google-chrome)$" },
-    opacity = "0.85 0.85",
-})
-
-hl.window_rule({
-    name    = "blueman-opacity",
-    match   = { class = "^(blueman-manager)$" },
-    opacity = "0.9 0.9",
-})
-
-hl.window_rule({
-   name = "vesktop-render-unfocused",
-   match = {class = "vesktop"},
-   render_unfocused = true,
 })

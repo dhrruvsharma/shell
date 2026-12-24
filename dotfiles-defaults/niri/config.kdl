@@ -1,6 +1,15 @@
 // niri, set up for the Quickshell config next door. Only a starting point:
-// this file is yours once it's installed.
-// Reference: https://niri-wm.github.io/niri/Configuration:-Introduction
+// this file is yours once it's installed, and the installer never replaces
+// it. Reference: https://niri-wm.github.io/niri/Configuration:-Introduction
+//
+// Hardware-neutral on purpose: no graphics-vendor, monitor or device
+// settings beyond the commented example below.
+//
+// What these keys and autostarts run, and where it comes from (the installer
+// installs all of it): kitty, wpctl (wireplumber), brightnessctl, playerctl,
+// and the shell's own scripts in ~/.config/quickshell/scripts. No file
+// manager is bound: add yours (Mod+E is free for it).
+// Mod+L is kept free for screen locking.
 
 input {
     keyboard {
@@ -43,7 +52,6 @@ hotkey-overlay {
     skip-at-startup
 }
 
-spawn-sh-at-startup "wl-paste --watch cliphist store"
 spawn-sh-at-startup "exec ~/.config/quickshell/scripts/qs-nothp qs"
 
 window-rule {
@@ -60,7 +68,6 @@ binds {
     Mod+Shift+Slash { show-hotkey-overlay; }
 
     Mod+Q hotkey-overlay-title="Terminal" { spawn "kitty"; }
-    Mod+E hotkey-overlay-title="File Manager" { spawn "dolphin"; }
     Mod+C repeat=false { close-window; }
     Mod+M { quit; }
     Mod+V { toggle-window-floating; }
@@ -113,6 +120,11 @@ binds {
     Shift+Print { spawn-sh "~/.config/quickshell/scripts/screenshot save area"; }
     Ctrl+Print  { spawn-sh "~/.config/quickshell/scripts/screenshot copy area"; }
     Alt+Print   { spawn-sh "~/.config/quickshell/scripts/screenshot save active"; }
+
+    // Screen recording through the shell, with or without the system's sound
+    // as its switch is set: the focused monitor, to ~/Videos/recordings
+    Alt+R       hotkey-overlay-title="Start or Stop Recording" { spawn "qs" "ipc" "call" "screenRecord" "toggle"; }
+    Alt+Shift+R hotkey-overlay-title="Stop Recording" { spawn "qs" "ipc" "call" "screenRecord" "stop"; }
 
     XF86AudioRaiseVolume  allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+"; }
     XF86AudioLowerVolume  allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"; }
