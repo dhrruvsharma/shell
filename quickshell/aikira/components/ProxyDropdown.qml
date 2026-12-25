@@ -7,10 +7,25 @@ import qs.components
 
 Item {
     id: root
-    height: 36
+    height: open ? 38 + Math.min(proxyModel().length * 34 + 8, 200) : 36
+    focus: open
 
     property string selectedId: ""
     property bool   open:       false
+    property int    currentIndex: 0
+
+    function proxyModel() {
+        const none = [{ id: "", name: "none (use default)" }]
+        const proxies = AppState.proxies
+        return proxies && proxies.length ? none.concat(proxies) : none
+    }
+
+    function chooseCurrent() {
+        const entries = proxyModel()
+        if (currentIndex < 0 || currentIndex >= entries.length) return
+        selectedId = entries[currentIndex].id || ""
+        open = false
+    }
 
     property string selectedName: {
         if (!selectedId || selectedId === "") return "none (use default)"
@@ -21,7 +36,9 @@ Item {
     }
 
     Rectangle {
-        anchors.fill: parent
+        id: control
+        anchors { top: parent.top; left: parent.left; right: parent.right }
+        height: 36
         radius: Services.DesktopTheme.rad(8)
         color: Colors.surface_container_highest
         border { width: open ? 1 : 0; color: Colors.primary }
@@ -47,15 +64,25 @@ Item {
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            onClicked: root.open = !root.open
+            onClicked: {
+                if (root.open) {
+                    root.open = false
+                } else {
+                    const entries = root.proxyModel()
+                    let index = entries.findIndex(x => x.id === root.selectedId)
+                    root.currentIndex = index >= 0 ? index : 0
+                    root.open = true
+                    root.forceActiveFocus()
+                }
+            }
         }
     }
 
     // Dropdown list
     Rectangle {
-        visible: open
-        anchors { top: parent.bottom; topMargin: 2; left: parent.left; right: parent.right }
-        height: Math.min(((AppState.proxies ? AppState.proxies.length : 0) + 1) * 34, 200)
+        visible: root.open
+        anchors { top: control.bottom; topMargin: 2; left: parent.left; right: parent.right }
+        height: Math.min(((AppState.proxies ? AppState.proxies.length : 0) + 1) * 34 + 8, 200)
         radius: Services.DesktopTheme.rad(8)
         color: Colors.surface_container_highest
         border { width: 1; color: Colors.outline_variant }
@@ -63,12 +90,11 @@ Item {
         clip: true
 
         ListView {
-            anchors { fill: parent; topMargin: 4; bottomMargin: 4 }
-            model: {
-                const none = [{ id: "", name: "none (use default)" }]
-                const proxies = AppState.proxies
-                return proxies && proxies.length ? none.concat(proxies) : none
-            }
+            id: listView
+            anchors { fill: parent; topMargin: 4; bottomMargin: 4; leftMargin: 4; rightMargin: 4 }
+            model: root.proxyModel()
+            currentIndex: root.currentIndex
+            clip: true
 
             delegate: Item {
                 width: ListView.view ? ListView.view.width : 0
@@ -83,7 +109,8 @@ Item {
                     radius: Services.DesktopTheme.rad(6)
                     color: root.selectedId === pdata.id
                         ? Colors.primary_container
-                        : (itemRect.hovered ? Colors.surface_container_high : "transparent")
+                        : (root.currentIndex === index || itemRect.hovered
+                            ? Colors.surface_container_high : "transparent")
 
                     StyledText {
                         anchors { verticalCenter: parent.verticalCenter; left: parent.left; leftMargin: 10 }
@@ -95,11 +122,32 @@ Item {
                     }
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                            root.selectedId = pdata.id
-                            root.open = false
-                        }
+                        root.currentIndex = index
+                        root.chooseCurrent()
+                    }
                 }
             }
+        }
+
+    }
+
+    Keys.onPressed: function(event) {
+        const count = listView.count
+        if (!root.open || !count) return
+        if (event.key === Qt.Key_Down) {
+            root.currentIndex = (root.currentIndex + 1) % count
+            listView.positionViewAtIndex(root.currentIndex, ListView.Contain)
+            event.accepted = true
+        } else if (event.key === Qt.Key_Up) {
+            root.currentIndex = (root.currentIndex - 1 + count) % count
+            listView.positionViewAtIndex(root.currentIndex, ListView.Contain)
+            event.accepted = true
+        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            root.chooseCurrent()
+            event.accepted = true
+        } else if (event.key === Qt.Key_Escape) {
+            root.open = false
+            event.accepted = true
         }
     }
 }

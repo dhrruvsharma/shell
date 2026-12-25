@@ -158,6 +158,15 @@ Item {
         }
     }
 
+    // Drag the panel by its top edge.
+    MouseArea {
+        width: parent.width
+        height: 25
+        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+        drag.target: root.parent
+        drag.axis: Drag.XAndYAxis
+    }
+
     RowLayout {
         anchors.fill: parent
         spacing: 0
