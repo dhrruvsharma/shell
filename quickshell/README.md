@@ -792,7 +792,8 @@ python -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
 # Configure (copy and edit the .env)
-cp .env.example .env   # set DATABASE_URL, model API keys, etc.
+cp .env.example .env   # update the PostgreSQL credentials if needed
+# Configure model endpoints and API keys in Aikira's Proxy Manager
 
 # Run database migrations
 .venv/bin/alembic upgrade head
