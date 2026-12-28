@@ -10,8 +10,8 @@ import qs.aikira.components
 
 Item {
     id: root
-    implicitWidth:  1100
-    implicitHeight: 720
+    implicitWidth:  AppState.panelWidth
+    implicitHeight: AppState.panelHeight
 
     Component.onCompleted: {
         AppState.bootstrap()
@@ -213,6 +213,93 @@ Item {
             CharacterBrowser {
                 anchors.fill: parent
                 visible: AppState.view === "character_browser"
+            }
+        }
+    }
+
+    // Edge and corner resize handles (all 8 directions).
+    Repeater {
+        model: [
+            { edge: "l",  left: true,  right: false, top: false, bottom: false, cursor: Qt.SizeHorCursor },
+            { edge: "r",  left: false, right: true,  top: false, bottom: false, cursor: Qt.SizeHorCursor },
+            { edge: "t",  left: false, right: false, top: true,  bottom: false, cursor: Qt.SizeVerCursor },
+            { edge: "b",  left: false, right: false, top: false, bottom: true,  cursor: Qt.SizeVerCursor },
+            { edge: "tl", left: true,  right: false, top: true,  bottom: false, cursor: Qt.SizeFDiagCursor },
+            { edge: "br", left: false, right: true,  top: false, bottom: true,  cursor: Qt.SizeFDiagCursor },
+            { edge: "tr", left: false, right: true,  top: true,  bottom: false, cursor: Qt.SizeBDiagCursor },
+            { edge: "bl", left: true,  right: false, top: false, bottom: true,  cursor: Qt.SizeBDiagCursor }
+        ]
+
+        MouseArea {
+            id: handle
+            required property var modelData
+
+            readonly property int edgeThickness: 6
+            readonly property int cornerSize:    14
+            readonly property real minWidth:     640
+            readonly property real minHeight:    420
+            readonly property bool isCorner:     (modelData.left || modelData.right) && (modelData.top || modelData.bottom)
+
+            property real grabX: 0
+            property real grabY: 0
+            property real startX: 0
+            property real startY: 0
+            property real startW: 0
+            property real startH: 0
+
+            x: modelData.right ? root.width - width : (modelData.left ? 0 : cornerSize)
+            y: modelData.bottom ? root.height - height : (modelData.top ? 0 : cornerSize)
+            width: isCorner ? cornerSize
+                 : (modelData.left || modelData.right) ? edgeThickness
+                 : root.width - cornerSize * 2
+            height: isCorner ? cornerSize
+                  : (modelData.top || modelData.bottom) ? edgeThickness
+                  : root.height - cornerSize * 2
+
+            z: isCorner ? 12 : 11
+            hoverEnabled: true
+            cursorShape: modelData.cursor
+
+            onPressed: function(mouse) {
+                const win = root.parent
+                if (!win || !win.parent) return
+                const p = handle.mapToItem(win.parent, mouse.x, mouse.y)
+                grabX  = p.x
+                grabY  = p.y
+                startX = win.x
+                startY = win.y
+                startW = AppState.panelWidth
+                startH = AppState.panelHeight
+                // Pin current position so the opposite edge stays fixed while resizing.
+                win.x = startX
+                win.y = startY
+            }
+
+            onPositionChanged: function(mouse) {
+                if (!pressed) return
+                const win = root.parent
+                if (!win || !win.parent) return
+                const p  = handle.mapToItem(win.parent, mouse.x, mouse.y)
+                const dx = p.x - grabX
+                const dy = p.y - grabY
+                const maxW = win.parent.width
+                const maxH = win.parent.height
+
+                if (modelData.right) {
+                    AppState.panelWidth = Math.max(minWidth, Math.min(maxW - startX, Math.round(startW + dx)))
+                } else if (modelData.left) {
+                    const newW = Math.max(minWidth, Math.min(startX + startW, Math.round(startW - dx)))
+                    AppState.panelWidth = newW
+                    win.x = startX + (startW - newW)
+                }
+
+                if (modelData.bottom) {
+                    AppState.panelHeight = Math.max(minHeight, Math.min(maxH - startY, Math.round(startH + dy)))
+                } else if (modelData.top) {
+                    const newH = Math.max(minHeight, Math.min(startY + startH, Math.round(startH - dy)))
+                    AppState.panelHeight = newH
+                    win.y = startY + (startH - newH)
+                }
             }
         }
     }

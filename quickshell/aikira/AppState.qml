@@ -25,6 +25,8 @@ Singleton {
 
     property bool   streaming:    false
     property string streamBuffer: ""         // accumulates current token stream
+    property real   panelWidth:   1100
+    property real   panelHeight:  720
 
     // ── Response alternatives (in-memory reroll history) ───────────────────
     // Populated when a reroll happens; cleared when user sends a new message
