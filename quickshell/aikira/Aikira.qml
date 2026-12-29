@@ -13,7 +13,35 @@ Item {
     implicitWidth:  AppState.panelWidth
     implicitHeight: AppState.panelHeight
 
+    // Where the panel (its Loader) moves about: the whole screen.
+    readonly property Item area: parent ? parent.parent : null
+    readonly property real maxX: area ? Math.max(0, area.width - width) : 0
+    readonly property real maxY: area ? Math.max(0, area.height - height) : 0
+
+    // Brings a moved panel back in when the screen has become smaller. Called
+    // late, once the centring in shell.qml has followed the change, and only
+    // writes what's out of bounds: a write ends that centring.
+    function keepOnScreen() {
+        const win = root.parent
+        if (!win || !area) return
+        const x = Math.max(0, Math.min(maxX, win.x))
+        const y = Math.max(0, Math.min(maxY, win.y))
+        if (area.width >= width && win.x !== x) win.x = x
+        if (area.height >= height && win.y !== y) win.y = y
+        // Larger than the screen: its top left corner stays in reach.
+        if (area.width < width && win.x > 0) win.x = 0
+        if (area.height < height && win.y > 0) win.y = 0
+    }
+
+    Connections {
+        target: root.area
+        function onWidthChanged() { Qt.callLater(root.keepOnScreen) }
+        function onHeightChanged() { Qt.callLater(root.keepOnScreen) }
+    }
+
     Component.onCompleted: {
+        // The screen may have changed while the panel was closed.
+        Qt.callLater(root.keepOnScreen)
         AppState.bootstrap()
         // Reload active conversation messages each time the panel is opened.
         // This covers the case where the Loader destroys and recreates the component
@@ -165,6 +193,10 @@ Item {
         cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
         drag.target: root.parent
         drag.axis: Drag.XAndYAxis
+        drag.minimumX: 0
+        drag.minimumY: 0
+        drag.maximumX: root.maxX
+        drag.maximumY: root.maxY
     }
 
     RowLayout {

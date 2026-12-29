@@ -792,7 +792,7 @@ python -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
 # Configure (copy and edit the .env)
-cp .env.example .env   # update the PostgreSQL credentials if needed
+cp .env.example .env   # replace YOUR_PASSWORD with your PostgreSQL password
 # Configure model endpoints and API keys in Aikira's Proxy Manager
 
 # Run database migrations
