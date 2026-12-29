@@ -102,10 +102,7 @@ ShellRoot {
         } else if (what === "customizer" || what.startsWith("customizer:")) {
             root.openCustomizer(what.slice("customizer:".length))
         } else if (what === "clipboard") {
-            if (!clipboardLoader.active)
-                clipboardLoader.active = true
-            if (!clipboardLoader.item.visible)
-                clipboardLoader.item.open()
+            clipboardPopup.show()
         } else if (what === "keybinds") {
             root.openKeybinds()
         } else if (what === "notepad") {
@@ -252,8 +249,8 @@ ShellRoot {
     onOpenNowChanged: Services.Opening.report(root.openNow)
 
     // A panel built when it opens and dropped once it has closed and
-    // animated out, like the clipboard and keybinds: ensure() builds it and
-    // returns the panel. The rest of the time it costs nothing.
+    // animated out, like the keybinds: ensure() builds it and returns the
+    // panel. The rest of the time it costs nothing.
     component LazyPanel: Loader {
         id: lazy
         active: false
@@ -473,7 +470,6 @@ ShellRoot {
             || (novelLoader.item !== null && novelLoader.item.visible)
             || (animeLoader.item !== null && animeLoader.item.visible)
             || aikiraLoader.active
-            || clipboardLoader.active
             || (notepadLoader.item !== null && notepadLoader.item.visible)
             || powerMenu.visible
             || (avatarLoader.item !== null && avatarLoader.item.visible)
@@ -481,7 +477,8 @@ ShellRoot {
             || keybindsLoader.active
             || customizerLoader.active
         // Switches go plainly while a panel's up (it would be in the picture).
-        onNeededChanged: Services.Panorama.panelsUp = needed
+        readonly property bool panelsUp: needed || clipboardPopup.shown
+        onPanelsUpChanged: Services.Panorama.panelsUp = panelsUp
         readonly property real screenW: screen ? screen.width : 1920
         readonly property real screenH: screen ? screen.height : 1200
 
@@ -499,7 +496,6 @@ ShellRoot {
         // The panels you type in as they open, until they start to close.
         readonly property bool typing: (launcherWindow.isOpen && !launcherWindow.closing)
             || (wallpaperLoader.item !== null && wallpaperLoader.item.visible && !wallpaperLoader.item.closing)
-            || (clipboardLoader.item !== null && clipboardLoader.item.visible)
             || (notepadLoader.item !== null && notepadLoader.item.visible)
             || (notesLoader.item !== null && notesLoader.item.opened)
             || (chatLoader.item !== null && chatLoader.item.visible)
@@ -676,23 +672,6 @@ ShellRoot {
                 focus: true
             }
 
-            // Built for each opening (the emoji and kaomoji lists, the history
-            // and its thumbnails stayed in memory behind the closed panel), on
-            // the tab it was last left on.
-            Loader {
-                id: clipboardLoader
-                active: false
-                anchors.fill: parent
-                focus: true
-
-                property int lastTab: 0
-
-                sourceComponent: ClipboardManager {
-                    currentTab: clipboardLoader.lastTab
-                    onCurrentTabChanged: clipboardLoader.lastTab = currentTab
-                }
-            }
-
             LazyPanel {
                 id: notepadLoader
                 anchors.fill: parent
@@ -715,8 +694,8 @@ ShellRoot {
                 sourceComponent: LockThemesPanel {}
             }
 
-            // Built for each opening, like the clipboard: the keyboard, the
-            // list and the apps' icons go again once it has closed.
+            // Built for each opening: the keyboard, the list and the apps'
+            // icons go again once it has closed.
             Loader {
                 id: keybindsLoader
                 active: false
@@ -771,12 +750,6 @@ ShellRoot {
             }
             Region {
                 item: aikiraLoader.active ? aikiraLoader : null
-            }
-            Region {
-                // None while an entry is dragged out, so the drop reaches
-                // the window underneath.
-                item: clipboardLoader.item && clipboardLoader.item.visible && !clipboardLoader.item.dragging
-                    ? clipboardLoader.item : null
             }
             Region {
                 item: notepadLoader.item !== null && notepadLoader.item.visible ? notepadLoader.item : null
@@ -840,7 +813,6 @@ ShellRoot {
         || (novelLoader.item !== null && novelLoader.item.visible)
         || (animeLoader.item !== null && animeLoader.item.visible)
         || aikiraLoader.active
-        || (clipboardLoader.item !== null && clipboardLoader.item.visible)
         || (notepadLoader.item !== null && notepadLoader.item.visible)
         || powerMenu.visible
         || (avatarLoader.item !== null && avatarLoader.item.visible)
@@ -1271,33 +1243,15 @@ ShellRoot {
         onTriggered: windowSwitcherLoader.active = false
     }
 
+    // The clipboard, hung from the pointer; surfaces of its own, over the rest.
+    ClipboardPopup {
+        id: clipboardPopup
+    }
+
     IpcHandler {
         target: "clipboardManager"
         function changeVisible(): void {
-            if (!clipboardLoader.active)
-                clipboardLoader.active = true
-            const clipboard = clipboardLoader.item
-            if (!clipboard.visible) {
-                clipboard.open()
-            } else {
-                clipboard.close()
-            }
-        }
-    }
-
-    Timer {
-        id: closeClipboardTimer
-        interval: 600
-        // unless it was opened again in the meantime
-        onTriggered: if (!clipboardLoader.item?.visible) clipboardLoader.active = false
-    }
-
-    Connections {
-        target: clipboardLoader.item
-        function onVisibleChanged() {
-            if (clipboardLoader.item && !clipboardLoader.item.visible) {
-                closeClipboardTimer.start()
-            }
+            clipboardPopup.toggle()
         }
     }
 

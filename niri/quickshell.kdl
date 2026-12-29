@@ -13,6 +13,7 @@ binds {
     Mod+P repeat=false hotkey-overlay-title="Power Menu" { spawn "qs" "ipc" "call" "powerMenu" "toggle"; }
     Mod+N repeat=false hotkey-overlay-title="Notepad" { spawn "qs" "ipc" "call" "notepad" "toggle"; }
     Mod+W repeat=false hotkey-overlay-title="Wallpapers" { spawn "qs" "ipc" "call" "wallpaper" "toggle"; }
+    Mod+V repeat=false hotkey-overlay-title="Clipboard" { spawn "qs" "ipc" "call" "clipboardManager" "changeVisible"; }
     Mod+T repeat=false hotkey-overlay-title="Move the Cava Widget" { spawn "qs" "ipc" "call" "cavaWidget" "edit"; }
     Mod+Space repeat=false hotkey-overlay-title="Pet Hub" { spawn "qs" "ipc" "call" "pet" "toggle"; }
     Mod+I repeat=false hotkey-overlay-title="Customizer" { spawn "qs" "ipc" "call" "customizer" "toggle"; }

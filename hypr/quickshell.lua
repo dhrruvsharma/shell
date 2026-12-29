@@ -71,9 +71,10 @@ hl.animation({ leaf = "workspacesOut", enabled = true, speed = 4.5,  bezier = "b
 -- the corner after every drop. The edge line's surface does the same each
 -- time it opens out or is picked up. The panorama's surface grows over
 -- the screen for a workspace switch and shrinks back to a pixel after.
+-- The clipboard gets surfaces for each opening, and unrolls by itself.
 hl.layer_rule({
     name    = "quickshell-panels-no-anim",
-    match   = { namespace = "^quickshell:(panels|osd|widget|cava|workspacedisc|edgeline|panorama)$" },
+    match   = { namespace = "^quickshell:(panels|osd|widget|cava|workspacedisc|edgeline|panorama|clipboard)$" },
     no_anim = true,
 })
 
@@ -89,6 +90,7 @@ hl.bind(mainMod .. " + A",         hl.dsp.exec_cmd("qs ipc call avatarPicker tog
 hl.bind(mainMod .. " + P",         hl.dsp.exec_cmd("qs ipc call powerMenu toggle"))
 hl.bind(mainMod .. " + N",         hl.dsp.exec_cmd("qs ipc call notepad toggle"))
 hl.bind(mainMod .. " + W",         hl.dsp.exec_cmd("qs ipc call wallpaper toggle"))
+hl.bind(mainMod .. " + V",         hl.dsp.exec_cmd("qs ipc call clipboardManager changeVisible"))
 hl.bind(mainMod .. " + T",         hl.dsp.exec_cmd("qs ipc call cavaWidget edit"))
 hl.bind(mainMod .. " + space",     hl.dsp.exec_cmd("qs ipc call pet toggle"))
 hl.bind(mainMod .. " + I",         hl.dsp.exec_cmd("qs ipc call customizer toggle"))

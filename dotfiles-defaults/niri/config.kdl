@@ -63,8 +63,8 @@ binds {
     Mod+E hotkey-overlay-title="File Manager" { spawn "dolphin"; }
     Mod+C repeat=false { close-window; }
     Mod+M { quit; }
-    Mod+V { toggle-window-floating; }
-    Mod+Shift+V { switch-focus-between-floating-and-tiling; }
+    Mod+Shift+V { toggle-window-floating; }
+    Mod+Ctrl+V { switch-focus-between-floating-and-tiling; }
     Mod+F { fullscreen-window; }
     Mod+Ctrl+F { maximize-column; }
     Mod+O repeat=false { toggle-overview; }

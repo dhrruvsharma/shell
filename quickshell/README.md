@@ -533,15 +533,25 @@ Features:
 
 ## Clipboard Manager
 
-`components/ClipboardManager.qml` — centered overlay with three tabs.
+`modules/clipboard/` + `shaders/scroll.frag` + `shaders/scroll_sway.vert`
 
-| Tab | Content |
+**SUPER + V** hangs a scroll from the pointer, wherever that is: a cord over a pin, a rod, and the sheet let down from it. What's further down is still wound on the roll at its foot, which turns and thins as you scroll. Where there's no room below the pointer it's drawn up out of the roll instead. Each desktop theme has its own make of it (brocade and a vermilion seal, damask and wax, fanfold paper, a lit tube…).
+
+Three ribbons at the head are its sections; it opens at the one it was left at:
+
+| Section | Content |
 |---|---|
-| Clipboard | Recent clipboard history (read via `wl-paste`) |
-| Emoji | Full emoji picker backed by `files/emoji.json` with category filter + search |
-| Kaomoji | Kaomoji list backed by `files/kaomoji.json` with search |
+| Clipboard | What's been copied, text and pictures, newest first (`cliphist`) |
+| Emoji | `files/emoji.json`, searched by name, category or the emoji itself |
+| Kaomoji | `files/kaomoji.json`, searched by text or category |
 
-Selecting any item copies it to the clipboard.
+- **Copy** an entry with a click or Enter: it's stamped, and the scroll rolls up.
+- **Drag** a clip out into another window: text goes as text, a picture as a file (a terminal types its path).
+- **Keys:** type to search, ↑ ↓ PgUp PgDn choose (← → too among the emoji), Tab and Shift+Tab turn to the next section and back.
+- **Close** it with Esc, a click anywhere else, or the same keys again.
+- **Wipe** the history with the bin at the end of the search; it asks first.
+
+The cloths and prints are drawn beforehand into `files/scroll/` by `scripts/bake-scroll-tiles.py` (it needs `numpy` and Pillow, and only to change them).
 
 **IPC:** `qs ipc call clipboardManager changeVisible`
 
@@ -865,7 +875,7 @@ All panels are controlled through Quickshell's `IpcHandler` system. Use `qs ipc 
 | `notifications` | `qs ipc call notifications toggleDnd` | Do not disturb (`setDnd <bool>`, `clear`) |
 | `nightLight` | `qs ipc call nightLight toggle` | Night light via hyprsunset, or gammastep on niri (`setTemperature <kelvin>`) |
 | `networkPanel` | `qs ipc call networkPanel changeVisible [wifi\|bluetooth]` | Bottom-right panel |
-| `clipboardManager` | `qs ipc call clipboardManager changeVisible` | Centered overlay |
+| `clipboardManager` | `qs ipc call clipboardManager changeVisible` | Clipboard, emoji and kaomoji, hung from the pointer (SUPER + V) |
 | `powerMenu` | `qs ipc call powerMenu toggle` | Power menu, staged by the desktop theme (SUPER + P) |
 | `ollamaChat` | `qs ipc call ollamaChat changeVisible` | Centered panel |
 | `aikiraChat` | `qs ipc call aikiraChat changeVisible` | Centered panel |
@@ -889,7 +899,7 @@ bind = $mod, A, exec, qs ipc call animePlayer toggle
 bind = $mod, M, exec, qs ipc call mangaReader toggle
 bind = $mod, N, exec, qs ipc call novelReader toggle
 bind = $mod, C, exec, qs ipc call controlCenter changeVisible
-bind = $mod, V, exec, qs ipc call clipboardManager changeVisible
+bind = $mod SHIFT, V, exec, qs ipc call clipboardManager changeVisible
 bind = $mod, P, exec, qs ipc call powerMenu toggle
 bind = $mod, I, exec, qs ipc call aikiraChat changeVisible
 ```
