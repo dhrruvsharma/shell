@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.services as Services
 
-// Chapter IV, § 1: Hyprland's gaps, the windows' borders and corners, and
-// the layout they're tiled in. Each is the theme's (or hypr/hyprland.lua's)
+// Chapter IV, § 1: the gaps, the windows' borders and corners, and the
+// layout they're tiled in. Each is the theme's (or the compositor's config's)
 // until it's set here, and can go back to that.
 Spread {
     id: spread
@@ -35,7 +35,7 @@ Spread {
     Leaf {
         kicker: "§ 1"
         title: "Gaps, borders and corners"
-        intro: "Set here, they go over what the desktop theme or your Hyprland config has, and stay through theme changes and reloads. The undo mark beside one gives it back."
+        intro: "Set here, they go over what the desktop theme or your " + Services.Compositor.name + " config has, and stay through theme changes and reloads. The undo mark beside one gives it back."
         spacing: 20
 
         LookSlider {
@@ -96,8 +96,9 @@ Spread {
         }
     }
 
-    // One of Hyprland's numbers: a slider, the theme's (or the config's)
-    // value marked on it, and the way back to it once it's set here.
+    // One of the compositor's numbers, if it has it: a slider, the theme's
+    // (or the config's) value marked on it, and the way back to it once it's
+    // set here.
     component LookSlider: Entry {
         id: ls
 
@@ -106,6 +107,7 @@ Spread {
         property string unit: ""
         readonly property var opt: spread.wl.options[ls.key]
 
+        visible: spread.wl.takes(ls.key)
         width: parent ? parent.width : 0
         controlWidth: 300
         overridden: spread.wl.has(ls.key)

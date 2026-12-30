@@ -50,9 +50,9 @@ ShellRoot {
         Services.FirefoxTheme.manage = true
         Services.WindowLook.manage = true
         // The panorama's runtime binds, swipe and animation (services/Panorama).
-        Services.Panorama.manage = Services.Compositor.canRouteSwitches
-        // Takes `expose` calls: on niri nothing else here needs it, and a
-        // service is only made once something does.
+        Services.Panorama.manage = Services.Compositor.takesCalls("panorama")
+        // Takes `expose` calls: on niri and Umbriel nothing else here needs
+        // it, and a service is only made once something does.
         Services.ExposeState.open
         // A night light left on comes back with the shell.
         Services.NightLight.checkAvailable()
@@ -114,10 +114,11 @@ ShellRoot {
         }
     }
 
-    // The keybinds manager; on niri, niri's own list of its binds.
+    // The keybinds manager; without it, the compositor's own list of its
+    // binds.
     function openKeybinds() {
         if (!Services.Compositor.canEditBinds) {
-            Services.Niri.action("ShowHotkeyOverlay")
+            Services.Compositor.backend.showHotkeys()
             return
         }
         if (!keybindsLoader.active)
@@ -315,7 +316,8 @@ ShellRoot {
         DesktopWidgetsLayer {}
     }
     WorkspaceDiscWindow {}
-    // The grid of live windows (niri has its overview: services/ExposeState).
+    // The grid of live windows (niri and Umbriel have their own overview:
+    // services/ExposeState).
     LazyLoader {
         active: Services.Compositor.canPictureWindows
         Expose {}
@@ -502,11 +504,12 @@ ShellRoot {
             || (aikiraLoader.item !== null && aikiraLoader.item.visible)
             || (avatarLoader.item !== null && avatarLoader.item.visible)
             || (lockThemesLoader.item !== null && lockThemesLoader.item.visible)
+            || (keybindsLoader.item !== null && keybindsLoader.item.visible)
             || (customizerLoader.item !== null && customizerLoader.item.visible)
             || powerMenu.visible
-        // niri only gives a surface that's already there the keyboard when
-        // it's clicked or claims it (Compositor.focusNeedsClaim), and would
-        // give it to this one for being there as the shell starts. So there
+        // niri and Umbriel only give a surface that's already there the
+        // keyboard when it's clicked or claims it (Compositor.focusNeedsClaim),
+        // and would give it to this one for being there as the shell starts. So there
         // these panels claim it; the others (network, media, the readers…)
         // have it once clicked.
         WlrLayershell.keyboardFocus: !Services.Compositor.focusNeedsClaim ? WlrKeyboardFocus.OnDemand
@@ -1419,7 +1422,7 @@ ShellRoot {
         }
     }
 
-    // Hyprland's window settings, as the book's Windows chapter sets them:
+    // The window settings, as the book's Windows chapter sets them:
     // set an option ("general.gaps_in", "decoration.rounding",
     // "decoration.blur.enabled"…) to a value, or give one (or all) back to
     // the theme's or the config's.

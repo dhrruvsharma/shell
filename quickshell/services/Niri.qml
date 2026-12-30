@@ -6,7 +6,7 @@ import Quickshell.Io
 
 // niri, over its IPC socket ($NIRI_SOCKET): its workspaces, windows and
 // keyboard layouts, kept current by its event stream, and its actions. The
-// rest of the shell goes through services/Compositor, which gives Hyprland's
+// rest of the shell goes through services/Compositor, which gives the others'
 // the same way; this is only made when niri is running.
 //
 // niri numbers the workspaces of each screen by themselves, from 1, and
@@ -66,6 +66,19 @@ Singleton {
         return root.windows.slice().sort((a, b) => at(b.id) - at(a.id));
     }
 
+    // Tiled windows leave nothing of a screen showing but the gaps: columns
+    // enough to fill it.
+    function covers(screen) {
+        if (root.overviewOpen)
+            return false;
+        const columns = {};
+        for (const w of root.windowsShownOn(screen.name)) {
+            if (!w.floating)
+                columns[w.column] = Math.max(columns[w.column] ?? 0, w.width);
+        }
+        return Object.values(columns).reduce((a, b) => a + b, 0) >= screen.width * 0.9;
+    }
+
     // ── Actions ──────────────────────────────────────────────────────────────
     function action(name, args) {
         const a = {};
@@ -79,6 +92,27 @@ Singleton {
 
     function focusWindow(id) {
         root.action("FocusWindow", { id: Number(id) });
+    }
+
+    function toggleOverview() {
+        root.action("ToggleOverview");
+    }
+
+    function openOverview() {
+        root.action("OpenOverview");
+    }
+
+    function closeOverview() {
+        root.action("CloseOverview");
+    }
+
+    function showHotkeys() {
+        root.action("ShowHotkeyOverlay");
+    }
+
+    // `answer` gets the namespaces of the layer surfaces.
+    function layerNames(answer) {
+        root.request("Layers", r => answer((r?.Layers ?? []).map(l => l.namespace)));
     }
 
     // Sends a request; `answer` gets what it gives back (not for actions).

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installer for this Quickshell config (Arch Linux + Hyprland or niri).
+# Installer for this Quickshell config (Arch Linux + Hyprland, niri or Umbriel).
 #
 #   ./install.sh                 install packages, link config, set up helpers
 #   ./install.sh --copy          copy the config instead of symlinking it
@@ -10,14 +10,18 @@
 #                                to ~/.config/hypr
 #   ./install.sh --no-niri       don't add the Quickshell keybinds and colours to
 #                                ~/.config/niri
-#   ./install.sh --compositor C  hyprland, niri or both: which to install and set up
-#                                (otherwise those already installed, or Hyprland)
+#   ./install.sh --no-umbriel    don't add the Quickshell keybinds and colours to
+#                                ~/.config/umbriel
+#   ./install.sh --compositor C  hyprland, niri or umbriel, several with commas, or
+#                                all: which to install and set up (otherwise those
+#                                already installed, or Hyprland)
 #   ./install.sh --github USER   GitHub username for the contributions widget
 #                                (asked interactively otherwise; blank disables it)
 #   ./install.sh --yes           don't prompt for confirmation
 #   ./install.sh --update        pull the latest changes and redo the setup steps
 #                                they need, keeping your settings (combines with
-#                                --no-deps, --no-hypr, --no-niri, --extras, --yes)
+#                                --no-deps, --no-hypr, --no-niri, --no-umbriel,
+#                                --extras, --yes)
 set -euo pipefail
 
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -31,6 +35,7 @@ EXTRAS=0
 ASSUME_YES=0
 HYPR=1
 NIRI=1
+UMBRIEL=1
 COMPOSITOR=
 GITHUB_USER=
 UPDATE=0
@@ -48,6 +53,7 @@ PACMAN_PKGS=(
 # The compositors, with what the shell uses on each (the night light).
 HYPR_PKGS=(hyprland hyprsunset)
 NIRI_PKGS=(niri gammastep xwayland-satellite xdg-desktop-portal-gnome)
+UMBRIEL_PKGS=(umbriel gammastep xdg-desktop-portal-gtk)
 EXTRA_PKGS=(ollama github-cli go)
 
 # Type for the Art Deco, Cathedral, Broadsheet, Wasteland, Observatory,
@@ -121,7 +127,7 @@ confirm() {
 
 cancelled() { warn "Cancelled, nothing was changed (answer y to proceed, or pass --yes)"; exit 1; }
 
-usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
+usage() { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
 
 while (($#)); do
     case $1 in
@@ -130,6 +136,7 @@ while (($#)); do
         --extras)  EXTRAS=1 ;;
         --no-hypr) HYPR=0 ;;
         --no-niri) NIRI=0 ;;
+        --no-umbriel) UMBRIEL=0 ;;
         --compositor) COMPOSITOR=${2-}; shift ;;
         --github)  GITHUB_USER=${2-}; shift ;;
         -y|--yes)  ASSUME_YES=1 ;;
@@ -148,16 +155,23 @@ done
 # else Hyprland.
 ON_HYPR=0
 ON_NIRI=0
-case ${COMPOSITOR,,} in
-    hyprland|hypr) ON_HYPR=1 ;;
-    niri) ON_NIRI=1 ;;
-    both) ON_HYPR=1 ON_NIRI=1 ;;
-    '')
-        if command -v Hyprland >/dev/null; then ON_HYPR=1; fi
-        if command -v niri >/dev/null; then ON_NIRI=1; fi
-        ((ON_HYPR || ON_NIRI)) || ON_HYPR=1 ;;
-    *) die "--compositor takes hyprland, niri or both" ;;
-esac
+ON_UMBRIEL=0
+for c in ${COMPOSITOR//,/ }; do
+    case ${c,,} in
+        hyprland|hypr) ON_HYPR=1 ;;
+        niri) ON_NIRI=1 ;;
+        umbriel) ON_UMBRIEL=1 ;;
+        both) ON_HYPR=1 ON_NIRI=1 ;;
+        all) ON_HYPR=1 ON_NIRI=1 ON_UMBRIEL=1 ;;
+        *) die "--compositor takes hyprland, niri or umbriel, several with commas, or all" ;;
+    esac
+done
+if ! ((ON_HYPR || ON_NIRI || ON_UMBRIEL)); then
+    if command -v Hyprland >/dev/null; then ON_HYPR=1; fi
+    if command -v niri >/dev/null; then ON_NIRI=1; fi
+    if command -v umbriel >/dev/null; then ON_UMBRIEL=1; fi
+    ((ON_HYPR || ON_NIRI || ON_UMBRIEL)) || ON_HYPR=1
+fi
 
 install_packages() {
     command -v pacman >/dev/null || die "pacman not found; this installer targets Arch Linux"
@@ -165,6 +179,7 @@ install_packages() {
     local pkgs=("${PACMAN_PKGS[@]}")
     ((ON_HYPR)) && pkgs+=("${HYPR_PKGS[@]}")
     ((ON_NIRI)) && pkgs+=("${NIRI_PKGS[@]}")
+    ((ON_UMBRIEL)) && pkgs+=("${UMBRIEL_PKGS[@]}")
     ((EXTRAS)) && pkgs+=("${EXTRA_PKGS[@]}")
     # quickshell and quickshell-git conflict; keep whichever is already installed
     command -v qs >/dev/null || pkgs+=(quickshell)
@@ -269,8 +284,9 @@ seed_state() {
 }
 
 # Files outside quickshell/ that each install owns: hyprland.lua, niri's
-# config.kdl and the colour files matugen writes. Created from the repo's dotfiles-defaults/ when
-# missing, never touched again (git ignores them).
+# config.kdl, Umbriel's config.toml, the portals' configs and the colour files
+# matugen writes. Created from the repo's dotfiles-defaults/ when missing,
+# never touched again (git ignores them).
 seed_dotfiles() {
     local base src rel
     base=$(realpath -m "$SRC_DIR/../dotfiles-defaults")
@@ -285,6 +301,9 @@ seed_dotfiles() {
         fi
         if [[ $rel == niri/* ]]; then
             ((NIRI && ON_NIRI)) || continue
+        fi
+        if [[ $rel == umbriel/* || $rel == xdg-desktop-portal-umbriel/* ]]; then
+            ((UMBRIEL && ON_UMBRIEL)) || continue
         fi
         info "Creating $CONFIG_HOME/$rel from dotfiles-defaults/"
         mkdir -p "$(dirname "$CONFIG_HOME/$rel")"
@@ -397,6 +416,93 @@ install_niri() {
         warn "$dst/config.kdl doesn't seem to autostart the shell; see the next steps below"
 }
 
+# The same for Umbriel: umbriel/quickshell.toml (keybinds, the colours matugen
+# writes, the focused window's border) and its shader next to the user's
+# config.toml, which includes it. A key bound in both is config.toml's.
+install_umbriel() {
+    local src dst="$CONFIG_HOME/umbriel" tpl f backup
+    src=$(realpath -m "$SRC_DIR/../umbriel")
+    if [[ ! -f $src/quickshell.toml ]]; then
+        warn "the dotfiles repo is missing its umbriel/quickshell.toml template ($src);"
+        warn "skipping Umbriel setup"
+        return
+    fi
+    if [[ ! -f $dst/config.toml ]]; then
+        warn "no $dst/config.toml found; copy /usr/share/umbriel/config.toml there first,"
+        warn "or include $src/quickshell.toml from your config yourself"
+        return
+    fi
+    if [[ $src != "$(realpath -m "$dst")" ]]; then
+        confirm "Add Quickshell keybinds and colours to $dst/config.toml?" || return 0
+        for f in quickshell.toml border.glsl; do
+            if [[ -f $dst/$f ]] && ! cmp -s "$src/$f" "$dst/$f"; then
+                backup="$dst/$f.bak-$(date +%Y%m%d-%H%M%S)"
+                info "Backing up existing $dst/$f -> $backup"
+                mv "$dst/$f" "$backup"
+            fi
+            info "Copying $f -> $dst"
+            cp "$src/$f" "$dst/"
+        done
+    fi
+    include_in_umbriel "$dst/config.toml" ||
+        warn "couldn't add quickshell.toml to $dst/config.toml; put it in the files of its [include] yourself"
+
+    tpl=$(realpath -m "$SRC_DIR/../matugen/templates/umbriel.toml")
+    if [[ -f $tpl ]]; then
+        [[ -e $CONFIG_HOME/matugen/templates/umbriel.toml ]] || cp "$tpl" "$CONFIG_HOME/matugen/templates/"
+        register_matugen_template umbriel \
+            "~/.config/matugen/templates/umbriel.toml" "~/.config/umbriel/colors.toml"
+    fi
+
+    if command -v umbriel >/dev/null; then
+        umbriel config validate -c "$dst/config.toml" >/dev/null 2>&1 ||
+            warn "Umbriel reports errors; check with: umbriel config validate"
+    fi
+    python3 - "$dst/config.toml" 2>/dev/null <<'PY' || warn "$dst/config.toml doesn't seem to autostart the shell; see the next steps below"
+import re, sys, tomllib
+programs = tomllib.load(open(sys.argv[1], "rb")).get("general", {}).get("autostart", [])
+sys.exit(not any(re.search(r"\bqs\b|\bquickshell\b", str(p)) for p in programs))
+PY
+}
+
+# Puts quickshell.toml in the files of config.toml's [include], unless it's
+# there. Fails, writing nothing, when it can't see how.
+include_in_umbriel() {
+    python3 - "$1" <<'PY'
+import re, sys, tomllib
+path, name = sys.argv[1], "quickshell.toml"
+text = open(path, encoding="utf-8").read()
+try:
+    config = tomllib.loads(text)
+except tomllib.TOMLDecodeError as e:
+    sys.exit(f"{path}: {e}")
+files = config.get("include", {}).get("files", [])
+if any(f.removeprefix("./") == name for f in files):
+    sys.exit(0)
+table = re.search(r"(?m)^[ \t]*\[[ \t]*include[ \t]*\][^\n]*(\n|$)", text)
+if not table and not files:
+    new = text.rstrip("\n") + "\n\n# Quickshell keybinds, and the wallpaper's colours\n"
+    new += f'[include]\nfiles = ["{name}"]\n'
+elif "files" not in config["include"]:
+    new = text[:table.end()] + f'files = ["{name}"]\n' + text[table.end():]
+else:
+    key = re.compile(r"(?m)^([ \t]*files[ \t]*=[ \t]*\[)").search(text, table.end() if table else len(text))
+    if not key:
+        sys.exit(1)
+    new = text[:key.end()] + f'"{name}"' + (", " if files else "") + text[key.end():]
+# Only that may have changed.
+config.setdefault("include", {})["files"] = [name, *files]
+try:
+    if tomllib.loads(new) != config:
+        sys.exit(1)
+except tomllib.TOMLDecodeError:
+    sys.exit(1)
+with open(path, "w", encoding="utf-8") as f:
+    f.write(new)
+print(f"\033[1;34m::\033[0m Included {name} in {path}")
+PY
+}
+
 install_ipc_commands() {
     info "Collecting IPC commands for the notes drawer"
     python3 "$TARGET/scripts/gen-ipc-commands.py"
@@ -428,6 +534,14 @@ check_scale() {
         warn "monitor scale is not 1 on: $scaled"
         warn "panels are sized for scale 1 and will look larger; set \`scale 1\` in that output's section"
         warn "of $CONFIG_HOME/niri/config.kdl"
+        return
+    fi
+    if [[ -n ${UMBRIEL_SOCKET-} ]]; then
+        scaled=$(umbriel outputs --json 2>/dev/null | jq -r '.[] | select(.enabled and .scale != 1) | "\(.name) (\(.scale)x)"') || return 0
+        [[ -z $scaled ]] && return
+        warn "monitor scale is not 1 on: $scaled"
+        warn "panels are sized for scale 1 and will look larger; set \`scale = 1.0\` under that output's"
+        warn "[output.NAME] in $CONFIG_HOME/umbriel/config.toml"
         return
     fi
     command -v hyprctl >/dev/null || return 0
@@ -608,6 +722,10 @@ finish_update() {
         info "niri/quickshell.kdl changed"
         install_niri
     fi
+    if ((UMBRIEL && ON_UMBRIEL)) && ! git -C "$SRC_DIR" diff --quiet "$from" HEAD -- ../umbriel; then
+        info "umbriel/ changed"
+        install_umbriel
+    fi
     install_ipc_commands
     ((EXTRAS)) && install_venvs
 
@@ -636,7 +754,7 @@ cat <<EOF
 Quickshell config installer
   source:  $SRC_DIR
   target:  $TARGET ($MODE)
-  compositor: $( ((ON_HYPR)) && printf 'Hyprland ' ; ((ON_NIRI)) && printf niri )
+  compositor: $( ((ON_HYPR)) && printf 'Hyprland ' ; ((ON_NIRI)) && printf 'niri ' ; ((ON_UMBRIEL)) && printf Umbriel )
   packages: $( ((DEPS)) && echo yes || echo skipped )
   extras:   $( ((EXTRAS)) && echo yes || echo no )
 EOF
@@ -648,6 +766,7 @@ install_config
 install_helpers
 ((HYPR && ON_HYPR)) && install_hypr
 ((NIRI && ON_NIRI)) && install_niri
+((UMBRIEL && ON_UMBRIEL)) && install_umbriel
 install_ipc_commands
 configure_github
 ((EXTRAS)) && install_venvs
@@ -667,6 +786,12 @@ EOF
        spawn-sh-at-startup "wl-paste --watch cliphist store"
        spawn-at-startup "qs"
      then log into niri. Quickshell keybinds live in ~/.config/niri/quickshell.kdl.
+EOF
+((ON_UMBRIEL)) && cat <<EOF
+  *  Make sure your Umbriel config autostarts the shell and clipboard history,
+     under its [general]:
+       autostart = ["wl-paste --watch cliphist store", "qs"]
+     then log into Umbriel. Quickshell keybinds live in ~/.config/umbriel/quickshell.toml.
 EOF
 cat <<EOF
   *  Put a wallpaper in ~/Pictures/wallpapers and run: setwall <file>

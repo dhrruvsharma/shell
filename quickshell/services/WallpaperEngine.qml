@@ -21,15 +21,16 @@ import qs.settings
 // A Wallpaper Engine wallpaper (its folder: the picker's Engine tab,
 // services/WorkshopWallpapers) is drawn by linux-wallpaperengine, on the
 // Background layer under WallpaperLayer (a Hyprland layer rule orders it
-// below, hypr/quickshell.lua; on niri WallpaperLayer is a layer up). WallpaperLayer's slot for it shows a still
-// of it, so the theme's transition runs into that still; once the
-// transition is over linux-wallpaperengine starts (scripts/wallpaper-engine
-// play), and when its first frames are up (`engineShowing`) the slot fades
-// out over it. Going to another wallpaper, the transition runs over the
-// live wallpaper, and linux-wallpaperengine stops after it. It's paused
-// (SIGSTOP) while every screen is covered, as videos are. Its first run of
-// a wallpaper leaves a full-size screenshot, which becomes the still that
-// matugen and the lock screens use.
+// below, hypr/quickshell.lua; on niri and Umbriel WallpaperLayer is a layer
+// up). WallpaperLayer's slot for it shows a still of it, so the theme's
+// transition runs into that still; once the transition is over
+// linux-wallpaperengine starts (scripts/wallpaper-engine play), and when its
+// first frames are up (`engineShowing`) the slot fades out over it. Going to
+// another wallpaper, the transition runs over the live wallpaper, and
+// linux-wallpaperengine stops after it. It's paused (SIGSTOP) while every
+// screen is covered, as videos are. Its first run of a wallpaper leaves a
+// full-size screenshot, which becomes the still that matugen and the lock
+// screens use.
 //
 // `qs ipc call wallpaper set <path>` and scripts/setwall end up here too.
 Singleton {
@@ -151,7 +152,7 @@ Singleton {
     }
     property bool _restartAdopted: false
     // Whether a linux-wallpaperengine left from before is known about yet.
-    property bool _engineKnown: false
+    property bool engineKnown: false
     // Screen name -> covered (by a fullscreen or tiled window), as
     // WallpaperLayer reports it.
     property var _covered: ({})
@@ -170,7 +171,7 @@ Singleton {
     // WallpaperLayer has it on screen (its transition over), or straight
     // away when another program draws the rest.
     function syncEngine() {
-        if (!_engineKnown)
+        if (!engineKnown)
             return;
         const want = external ? current : drawn;
         // Nothing on screen yet (the shell starting): no change.
@@ -327,13 +328,13 @@ Singleton {
         }
     }
 
-    // niri has no event for it: asked, until it's there.
+    // The others aren't told: asked, until it's there.
     Timer {
-        running: Compositor.isNiri && root.engineDir !== "" && root.enginePid > 0 && root.engineShowing === "" && engineFallback.running
+        running: Compositor.backend !== null && root.engineDir !== "" && root.enginePid > 0 && root.engineShowing === "" && engineFallback.running
         interval: 300
         repeat: true
-        onTriggered: Niri.request("Layers", r => {
-            if (engineFallback.running && r?.Layers?.some(l => l.namespace === "linux-wallpaperengine")) {
+        onTriggered: Compositor.backend.layerNames(names => {
+            if (engineFallback.running && names.includes("linux-wallpaperengine")) {
                 engineFallback.stop();
                 engineReady.restart();
             }
@@ -411,7 +412,7 @@ Singleton {
                         root._checkEngine();
                     }
                 } catch (e) {}
-                root._engineKnown = true;
+                root.engineKnown = true;
                 root.syncEngine();
                 if (root._restartAdopted) {
                     root._restartAdopted = false;

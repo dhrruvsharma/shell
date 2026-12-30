@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland as Hypr
+import qs.colors
 
 // The panorama: your workspaces as cards on a strip that bends round you.
 // A switch swings the strip from one card to the next (workspace keys, the
@@ -16,7 +17,7 @@ import Quickshell.Hyprland as Hypr
 // Settings: ~/.config/quickshell/panorama.json, written by the customizer's
 // book (chapter X) and live-reloaded when edited by hand:
 //   switching    how a switch looks: "panorama" (the strip), "hyprland"
-//                (Hyprland's own animation, as hyprland.lua has it) or "off"
+//                (the compositor's own animation, as its config has it) or "off"
 //                (none, it cuts straight across); an older `transitions`
 //                true/false reads as "panorama"/"hyprland"
 //   gestures     the three-finger swipe drives it, a card under your fingers
@@ -40,9 +41,13 @@ import Quickshell.Hyprland as Hypr
 // config, which puts every bind, gesture and animation back as the files
 // say; a reload made elsewhere has the overrides put back.
 //
-// Hyprland only (Compositor.canRouteSwitches): niri's binds and animations
-// can't be changed while it runs. The shell doesn't touch this there; niri
-// slides between workspaces itself, and has an overview of its own.
+// All that is Hyprland's (Compositor.canRouteSwitches). Umbriel draws the
+// panorama by itself (canShadeSwitches): its switch between workspaces takes
+// a shader, given both of them live, and so it gets the strip as one
+// (shaders/umbriel_panorama.glsl.in). Its swipe carries that along anyway,
+// and the overview is Umbriel's own, so of the settings only `switching`,
+// `duration`, `curve` and `depth` count there. niri's binds and animations
+// can't be changed while it runs: the shell doesn't touch this there.
 Singleton {
     id: root
 
@@ -68,7 +73,7 @@ Singleton {
             console.log("PANO", Date.now() % 100000, ...args);
     }
 
-    // Only the main shell touches Hyprland (shell.qml sets it).
+    // Only the main shell touches the compositor (shell.qml sets it).
     property bool manage: false
     // A shell panel is up (rootPanel): switches then go plainly, and no
     // pictures are taken of it (shell.qml keeps it current).
@@ -178,6 +183,10 @@ Singleton {
     }
 
     function dispatchFocus(id) {
+        if (Compositor.backend) {
+            Compositor.goTo(Math.round(Number(id)));
+            return;
+        }
         Hypr.Hyprland.dispatch("hl.dsp.focus({ workspace = " + Math.round(Number(id)) + " })");
     }
 
@@ -252,6 +261,59 @@ Singleton {
             root._restart();
     }
 
+    // ── Umbriel's own switch ───────────────────────────────────────────────
+    readonly property string umbrielPath: Quickshell.env("HOME") + "/.cache/quickshell/umbriel-panorama.glsl"
+    // What the shader's made with, while it's wanted.
+    readonly property var _shaderFill: {
+        if (!Compositor.isUmbriel || !root.transitions)
+            return null;
+        const rgb = c => {
+            const q = Qt.color(c);
+            return [q.r, q.g, q.b].map(v => v.toFixed(4)).join(", ");
+        };
+        return {
+            CURVE: root.curve.toFixed(3), DEPTH: root.depth.toFixed(3), CORNER: Number(DesktopTheme.rad(22)).toFixed(1),
+            DARK: rgb(Colors.surface_container_lowest), LIGHT: rgb(DesktopTheme.accent)
+        };
+    }
+
+    on_ShaderFillChanged: if (Compositor.isUmbriel) syncTimer.restart()
+    onDurationChanged: if (Compositor.isUmbriel) syncTimer.restart()
+
+    function _give() {
+        if (root.switching === "hyprland") {
+            Umbriel.put("switches", {});
+        } else if (root.switching === "off") {
+            Umbriel.put("switches", { "animation.workspaces.enabled": false });
+        } else {
+            const fill = root._shaderFill;
+            shaderFile.setText(shaderTemplate.text().replace(/@([A-Z]+)@/g, (all, k) => fill[k] ?? all));
+            Umbriel.put("switches", {
+                "effects.preset.quickshell-panorama": { kind: "animation", shader: root.umbrielPath },
+                "animation.workspaces.enabled": true,
+                "animation.workspaces.effect": "quickshell-panorama",
+                "animation.workspaces.style": "reveal",
+                // The shader has its own timing.
+                "animation.workspaces.duration_ms": root.duration,
+                "animation.workspaces.curve": "linear"
+            });
+        }
+    }
+
+    FileView {
+        id: shaderTemplate
+        path: Compositor.isUmbriel ? Quickshell.shellPath("shaders/umbriel_panorama.glsl.in") : ""
+        blockLoading: true
+    }
+
+    // Umbriel reads it again by itself as it changes.
+    FileView {
+        id: shaderFile
+        path: Compositor.isUmbriel ? root.umbrielPath : ""
+        blockWrites: true
+        printErrors: false
+    }
+
     Timer {
         id: syncTimer
         interval: 200
@@ -273,6 +335,10 @@ Singleton {
     function _sync() {
         if (!root.manage || !adapterReady)
             return;
+        if (Compositor.isUmbriel) {
+            root._give();
+            return;
+        }
         if (root.switching === "hyprland") {
             if (root._applied)
                 root._revert();
@@ -509,13 +575,17 @@ Singleton {
     //   qs ipc call panorama view panorama|grid ; state
     IpcHandler {
         target: "panorama"
-        enabled: Compositor.canRouteSwitches
+        enabled: Compositor.takesCalls("panorama")
 
         function overview(): void {
-            if (!root.toggleOverview())
+            if (Compositor.backend)
+                Compositor.backend.toggleOverview();
+            else if (!root.toggleOverview())
                 console.warn("panorama: no overview here");
         }
         function close(): void {
+            if (Compositor.backend)
+                Compositor.backend.closeOverview();
             root.closeOverview();
         }
         function go(id: string): void {

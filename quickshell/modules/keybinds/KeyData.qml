@@ -6,9 +6,13 @@ import qs.services as Services
 
 // What the keybinds panel knows about keys: the keyboard it draws, the
 // names Hyprland gives keys (and how to show them), how to read a pressed
-// key back as one of those names, and the actions the editor offers.
+// key back as one of those names, and the actions the editor offers. On
+// Umbriel the names stay the same (its script turns them into Umbriel's), and
+// the actions and options are its own.
 Singleton {
     id: root
+
+    readonly property bool umbriel: Services.Compositor.isUmbriel
 
     // ── The keyboard ─────────────────────────────────────────────────────────
 
@@ -264,15 +268,19 @@ Singleton {
 
     // ── Actions ──────────────────────────────────────────────────────────────
 
+    // The preset for anything the others don't cover, as it's written, and
+    // its tab.
+    readonly property string written: root.umbriel ? "action" : "lua"
+
     // The editor's tabs and what they hold. `param`: what the preset needs
     // ("" none, "text", "command", "ipc", "workspace", "direction", "mode",
-    // "code").
+    // "code"). `on`: the one compositor that has it.
     readonly property var tabs: [
         { id: "run", label: "Run", icon: "terminal" },
         { id: "shell", label: "Shell", icon: "widgets" },
         { id: "window", label: "Window", icon: "web_asset" },
         { id: "workspace", label: "Workspace", icon: "space_dashboard" },
-        { id: "lua", label: "Lua", icon: "data_object" }
+        { id: root.written, label: root.umbriel ? "Action" : "Lua", icon: "data_object" }
     ]
 
     readonly property var presets: [
@@ -285,18 +293,24 @@ Singleton {
         { id: "maximize", tab: "window", label: "Maximize", icon: "open_in_full", param: "mode", fixed: "maximized", as: "fullscreen" },
         { id: "pin", tab: "window", label: "Pin", icon: "push_pin" },
         { id: "center", tab: "window", label: "Center", icon: "filter_center_focus" },
-        { id: "pseudo", tab: "window", label: "Pseudotile", icon: "dashboard" },
-        { id: "group", tab: "window", label: "Group", icon: "tab" },
-        { id: "drag", tab: "window", label: "Drag (mouse)", icon: "open_with" },
-        { id: "resize", tab: "window", label: "Resize (mouse)", icon: "aspect_ratio" },
+        { id: "pseudo", tab: "window", label: "Pseudotile", icon: "dashboard", on: "hyprland" },
+        { id: "group", tab: "window", label: root.umbriel ? "Tabs" : "Group", icon: "tab" },
+        { id: "drag", tab: "window", label: "Drag (mouse)", icon: "open_with", on: "hyprland" },
+        { id: "resize", tab: "window", label: "Resize (mouse)", icon: "aspect_ratio", on: "hyprland" },
         { id: "focusdir", tab: "window", label: "Focus", icon: "arrow_forward", param: "direction" },
-        { id: "layout", tab: "window", label: "Layout message", icon: "view_column", param: "text" },
-        { id: "exit", tab: "window", label: "Exit Hyprland", icon: "logout" },
+        { id: "movedir", tab: "window", label: "Move", icon: "open_with", param: "direction", on: "umbriel" },
+        { id: "layout", tab: "window", label: root.umbriel ? "Layout" : "Layout message", icon: "view_column", param: "text" },
+        { id: "overview", tab: "window", label: "Overview", icon: "view_quilt", on: "umbriel" },
+        { id: "exit", tab: "window", label: "Exit " + Services.Compositor.name, icon: "logout" },
         { id: "focusws", tab: "workspace", label: "Go to workspace", icon: "space_dashboard", param: "workspace" },
         { id: "movews", tab: "workspace", label: "Move window to", icon: "move_down", param: "workspace" },
         { id: "special", tab: "workspace", label: "Scratchpad", icon: "layers", param: "text" },
-        { id: "lua", tab: "lua", label: "Lua", icon: "data_object", param: "code" }
-    ]
+        { id: root.written, tab: root.written, label: "Written out", icon: "data_object", param: "code" }
+    ].filter(p => !p.on || p.on === Services.Compositor.id)
+
+    // The workspaces offered: what each is called, and its parameter.
+    readonly property var workspaces: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"].map(n => [n, n]).concat([
+        ["Previous", root.umbriel ? "previous" : "e-1"], ["Next", root.umbriel ? "next" : "e+1"], ["Scratchpad", "special:magic"]])
 
     function preset(id) {
         return root.presets.find(p => p.id === id) ?? null;
@@ -306,13 +320,15 @@ Singleton {
     function presetFor(id, param) {
         if (id === "fullscreen" && param === "maximized")
             return "maximize";
-        return root.preset(id) ? id : "lua";
+        return root.preset(id) ? id : root.written;
     }
 
-    // The hl.dsp expression for a preset and its parameter; "" while the
-    // parameter it needs is missing.
+    // The hl.dsp expression (on Umbriel the action) for a preset and its
+    // parameter; "" while the parameter it needs is missing.
     function dispatcher(id, param) {
         const p = String(param ?? "").trim();
+        if (root.umbriel)
+            return root.umbrielAction(id, p);
         switch (id) {
         case "exec":
         case "ipc": return p ? "hl.dsp.exec_cmd(" + root.luaString(p) + ")" : "";
@@ -338,6 +354,49 @@ Singleton {
         return "";
     }
 
+    readonly property var umbrielActions: ({
+        close: "window-close", kill: "window-kill", float: "window-toggle-floating", fullscreen: "window-toggle-fullscreen",
+        maximize: "window-toggle-maximize", pin: "window-toggle-pinned", center: "window-center", group: "column-toggle-tabbed",
+        overview: "overview-toggle", exit: "session-quit"
+    })
+
+    function umbrielAction(id, p) {
+        if (root.umbrielActions[id])
+            return root.umbrielActions[id];
+        if (id === "special")
+            return "scratchpad-toggle" + (p ? " " + p : "");
+        if (!p)
+            return "";
+        switch (id) {
+        case "exec":
+        case "ipc": return "spawn " + p;
+        case "focusdir": return "window-focus-" + p;
+        case "movedir": return "window-move-" + p;
+        case "layout": return "workspace-set-layout " + p;
+        case "action": return p;
+        case "focusws":
+        case "movews": {
+            const go = id === "focusws";
+            if (p === "next" || p === "previous")
+                return (go ? "workspace-" : "window-move-to-workspace-") + p;
+            if (p.startsWith("special:"))
+                return (go ? "scratchpad-toggle " : "window-move-to-scratchpad ") + p.slice(8);
+            const which = /^\d+$/.test(p) ? "--index " + p : /[\s'"\\]/.test(p) ? "\"" + p.replace(/["\\]/g, "\\$&") + "\"" : p;
+            return (go ? "workspace-switch " : "window-move-to-workspace ") + which;
+        }
+        }
+        return "";
+    }
+
+    // The line an Umbriel bind is written as (keybinds-umbriel.py has the
+    // last word): its key and action, whether that's for letting go of the
+    // key, its other options, and its label.
+    function umbrielLine(chord, action, release, options, label) {
+        const text = /["\\]/.test(action) && !action.includes("'") ? "'" + action + "'" : JSON.stringify(action);
+        const value = release || options.length ? "{ " + [(release ? "release = " : "action = ") + text].concat(options).join(", ") + " }" : text;
+        return chord + " = " + value + (label ? "  # " + label : "");
+    }
+
     // Ready-made commands under the editor's command field.
     readonly property var commands: [
         { label: "Volume up", icon: "volume_up", cmd: "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+" },
@@ -349,12 +408,17 @@ Singleton {
         { label: "Play / pause", icon: "play_pause", cmd: "playerctl play-pause" },
         { label: "Next track", icon: "skip_next", cmd: "playerctl next" },
         { label: "Previous", icon: "skip_previous", cmd: "playerctl previous" },
-        { label: "Screenshot area", icon: "screenshot_region", cmd: "grimblast copy area" },
+        { label: "Screenshot area", icon: "screenshot_region", cmd: root.umbriel ? "~/.config/quickshell/scripts/screenshot copy area" : "grimblast copy area" },
         { label: "Lock", icon: "lock", cmd: "quickshell -p ~/.config/quickshell/Lock.qml" }
     ]
 
     // The options the editor offers, by Hyprland's name.
-    readonly property var flags: [
+    readonly property var flags: root.umbriel ? [
+        { id: "locked", label: "On lock screen", hint: "Works while the screen is locked" },
+        { id: "repeating", label: "Repeat", hint: "Fires again and again while held" },
+        { id: "release", label: "On release", hint: "Fires when the key is let go" },
+        { id: "dont_inhibit", label: "Can't be inhibited", hint: "Works even when an app inhibits shortcuts" }
+    ] : [
         { id: "locked", label: "On lock screen", hint: "Works while the screen is locked" },
         { id: "repeating", label: "Repeat", hint: "Fires again and again while held" },
         { id: "release", label: "On release", hint: "Fires when the key is let go" },

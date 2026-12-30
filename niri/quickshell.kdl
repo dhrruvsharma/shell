@@ -21,7 +21,7 @@ binds {
     Mod+Shift+Grave repeat=false hotkey-overlay-title="Minimal Mode" { spawn "qs" "ipc" "call" "edgeLine" "minimal"; }
     // niri's own overview, without going through the shell.
     Alt+Tab repeat=false { toggle-overview; }
-    Alt+Shift+N repeat=false hotkey-overlay-title="Network" { spawn "qs" "ipc" "call" "networkPanel" "changeVisible"; }
+    Alt+Shift+N repeat=false hotkey-overlay-title="Network" { spawn "qs" "ipc" "call" "networkPanel" "changeVisible" "wifi"; }
     Alt+Shift+C repeat=false hotkey-overlay-title="Control Centre" { spawn "qs" "ipc" "call" "controlCenter" "changeVisible"; }
     Alt+H repeat=false hotkey-overlay-title="Lock the Screen" { spawn-sh "quickshell -p ~/.config/quickshell/Lock.qml"; }
     Alt+Shift+H repeat=false hotkey-overlay-title="Lock Screen Themes" { spawn "qs" "ipc" "call" "lockscreen" "toggle"; }

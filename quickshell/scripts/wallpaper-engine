@@ -946,8 +946,8 @@ def cmd_play(args):
         out({"state": "running", "pid": pid})
         return
     stop()
-    # (the shell names them; by hand, whichever of the two answers)
-    for ask in (["niri", "msg", "-j", "outputs"], ["hyprctl", "-j", "monitors"]):
+    # (the shell names them; by hand, whichever compositor answers)
+    for ask in (["niri", "msg", "-j", "outputs"], ["umbriel", "outputs", "--json"], ["hyprctl", "-j", "monitors"]):
         if screens:
             break
         try:

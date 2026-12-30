@@ -146,21 +146,21 @@ Singleton {
         id: focusDelay
         interval: 220
         onTriggered: {
-            if (Compositor.isNiri)
-                root._focusOnNiri();
+            if (Compositor.backend)
+                root._focusThere();
             else
                 focuser.running = true;
         }
     }
 
-    function _focusOnNiri(): void {
-        const now = Niri.focusedAppId;
+    function _focusThere(): void {
+        const now = Compositor.backend.focusedAppId;
         // Already there, or the action opened something else.
         if (root._matches(now, focuser.wanted) || (now && focuser.before && now.toLowerCase() !== focuser.before))
             return;
-        const target = Niri.byFocus().find(w => root._matches(w.appId, focuser.wanted));
+        const target = Compositor.backend.byFocus().find(w => root._matches(w.appId, focuser.wanted));
         if (target)
-            Niri.focusWindow(target.id);
+            Compositor.backend.focusWindow(target.id);
     }
 
     Process {

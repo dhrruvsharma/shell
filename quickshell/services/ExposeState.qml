@@ -7,15 +7,15 @@ import Quickshell.Io
 //   qs ipc call expose toggle
 // It comes as the panorama (services/Panorama: the workspaces on a strip
 // round you) or as the grid of live windows, as Panorama.view says; `open`
-// is the grid's. On niri it's niri's own overview.
+// is the grid's. On niri and Umbriel it's their own overview.
 Singleton {
     id: root
 
     property bool open: false
 
     function toggle() {
-        if (Compositor.isNiri) {
-            Niri.action("ToggleOverview");
+        if (Compositor.backend) {
+            Compositor.backend.toggleOverview();
             return;
         }
         if (root.open) {
@@ -31,8 +31,8 @@ Singleton {
     }
 
     function show() {
-        if (Compositor.isNiri) {
-            Niri.action("OpenOverview");
+        if (Compositor.backend) {
+            Compositor.backend.openOverview();
             return;
         }
         if (root.open || Panorama.overviewOpen)
@@ -42,8 +42,8 @@ Singleton {
     }
 
     function hide() {
-        if (Compositor.isNiri) {
-            Niri.action("CloseOverview");
+        if (Compositor.backend) {
+            Compositor.backend.closeOverview();
             return;
         }
         root.open = false;

@@ -7,8 +7,9 @@ Sources:
   * `qs ipc` / `quickshell -p` commands bound in the Hyprland config: every
     *.lua in ~/.config/hypr (hyprland.lua, quickshell.lua, ...), or
     hyprland.conf when there is no Lua config (Hyprland then ignores it)
-  * the same in niri's: every *.kdl in ~/.config/niri. With both, each
-    command's keys are listed once, as they're usually the same.
+  * the same in niri's (every *.kdl in ~/.config/niri) and in Umbriel's
+    (every *.toml in ~/.config/umbriel). With more than one, each command's
+    keys are listed once, as they're usually the same.
 
 Services/Notes.qml merges the result into the notes drawer's "IPC Toggle"
 category. Run again after adding handlers or binds.
@@ -17,12 +18,14 @@ import json
 import os
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 SHELL_DIR = Path(__file__).resolve().parent.parent
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 HYPR_DIR = CONFIG / "hypr"
 NIRI_DIR = CONFIG / "niri"
+UMBRIEL_DIR = CONFIG / "umbriel"
 OUT = SHELL_DIR / "ipc-commands.json"
 
 IS_SHELL_CMD = re.compile(r"^(qs|quickshell)\s+(ipc\s+call|-p)\s")
@@ -128,11 +131,24 @@ def niri_binds():
         yield from kdl_binds(path)
 
 
+def umbriel_binds():
+    for path in sorted(UMBRIEL_DIR.glob("*.toml")):
+        try:
+            binds = tomllib.loads(path.read_text(errors="ignore")).get("keybinds", {})
+        except tomllib.TOMLDecodeError as why:
+            print(f"{path}: {why}", file=sys.stderr)
+            continue
+        for chord, bind in binds.items():
+            action = bind.get("action", "") if isinstance(bind, dict) else bind
+            if action.startswith("spawn "):
+                yield "+".join(KEY_NAMES.get(k.lower(), k) for k in chord.split("+")), action[6:]
+
+
 def main():
     cmds = qml_commands()
     keys = {}
 
-    for key, cmd in (*hypr_binds(), *niri_binds()):
+    for key, cmd in (*hypr_binds(), *niri_binds(), *umbriel_binds()):
         cmd = norm(cmd)
         if not IS_SHELL_CMD.match(cmd):
             continue

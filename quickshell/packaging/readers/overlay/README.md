@@ -18,7 +18,7 @@ source sites. They start with the panel's service and only listen on
 
 ## Requirements
 
-- A Wayland compositor with layer-shell (Hyprland, Sway, niri, river, …)
+- A Wayland compositor with layer-shell (Hyprland, Sway, niri, Umbriel, river, …)
 - `quickshell` (0.2 or newer), `python3`, `mpv`
 - Fonts: Noto Sans and a Nerd Font (for the icons)
 

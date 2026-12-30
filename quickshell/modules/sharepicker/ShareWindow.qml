@@ -27,9 +27,11 @@ Item {
     property real live: 1
 
     readonly property var toplevel: (Hyprland.toplevels.values ?? []).find(t => t.address === win.info.address) ?? null
+    readonly property bool there: Services.Compositor.backend
+        ? Services.Compositor.backend.windows.some(w => w.id === win.info.address) : toplevel !== null
     property bool seen: false
     // It closed. Windows that opened since aren't the portal's to share.
-    readonly property bool gone: seen && toplevel === null
+    readonly property bool gone: seen && !there
 
     // Whether the point (in `other`'s coordinates) is on this window.
     function holds(other, px, py) {
@@ -43,11 +45,11 @@ Item {
     z: hot ? 1 : 0
     scale: hot ? 1.012 : 1
 
-    onToplevelChanged: {
-        if (toplevel)
+    onThereChanged: {
+        if (there)
             seen = true;
     }
-    Component.onCompleted: seen = toplevel !== null
+    Component.onCompleted: seen = there
 
     Behavior on scale {
         NumberAnimation {
@@ -81,7 +83,7 @@ Item {
     // For a window that has nothing to show: minimized apps, a failed capture.
     Rectangle {
         anchors.fill: parent
-        visible: !picture.hasContent
+        visible: !picture.hasContent && !still.taken
         radius: win.radius
         color: Colors.surface_container
         opacity: win.live
@@ -117,6 +119,13 @@ Item {
             captureSource: win.toplevel?.wayland ?? null
             live: true
             paintCursor: false
+        }
+
+        WindowStill {
+            id: still
+
+            anchors.fill: parent
+            window: Services.Compositor.canTakeStills ? win.info.address : ""
         }
     }
 

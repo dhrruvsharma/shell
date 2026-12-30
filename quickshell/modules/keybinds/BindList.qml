@@ -87,13 +87,13 @@ Item {
     }
 
     // what a row adds under its title: the command when it says more than
-    // the app's name, or the Lua for anything custom
+    // the app's name, or the Lua (Umbriel's action) for anything custom
     function detailOf(b) {
         if (b.liveOnly)
             return "not in your files";
         if (b.category === "app" && typeof b.param === "string" && b.param.trim() !== b.app)
             return b.param;
-        if (b.preset === "lua")
+        if (b.preset === KeyData.written)
             return b.rawArgs?.dsp ?? "";
         return "";
     }

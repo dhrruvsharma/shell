@@ -1,13 +1,16 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import qs.services
 import qs.colors
+import qs.components
 
 // What's on a workspace, beside its chamber on the disc, where the
-// compositor can't picture single windows (niri): its columns side by side
-// in their own proportions, each window a tile with its app's icon, and the
-// floating ones after them.
+// compositor has no live pictures of single windows (niri, Umbriel): its
+// columns side by side in their own proportions, each window a tile with its
+// app's icon, and the floating ones after them. Umbriel's tiles have a still
+// picture of the window, the icon in their corner.
 PopupWindow {
     id: popup
 
@@ -84,7 +87,7 @@ PopupWindow {
                         Rectangle {
                             id: tile
                             required property var modelData
-                            readonly property bool here: Niri.focusedWindow === tile.modelData.id
+                            readonly property bool here: Compositor.backend?.focusedWindow === tile.modelData.id
                             readonly property string icon: AppRegistry.iconForClass(tile.modelData.appId)
 
                             width: popup.widths[col.index] ?? 30
@@ -94,9 +97,37 @@ PopupWindow {
                             border.width: 1
                             border.color: Colors.withAlpha(Colors.accent, tile.here ? 0.9 : 0.3)
 
+                            Rectangle {
+                                id: cut
+                                anchors.fill: still
+                                radius: Math.max(0, tile.radius - 1)
+                                visible: false
+                                layer.enabled: tile.radius > 1
+                            }
+
+                            WindowStill {
+                                id: still
+                                anchors.fill: parent
+                                anchors.margins: 1
+                                window: Compositor.canTakeStills ? tile.modelData.id : ""
+                                shrink: 0.25
+                                fillMode: Image.PreserveAspectCrop
+                                verticalAlignment: Image.AlignTop
+                                // Its corners as the tile's.
+                                layer.enabled: tile.radius > 1 && still.taken
+                                layer.effect: MultiEffect {
+                                    maskEnabled: true
+                                    maskThresholdMin: 0.5
+                                    maskSpreadAtMin: 1.0
+                                    maskSource: cut
+                                }
+                            }
+
                             Image {
-                                anchors.centerIn: parent
-                                width: Math.max(12, Math.min(32, tile.width - 8, tile.height - 6))
+                                id: badge
+                                x: still.taken ? tile.width - width - 4 : (tile.width - width) / 2
+                                y: still.taken ? tile.height - height - 4 : (tile.height - height) / 2
+                                width: Math.max(12, Math.min(still.taken ? 18 : 32, tile.width - 8, tile.height - 6))
                                 height: width
                                 source: tile.icon
                                 sourceSize: Qt.size(64, 64)

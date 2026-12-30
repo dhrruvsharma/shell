@@ -14,8 +14,10 @@ import qs.colors
 //     at runtime with `hyprctl eval`; switching themes or turning them off
 //     runs `hyprctl reload` first, which restores the config exactly. The
 //     window settings made in the customizer (WindowLook) go on top.
-//     Not on niri, whose options can't be set from outside: there the
-//     windows stay as niri's config has them.
+//     On Umbriel the same look goes to its options (services/Umbriel), the
+//     focused window's glow and gradient as a shader for its border
+//     (shaders/umbriel_border.glsl.in). Not on niri, whose options can't be
+//     set from outside: there the windows stay as niri's config has them.
 //   - the desktop: a static layer drawn over the wallpaper
 //     (modules/desktoptheme, one <Name>Layer.qml per theme); desktop widgets
 //     restyle themselves too (modules/desktopwidgets/WidgetStyle)
@@ -743,6 +745,8 @@ Singleton {
 
     // ── Compositor ───────────────────────────────────────────────────────────
     readonly property string shaderPath: Quickshell.env("HOME") + "/.cache/quickshell/desktop-theme.frag"
+    readonly property string umbrielScreenPath: Quickshell.env("HOME") + "/.cache/quickshell/umbriel-screen.glsl"
+    readonly property string umbrielBorderPath: Quickshell.env("HOME") + "/.cache/quickshell/umbriel-border.glsl"
     property bool _reverting: false
     // Theme whose screen shader template is loaded; "" while loading, "-" if
     // it has none.
@@ -764,6 +768,8 @@ Singleton {
             return;
         if (enabled)
             _apply();
+        else if (Compositor.isUmbriel)
+            Umbriel.put("theme", {});
         else if (adapter.appliedTheme)
             _revert();
     }
@@ -795,6 +801,80 @@ Singleton {
         return lua + " })";
     }
 
+    // The same as Umbriel's options. Its shadow is every window's, so that's
+    // the unfocused ones', and the focused one's glow comes with its border.
+    function _umbriel(t, screenEffect) {
+        const h = t.hypr;
+        const [dx, dy] = h.offset ?? [0, 0];
+        umbrielBorderFile.setText(_umbrielBorder(t));
+        const out = {
+            "appearance.corner_radius": h.rounding,
+            "appearance.shadow.enabled": true,
+            "appearance.shadow.softness": h.sharp ? 0 : h.range,
+            "appearance.shadow.offset_x": dx,
+            "appearance.shadow.offset_y": dy,
+            "colors.shadow": "#" + h.inactive,
+            "effects.preset.quickshell-border": {
+                kind: "border", shader: umbrielBorderPath, animated: false, padding: _umbrielPadding(h)
+            },
+            "effects.border": "quickshell-border",
+            "effects.border_unfocused": false
+        };
+        if (h.dim)
+            out["animation.dim_unfocused.dim"] = h.dim;
+        if (h.border) {
+            out["colors.border.focused"] = "#" + _hex(roleColor(h.border.active[0], t.id)) + "ff";
+            out["colors.border.unfocused"] = "#" + _hex(roleColor(h.border.inactive, t.id)) + (h.border.inactiveAlpha ?? "ff");
+        }
+        if (screenEffect) {
+            out["effects.preset.quickshell-screen"] = { kind: "screen", shader: umbrielScreenPath };
+            out["effects.screen"] = "quickshell-screen";
+        }
+        return out;
+    }
+
+    // Room round the border for the glow.
+    function _umbrielPadding(h) {
+        return h.range + Math.max(...(h.offset ?? [0]).map(Math.abs));
+    }
+
+    // The focused window's border and glow (shaders/umbriel_border.glsl.in).
+    // A theme without borders of its own has those matugen gives the config.
+    function _umbrielBorder(t) {
+        const h = t.hypr;
+        const roles = h.border ? h.border.active : ["primary", "tertiary"];
+        const alphaOf = hex => parseInt(hex.slice(6, 8), 16) / 255;
+        let glow, alpha;
+        if (h.glow) {
+            glow = _vec3(roleColor(h.glow, t.id));
+            alpha = parseInt(h.glowAlpha, 16) / 255;
+        } else {
+            // Over the shadow every window has: what's wanting to its own.
+            glow = _vec3("#" + h.shadow.slice(0, 6));
+            alpha = Math.max(0, 1 - (1 - alphaOf(h.shadow)) / (1 - alphaOf(h.inactive)));
+        }
+        const fill = {
+            FROM: _vec3(roleColor(roles[0], t.id)), TO: _vec3(roleColor(roles[roles.length - 1], t.id)),
+            ANGLE: (h.border?.angle ?? 45).toFixed(1), GLOW: glow + ", " + alpha.toFixed(4),
+            RANGE: h.range.toFixed(1), POWER: h.power.toFixed(1),
+            OFFSET: (h.offset ?? [0, 0]).map(v => v.toFixed(1)).join(", "), PADDING: _umbrielPadding(h).toFixed(1)
+        };
+        return borderTemplate.text().replace(/@([A-Z]+)@/g, (all, k) => fill[k] ?? all);
+    }
+
+    // A screen effect for Hyprland, as Umbriel wants its own: in an older
+    // GLSL, where an array can't be written out in one.
+    function _umbrielScreen(text) {
+        return text.replace(/^#version.*$|^precision .*$|^in vec2 v_texcoord;$|^uniform sampler2D tex;$|^out vec4 fragColor;$/gm, "")
+            .replace(/\bvoid main\(\)/, "vec4 screen(vec2 v_texcoord)")
+            .replace(/\btexture\(tex, /g, "umbriel_sample(")
+            .replace(/\btextureSize\(tex, 0\)/g, "(umbriel_size * umbriel_scale)")
+            .replace(/\bfragColor = /g, "return ")
+            .replace(/(\w+) (\w+)\[(\d+)\] = \1\[\3\]\(([\s\S]*?)\);/g, (all, type, name, size, items) =>
+                type + " " + name + "[" + size + "]; "
+                + items.match(/\w+\([^()]*\)/g).map((v, i) => name + "[" + i + "] = " + v + ";").join(" "));
+    }
+
     function _apply() {
         const id = adapter.theme;
         const effect = adapter.screenEffect;
@@ -810,9 +890,16 @@ Singleton {
                     .split("@STRENGTH@").join(strong ? "1.8" : "1.0")
                     .split("@STRONG@").join(strong ? "1.0" : "0.0")
                     .split("@SCANLINES@").join(strong ? "1.0" : "0.0");
-                shaderFile.setText(text);
+                if (Compositor.isUmbriel)
+                    umbrielScreenFile.setText(_umbrielScreen(text));
+                else
+                    shaderFile.setText(text);
                 shader = shaderPath;
             }
+        }
+        if (Compositor.isUmbriel) {
+            Umbriel.put("theme", _umbriel(themeFor(id), shader !== ""));
+            return;
         }
         // What's set in the customizer's book goes on top of the theme.
         const lua = _lua(themeFor(id), shader) + " " + WindowLook.lua();
@@ -916,6 +1003,27 @@ Singleton {
     FileView {
         id: shaderFile
         path: root.shaderPath
+        blockWrites: true
+        printErrors: false
+    }
+
+    // Umbriel's: it reads them again by itself as they change.
+    FileView {
+        id: borderTemplate
+        path: Compositor.isUmbriel ? Quickshell.shellPath("shaders/umbriel_border.glsl.in") : ""
+        blockLoading: true
+    }
+
+    FileView {
+        id: umbrielBorderFile
+        path: Compositor.isUmbriel ? root.umbrielBorderPath : ""
+        blockWrites: true
+        printErrors: false
+    }
+
+    FileView {
+        id: umbrielScreenFile
+        path: Compositor.isUmbriel ? root.umbrielScreenPath : ""
         blockWrites: true
         printErrors: false
     }

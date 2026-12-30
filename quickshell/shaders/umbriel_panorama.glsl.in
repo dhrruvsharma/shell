@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: MIT
+//
+// The panorama (shaders/panorama.frag) as Umbriel's own workspace switch: an
+// animation effect for `animation.workspaces.style = "reveal"`, which is
+// given the whole screen as it was and as it will be, both live, and is
+// carried by the touchpad swipe as well as the keys. services/Panorama.qml
+// fills in the @PLACEHOLDERS@ and writes the result to
+// ~/.cache/quickshell/umbriel-panorama.glsl.
+//
+// The geometry is Panaroma Workspace Switcher's src/panorama.frag:
+//   https://github.com/hawike22405/Panaroma-Workspace-Switcher
+// Copyright (c) 2026 hawike22405
+// Modifications copyright (C) 2026 dhrruvsharma: two cards, the workspace
+// left and the one come to, along the way Umbriel's workspaces lie; its own
+// timing; a plain backdrop, as the wallpaper comes with the cards.
+//
+// Permission is hereby granted, free of charge, to any person obtaining a
+// copy of this software and associated documentation files (the
+// "Software"), to deal in the Software without restriction, including
+// without limitation the rights to use, copy, modify, merge, publish,
+// distribute, sublicense, and/or sell copies of the Software, and to permit
+// persons to whom the Software is furnished to do so, subject to the
+// following conditions: The above copyright notice and this permission
+// notice shall be included in all copies or substantial portions of the
+// Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+// EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+// MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN
+// NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+// DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+// OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+// USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+// Which way the next workspace lies: right (1, 0), below (0, 1)…
+uniform vec2 umbriel_workspace_axis;
+
+const float curve = @CURVE@;    // how far the strip bends round you (0..1)
+const float depth = @DEPTH@;    // how far it draws back (0.15..0.7)
+const float corner = @CORNER@;  // a card's corners, in px
+const vec3 dark = vec3(@DARK@);
+const vec3 light = vec3(@LIGHT@);
+
+vec4 animation(vec2 uv) {
+  float now = umbriel_clamped_progress;
+  // Back from the screen, along to the next card, and down on it.
+  float e = smoothstep(0.0, 0.3, now) * (1.0 - smoothstep(0.55, 1.0, now));
+  float pos = smoothstep(0.0, 1.0, smoothstep(0.06, 0.86, now));
+  if (e < 0.0005) return now < 0.5 ? umbriel_sample(uv) : umbriel_sample_incoming(uv);
+
+  // x along the strip, towards the next card; y across it.
+  bool down = abs(umbriel_workspace_axis.y) > abs(umbriel_workspace_axis.x);
+  float way = umbriel_workspace_axis.x + umbriel_workspace_axis.y < 0.0 ? -1.0 : 1.0;
+  vec2 size = down ? umbriel_size.yx : umbriel_size;
+  vec2 px = (down ? uv.yx : uv) * size - 0.5 * size;
+  px.x *= way;
+
+  // The camera is inside the ring of cards: each pixel's ray meets the strip
+  // where the sums say, curvature k, its nearest point at distance D.
+  float pitch = size.x * 1.04;
+  float full = max(0.9 / pitch * curve, 0.0001);
+  float k = full * e;
+  float D = 1.0 / full;
+  float f = D * (1.0 - depth * e);
+  vec2 ray = px / f;
+  float a = k * (1.0 + ray.x * ray.x);
+  float b = 2.0 * (1.0 - k * D);
+  float c = -D * (2.0 - k * D);
+  float t = -2.0 * c / max(b + sqrt(max(b * b - 4.0 * a * c, 0.0)), 0.000001);
+  vec2 at = t * ray;
+  float turned = 0.0;
+  float s = at.x;
+  if (k > 0.00001) {
+    turned = atan(k * at.x, 1.0 + k * (t - D));
+    s = turned / k;
+  }
+
+  // The nearer of the two cards, and where on it.
+  float along = s + pos * pitch;
+  float index = clamp(floor(along / pitch + 0.5), 0.0, 1.0);
+  float x = along - index * pitch;
+
+  // The card's edge, its corners round.
+  vec2 card = size * (1.0 - 0.1 * e);
+  vec2 hs = card * 0.5 + 1.0;
+  float r = corner * e;
+  vec2 q = abs(vec2(x, at.y)) - hs + r;
+  float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+  float aa = max(t / f, 0.5);
+  float cover = 1.0 - smoothstep(-aa, aa, d);
+
+  // Behind them: dark, a little of the accent's light on it.
+  vec3 back = mix(dark, light, 0.16 * exp(-3.2 * dot(uv - 0.5, uv - 0.5)));
+  back *= 1.0 - 0.45 * exp(-max(d, 0.0) / (34.0 * aa));
+
+  vec3 color = back;
+  if (cover > 0.0) {
+    // Four to a pixel, as a card far off is smaller than it was.
+    float far = 0.25 * max(aa - 1.0, 0.0);
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+      vec2 o = i == 0 ? vec2(-1.0, -0.4) : i == 1 ? vec2(0.4, -1.0) : i == 2 ? vec2(1.0, 0.4) : vec2(-0.4, 1.0);
+      vec2 on = clamp((vec2(x, at.y) + o * far) / card + 0.5, 0.0, 1.0);
+      if (way < 0.0) on.x = 1.0 - on.x;
+      if (down) on = on.yx;
+      sum += index < 0.5 ? umbriel_sample(on).rgb : umbriel_sample_incoming(on).rgb;
+    }
+    float fade = 0.6 * pow(clamp(0.5 - 0.5 * cos(turned), 0.0, 1.0), 1.25);
+    color = mix(back, mix(sum * 0.25, back, fade), cover);
+  }
+  return vec4(color, 1.0);
+}

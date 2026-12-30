@@ -239,7 +239,7 @@ def comment_title(lines, local_strings):
 
 def file_default_title(name):
     stem = Path(name).stem
-    return "General" if stem == "hyprland" else stem[:1].upper() + stem[1:]
+    return "General" if stem in ("hyprland", "config") else stem[:1].upper() + stem[1:]
 
 
 def assign_sections(source):
@@ -368,7 +368,7 @@ def describe_exec(cmd):
         return f"{name} · {words(fn)}{' ' + rest if rest else ''}", "shell", glyph, "", "ipc"
     if re.search(r"\b(qs|quickshell)\s+-p\s+\S*Lock\.qml", c):
         return "Lock screen", "shell", "lock", "", "exec"
-    if c.startswith("grimblast"):
+    if c.startswith("grimblast") or re.match(r"\S*/scripts/screenshot\b", c):
         if re.search(r"\bcopy\b", c):
             return "Screenshot to clipboard", "system", "content_copy", "", "exec"
         what = ("screen" if re.search(r"\b(output|screen)\b", c) else "area" if re.search(r"\barea\b", c)
@@ -628,7 +628,7 @@ def file_info(sources, binds):
 
 def list_binds():
     if not (HYPR_DIR / "hyprland.lua").exists():
-        return {"ok": False, "error": "no-lua-config", "dir": str(HYPR_DIR), "binds": [], "files": []}
+        return {"ok": False, "error": "no-config", "dir": str(HYPR_DIR), "binds": [], "files": []}
     probe, sources, binds = collect(HYPR_DIR)
     live = live_binds()
     errors = hyprctl("configerrors")
@@ -897,9 +897,10 @@ def write_in_place(path, text):
 KIND_ORDER = {"add": 0, "edit": 1, "delete": 2}
 
 
-def op_line(op):
+def bottom_up(op):
     """Where an op works, for ordering: an add goes just under its anchor."""
-    return op.get("anchorLine", 1e9) + 0.5 if op.get("op") == "add" else op.get("line") or 0
+    line = op.get("anchorLine", 1e9) + 0.5 if op.get("op") == "add" else op.get("line") or 0
+    return -line, KIND_ORDER.get(op.get("op"), 9)
 
 
 def apply_op(src, op):
@@ -936,10 +937,50 @@ def apply_op(src, op):
     raise ValueError(f"unknown change “{kind}”")
 
 
+def make_changes(ops, originals, make, folder, order=bottom_up):
+    """The texts of the files the ops change, and where their binds end up:
+    {op's index: (file, line)}. The changes are made bottom-up, one at a time
+    by make(name, text, op), so each sees the last one's result (two deleted
+    binds take the heading they shared with them)."""
+    texts = dict(originals)
+    lines = {}
+    for n in sorted(range(len(ops)), key=lambda i: order(ops[i])):
+        op = ops[n]
+        name = op.get("file", "")
+        if name not in texts:
+            raise ValueError(f"{name} isn't in {folder}")
+        old = texts[name]
+        new, line = make(name, old, op)
+        # Everything placed so far is further down: it moves with this.
+        delta = new.count("\n") - old.count("\n")
+        for m, (f, l) in lines.items():
+            if f == name:
+                lines[m] = (f, l + delta)
+        if line is not None:
+            lines[n] = (name, line)
+        texts[name] = new
+    texts = {name: text for name, text in texts.items() if text != originals[name]}
+    if not texts:
+        raise ValueError("that changes nothing")
+    return texts, lines
+
+
+def save(folder, originals, texts, lines):
+    """Write the changed files, each after a backup, unless one was changed
+    meanwhile."""
+    for name in texts:
+        if (folder / name).read_text(encoding="utf-8") != originals[name]:
+            return {"ok": False, "error": f"{name} changed while saving; nothing was written"}
+    changes = []
+    for name, text in texts.items():
+        saved = backup(name, originals[name])
+        write_in_place(folder / name, text)
+        changes.append({"file": name, "backup": saved, "hash": sha1(text)})
+    return {"ok": True, "changes": changes, "lines": {str(n): l for n, (_, l) in lines.items()}}
+
+
 def apply(payload):
-    """ops: a list of changes, all checked and then written together. They
-    are made bottom-up, one at a time, so each sees the last one's result
-    (two deleted binds take the heading they shared with them).
+    """ops: a list of changes, all checked and then written together.
 
     add:    file, anchorLine + anchorRaw (the bind to put it after), mods,
             key, dispatcher, flags, description
@@ -951,29 +992,10 @@ def apply(payload):
     if not ops:
         return {"ok": False, "error": "nothing to change"}
     originals = {name: src.text for name, src in load_sources(HYPR_DIR).items()}
-    texts = dict(originals)
-    lines = {}  # op index → (file, line) of its bind
-    for n in sorted(range(len(ops)), key=lambda i: (-op_line(ops[i]), KIND_ORDER.get(ops[i].get("op"), 9))):
-        op = ops[n]
-        name = op.get("file", "")
-        if name not in texts:
-            return {"ok": False, "error": f"{name} isn't in {HYPR_DIR}", "op": n}
-        try:
-            old = texts[name]
-            new, line = apply_op(Source(name, old), op)
-        except ValueError as e:
-            return {"ok": False, "error": str(e), "op": n}
-        # Everything placed so far is further down: it moves with this.
-        delta = new.count("\n") - old.count("\n")
-        for m, (f, l) in lines.items():
-            if f == name:
-                lines[m] = (f, l + delta)
-        if line is not None:
-            lines[n] = (name, line)
-        texts[name] = new
-    texts = {name: text for name, text in texts.items() if text != originals[name]}
-    if not texts:
-        return {"ok": False, "error": "that changes nothing"}
+    try:
+        texts, lines = make_changes(ops, originals, lambda name, text, op: apply_op(Source(name, text), op), HYPR_DIR)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
 
     # Try it in a scratch copy of the config first.
     with tempfile.TemporaryDirectory(prefix="qs-keybinds-") as tmp:
@@ -998,27 +1020,19 @@ def apply(payload):
                            for b in after):
                     return {"ok": False, "error": "the new bind didn't read back as written; nothing was saved"}
 
-    for name in texts:
-        if (HYPR_DIR / name).read_text(encoding="utf-8") != originals[name]:
-            return {"ok": False, "error": f"{name} changed while saving; nothing was written"}
-    changes = []
-    for name, text in texts.items():
-        saved = backup(name, originals[name])
-        write_in_place(HYPR_DIR / name, text)
-        changes.append({"file": name, "backup": saved, "hash": sha1(text)})
-    return {"ok": True, "changes": changes, "lines": {str(n): l for n, (_, l) in lines.items()}}
+    return save(HYPR_DIR, originals, texts, lines)
 
 
-def restore(payload):
+def restore(payload, folder=HYPR_DIR):
     """restores: [{file, backup, hash}]. hash is what the file has to still
     be (what the change wrote), so an edit made since is never thrown away;
     leave it out to restore regardless."""
     todo = []
     for r in payload.get("restores") or []:
         name = r.get("file", "")
-        path = HYPR_DIR / name
+        path = folder / name
         bak = Path(r.get("backup", ""))
-        if not path.is_file() or path.parent != HYPR_DIR or not bak.is_file() \
+        if not path.is_file() or path.parent != folder or not bak.is_file() \
                 or bak.resolve().parent != BACKUP_DIR.resolve():
             return {"ok": False, "error": f"no backup to restore {name} from"}
         current = path.read_text(encoding="utf-8")

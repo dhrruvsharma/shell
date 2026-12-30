@@ -3,8 +3,9 @@ import QtQuick
 import qs.services as Services
 
 // Chapter IV, § 2: how solid the windows are, the blur behind them, the
-// shadow they cast, dimming the ones you're not in, and Hyprland's
-// animations. Like § 1, each is the theme's or the config's until set here.
+// shadow they cast, dimming the ones you're not in, and the compositor's
+// animations. Like § 1, each is the theme's or the config's until set here,
+// and what the compositor hasn't got isn't there.
 Spread {
     id: spread
 
@@ -35,7 +36,8 @@ Spread {
     Leaf {
         kicker: "§ 2"
         title: "Glass and shadow"
-        intro: "How solid the windows are, and what happens to what's behind them."
+        intro: spread.wl.takes("decoration.active_opacity") ? "How solid the windows are, and what happens to what's behind them."
+            : "What happens to what's behind the windows. How solid they are is for the window rules in your " + Services.Compositor.name + " config."
         spacing: 13
 
         Percent {
@@ -141,6 +143,7 @@ Spread {
         property string unit: ""
         readonly property var opt: spread.wl.options[n.key]
 
+        visible: spread.wl.takes(n.key)
         width: parent ? parent.width : 0
         controlWidth: 290
         overridden: spread.wl.has(n.key)
@@ -163,6 +166,7 @@ Spread {
 
         readonly property var opt: spread.wl.options[p.key]
 
+        visible: spread.wl.takes(p.key)
         width: parent ? parent.width : 0
         controlWidth: 290
         overridden: spread.wl.has(p.key)

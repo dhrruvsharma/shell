@@ -6,7 +6,8 @@ import Quickshell.Io
 import Quickshell.Hyprland
 
 // The keybinds manager's model (modules/keybinds): the binds in
-// ~/.config/hypr/*.lua, read and written through scripts/keybinds.py.
+// ~/.config/hypr/*.lua, read and written through scripts/keybinds.py, or
+// Umbriel's in ~/.config/umbriel, through scripts/keybinds-umbriel.py.
 //
 // The script tries each change before writing it and keeps a backup. Then
 // Hyprland has to take it: its watch on the config usually reloads it at
@@ -18,6 +19,10 @@ import Quickshell.Hyprland
 // pressed reach the panel instead of setting off their binds. Escape, bound
 // in that submap, and a timer on Hyprland's side leave it even if the shell
 // goes away mid-recording.
+//
+// Umbriel checks a change before the script writes it, reloads its config by
+// itself, and lets the panel have the keys for a recording when it asks (the
+// panel's ShortcutInhibitor), so there it's all much shorter.
 Singleton {
     id: root
 
@@ -31,7 +36,7 @@ Singleton {
     property string dir: ""
     property bool loading: false
     property bool loaded: false
-    // "no-lua-config", or what went wrong reading the binds
+    // "no-config", or what went wrong reading the binds
     property string error: ""
     // The config raised while being read; `binds` holds those found before.
     property string probeError: ""
@@ -53,7 +58,21 @@ Singleton {
     property bool recording: false
     readonly property string recordMap: "qs-keybinds"
 
-    readonly property string script: Quickshell.shellPath("scripts/keybinds.py")
+    readonly property string script: Quickshell.shellPath(Compositor.isUmbriel ? "scripts/keybinds-umbriel.py" : "scripts/keybinds.py")
+
+    // Umbriel's actions, [{ name, args, group, text }], and the modifier `Mod`
+    // stands for in its binds.
+    property var actions: []
+    property string mod: "SUPER"
+
+    // A key as Umbriel's config has it (as the script writes it).
+    function umbrielChord(mods, key) {
+        const words = { SUPER: "Super", CTRL: "Ctrl", ALT: "Alt", SHIFT: "Shift" };
+        const names = { prior: "Page_Up", next: "Page_Down", bracketleft: "BracketLeft", bracketright: "BracketRight",
+            "mouse:272": "MouseLeft", "mouse:273": "MouseRight", "mouse:274": "MouseMiddle", "mouse:275": "MouseBack", "mouse:276": "MouseForward",
+            mouse_up: "WheelUp", mouse_down: "WheelDown", mouse_left: "WheelLeft", mouse_right: "WheelRight" };
+        return mods.map(m => m === root.mod ? "Mod" : words[m] ?? m).concat([names[root.norm(key)] ?? key.charAt(0).toUpperCase() + key.slice(1)]).join("+");
+    }
 
     // ── Derived ──────────────────────────────────────────────────────────────
 
@@ -200,6 +219,8 @@ Singleton {
         files = r.files ?? [];
         live = r.live ?? [];
         liveOk = !!r.liveOk;
+        actions = r.actions ?? [];
+        mod = r.mod ?? "SUPER";
         if (!busy)
             baselineErrors = r.configErrors ?? "";
         binds = r.binds ?? [];
@@ -284,6 +305,10 @@ Singleton {
         }
         if (_mode !== "rollback")
             _result = r;
+        if (Compositor.isUmbriel) {
+            _checked("");
+            return;
+        }
         phase = "reloading";
         if (_sawReload) {
             // Hyprland's watch already picked the write up; let it settle.
@@ -326,7 +351,7 @@ Singleton {
     }
 
     Connections {
-        target: Hyprland
+        target: Compositor.isHyprland ? Hyprland : null
 
         function onRawEvent(event) {
             if (event.name === "configreloaded" && (root.phase === "saving" || root.phase === "restoring")) {
@@ -392,6 +417,8 @@ Singleton {
             return;
         recording = true;
         recordLimit.restart();
+        if (Compositor.isUmbriel)
+            return;
         Quickshell.execDetached(["hyprctl", "eval",
             "if QS_KEYBINDS_ESC then pcall(function() QS_KEYBINDS_ESC:remove() end) end "
             + "hl.define_submap(\"" + recordMap + "\", function() QS_KEYBINDS_ESC = hl.bind(\"Escape\", hl.dsp.submap(\"reset\")) end) "
@@ -405,6 +432,8 @@ Singleton {
         if (!recording)
             return;
         recording = false;
+        if (Compositor.isUmbriel)
+            return;
         Quickshell.execDetached(["hyprctl", "eval",
             "if hl.get_current_submap() == \"" + recordMap + "\" then hl.dispatch(hl.dsp.submap(\"reset\")) end"]);
     }

@@ -16,14 +16,18 @@
 dir=${SCREENSHOT_DIR:-$HOME/Pictures/screenshots}
 drafts=${XDG_CACHE_HOME:-$HOME/.cache}/quickshell/screenshots
 
-# Niri or Hyprland, as services/Compositor.qml tells them apart.
-on_niri() {
-    [[ -n $NIRI_SOCKET ]] && { [[ -z $HYPRLAND_INSTANCE_SIGNATURE ]] || [[ ${XDG_CURRENT_DESKTOP,,} =~ (^|:)niri(:|$) ]]; }
-}
+# Which compositor this is, as services/Compositor.qml tells them apart: the
+# first with its variable set, unless the desktop's name says another.
+compositor=
+for c in hyprland:HYPRLAND_INSTANCE_SIGNATURE niri:NIRI_SOCKET umbriel:UMBRIEL_SOCKET; do
+    var=${c#*:}
+    [[ -n ${!var} ]] || continue
+    [[ -n $compositor && ! ${XDG_CURRENT_DESKTOP,,} =~ (^|:)${c%%:*}(:|$) ]] || compositor=${c%%:*}
+done
 
-# grimblast for niri: take save|copysave TARGET FILE.
-niri_shot() {
-    local how=$1 target=$2 file=$3 area out i
+# grimblast for the others: grim_shot save|copysave TARGET FILE.
+grim_shot() {
+    local how=$1 target=$2 file=$3 area out id i
     case $target in
         area)
             area=$(slurp) || return 1
@@ -31,11 +35,21 @@ niri_shot() {
             sleep 0.1
             grim -g "$area" "$file" || return 1 ;;
         output)
-            out=$(niri msg -j focused-output | jq -r '.name // empty')
+            if [[ $compositor == niri ]]; then
+                out=$(niri msg -j focused-output | jq -r '.name // empty')
+            else
+                out=$(umbriel outputs --json | jq -r 'map(select(.focused))[0].name // empty')
+            fi
             grim ${out:+-o "$out"} "$file" || return 1 ;;
         screen)
             grim "$file" || return 1 ;;
         active)
+            if [[ $compositor == umbriel ]]; then
+                id=$(umbriel focused-window --json | jq -r '.id // empty')
+                [[ -n $id ]] && grim -T "$id" "$file" || return 1
+                [[ $how != copysave ]] || wl-copy --type image/png <"$file"
+                return
+            fi
             # niri pictures the window itself (and copies it as well): it
             # doesn't say where on the screen a window is. The file comes a
             # moment after.
@@ -133,8 +147,8 @@ done
 
 # (copy keeps a file too, for the editor)
 how=$([[ $1 == copy ]] && echo copysave || echo "$1")
-if on_niri; then
-    niri_shot "$how" "$target" "$file" || exit 0
+if [[ $compositor == niri || $compositor == umbriel ]]; then
+    grim_shot "$how" "$target" "$file" || exit 0
 else
     grimblast "$how" "$target" "$file" >/dev/null || exit 0
 fi

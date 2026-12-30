@@ -1,6 +1,6 @@
 # QuickShell Config
 
-A feature-complete [Quickshell](https://quickshell.outfoxxed.me/) desktop shell for **Arch Linux + Hyprland or niri**, written entirely in QML. Covers everything from a top bar and control center to an AI chat panel, anime/manga/novel readers, and a Wallhaven wallpaper browser — all within a single shell process.
+A feature-complete [Quickshell](https://quickshell.outfoxxed.me/) desktop shell for **Arch Linux + Hyprland, niri or Umbriel**, written entirely in QML. Covers everything from a top bar and control center to an AI chat panel, anime/manga/novel readers, and a Wallhaven wallpaper browser — all within a single shell process.
 
 ---
 
@@ -49,7 +49,7 @@ A feature-complete [Quickshell](https://quickshell.outfoxxed.me/) desktop shell 
 
 ## Installation
 
-Targets **Arch Linux** with **Hyprland (0.56+, Lua config)** or **niri (26.04+)**; see [Hyprland and niri](#hyprland-and-niri) for what differs. The repo holds the whole dotfiles tree; the shell lives in `quickshell/`, and the installer also reads `hypr/quickshell.lua` and `niri/quickshell.kdl` next to it.
+Targets **Arch Linux** with **Hyprland (0.56+, Lua config)**, **niri (26.04+)** or **Umbriel (1.1+)**; see [Hyprland, niri and Umbriel](#hyprland-niri-and-umbriel) for what differs. The repo holds the whole dotfiles tree; the shell lives in `quickshell/`, and the installer also reads `hypr/quickshell.lua`, `niri/quickshell.kdl` and `umbriel/quickshell.toml` next to it.
 
 ```bash
 git clone https://github.com/dhrruvsharma/shell.git ~/dotfiles
@@ -62,8 +62,8 @@ The installer:
 1. Installs the packages with `pacman` (Quickshell, Qt6 extras, PipeWire, NetworkManager, BlueZ + `python-gobject` for the pairing agent, `cava`, `cliphist`, `grim`/`slurp`, `matugen`, Nerd Fonts, Noto incl. CJK, …); no AUR helper is needed
 2. Fetches the Material Symbols icon font (unless it's already installed) and the Google Fonts used by the Art Deco, Gothic, Newspaper, Wasteland, Observatory, Abyss, Devaloka, Siege, Sekiro and Grimoire themes (and the brush faces of the Cave Abode and Wabi-sabi power menus) into `~/.local/share/fonts/quickshell-themes`
 3. Symlinks the config to `~/.config/quickshell` (an existing one is backed up to `quickshell.bak-<timestamp>`)
-4. Creates the data directories (`~/Pictures/wallpapers`, `~/Pictures/Screenshots`, `~/Videos/recordings`, …), links `setwall` into `~/.local/bin`, and registers the matugen template; creates your settings files from `defaults/` (see [Your settings](#your-settings)), and any missing `hyprland.lua` or matugen colour file in `~/.config` from `../dotfiles-defaults/` (a `hyprland.lua` only if you have no `hyprland.conf`)
-5. Copies `hypr/quickshell.lua` (keybinds, blur, animations, scale) into `~/.config/hypr` and adds `require("quickshell")` to your `hyprland.lua` — after asking. For niri it copies `niri/quickshell.kdl` (keybinds, the wallpaper's colours) and includes it at the end of your `config.kdl`
+4. Creates the data directories (`~/Pictures/wallpapers`, `~/Pictures/Screenshots`, `~/Videos/recordings`, …), links `setwall` into `~/.local/bin`, and registers the matugen template; creates your settings files from `defaults/` (see [Your settings](#your-settings)), and any missing compositor config or matugen colour file in `~/.config` from `../dotfiles-defaults/` (a `hyprland.lua` only if you have no `hyprland.conf`)
+5. Copies `hypr/quickshell.lua` (keybinds, blur, animations, scale) into `~/.config/hypr` and adds `require("quickshell")` to your `hyprland.lua` — after asking. For niri it copies `niri/quickshell.kdl` (keybinds, the wallpaper's colours) and includes it at the end of your `config.kdl`; for Umbriel, `umbriel/quickshell.toml` (the same, with a shader for the focused window's border), added to the `[include]` of your `config.toml`
 6. Generates the notes drawer's IPC command list and asks for a GitHub username for the contributions widget
 
 Run it as your normal user, not root; it calls `sudo` itself.
@@ -73,27 +73,28 @@ Run it as your normal user, not root; it calls `sudo` itself.
 | `--copy` | Copy the config instead of symlinking it |
 | `--no-deps` | Skip package and font installation |
 | `--extras` | Also install `ollama`, `github-cli` and `go` (for the Spotify lyrics), and create the Python venvs for Anime/Manga/Novel |
-| `--no-hypr`, `--no-niri` | Leave `~/.config/hypr` or `~/.config/niri` untouched |
-| `--compositor C` | `hyprland`, `niri` or `both`: which to install and set up (otherwise those already installed, or Hyprland) |
+| `--no-hypr`, `--no-niri`, `--no-umbriel` | Leave `~/.config/hypr`, `~/.config/niri` or `~/.config/umbriel` untouched |
+| `--compositor C` | `hyprland`, `niri` or `umbriel`, several with commas, or `all`: which to install and set up (otherwise those already installed, or Hyprland) |
 | `--github USER` | GitHub user for the contributions widget (blank disables it) |
 | `-y`, `--yes` | Don't prompt for confirmation |
 | `--update` | Pull the latest changes and redo the setup they need (see [Updating](#updating)) |
 
-### Hyprland and niri
+### Hyprland, niri and Umbriel
 
-One shell runs on both. `services/Compositor.qml` tells which it's on and gives the rest of the shell its workspaces, windows and screens (niri's come from its socket, `services/Niri.qml`). What a compositor can't do is left out there:
+One shell runs on all three. `services/Compositor.qml` tells which it's on and gives the rest of the shell its workspaces, windows and screens (niri's and Umbriel's come from their sockets, `services/Niri.qml` and `services/Umbriel.qml`). What a compositor can't do is left out there:
 
-| | Hyprland | niri |
-|---|---|---|
-| Workspaces (disc, edge line) | Any number, made by going to them | Those on the focused screen, with niri's empty last one |
-| Hovering a workspace on the disc | Live window pictures | Its columns, with the apps' icons |
-| ALT + TAB | The panorama or the window grid | niri's overview |
-| The Customizer's *Windows* and *Panorama* chapters | Yes | No: niri takes its options only from its config |
-| Desktop themes | Shell, wallpaper layer, widgets, lock screen, window borders and corners, screen effect | The same without the windows and the screen effect |
-| Keybinds manager | Yes | niri's own hotkey list |
-| Screen-share picker | The shell's, through Hyprland's portal | The GNOME portal's |
-| Night light | `hyprsunset` | `gammastep` |
-| Border colours from the wallpaper | `hypr/colors.lua` | `niri/colors.kdl` |
+| | Hyprland | niri | Umbriel |
+|---|---|---|---|
+| Workspaces (disc, edge line) | Any number, made by going to them | Those on the focused screen, with niri's empty last one | Those on the focused screen, with Umbriel's empty last one |
+| Hovering a workspace on the disc | Live window pictures | Its columns, with the apps' icons | Its columns, with still window pictures |
+| ALT + TAB | The panorama or the window grid | niri's overview | Umbriel's overview |
+| Switching workspaces through the panorama | Yes | No | Yes, as a shader of Umbriel's own switch |
+| The Customizer's *Windows* chapter | Yes | No: niri takes its options only from its config | Yes, but for opacity, the corners' shape and the shadows' fall-off |
+| Desktop themes | Shell, wallpaper layer, widgets, lock screen, window borders and corners, screen effect | The same without the windows and the screen effect | As on Hyprland |
+| Keybinds manager | Yes | niri's own hotkey list | Yes |
+| Screen-share picker | The shell's, through Hyprland's portal | The GNOME portal's | The shell's, through Umbriel's portal |
+| Night light | `hyprsunset` | `gammastep` | `gammastep` |
+| Border colours from the wallpaper | `hypr/colors.lua` | `niri/colors.kdl` | `umbriel/colors.toml` |
 
 ### Updating
 
@@ -107,7 +108,7 @@ cd ~/dotfiles/quickshell
 This:
 
 1. Fetches and fast-forwards your checkout to its upstream branch, listing the new commits
-2. Runs the **new** `install.sh` to catch up on whatever the update needs: new packages and fonts, missing state files from `defaults/`, the `setwall` link and matugen template, the IPC command list, and `hypr/quickshell.lua` or `niri/quickshell.kdl` when it changed (after asking, with your old copy backed up as `….bak-<timestamp>`)
+2. Runs the **new** `install.sh` to catch up on whatever the update needs: new packages and fonts, missing state files from `defaults/`, the `setwall` link and matugen template, the IPC command list, and `hypr/quickshell.lua`, `niri/quickshell.kdl` or `umbriel/quickshell.toml` when it changed (after asking, with your old copy backed up as `….bak-<timestamp>`)
 
 `--no-deps`, `--no-hypr`, `--extras` and `--yes` work as they do for installing, e.g. `./install.sh --update --no-deps` to skip `pacman`. Quickshell reloads its config by itself when files change; if anything looks off afterwards, restart it with `qs kill; qs -d`.
 
@@ -129,7 +130,7 @@ What you change in the shell is saved to files inside the config folder, which g
 | `dns.json` | Names given to your own DNS servers (the servers themselves are set on the connection, in NetworkManager) |
 | `edgecommands.json` | The IPC commands pinned to the edge line's commands tile |
 | `screenrecord.json` | Whether screen recordings take the system's sound |
-| `windowlook.json` | Hyprland window settings set in the Customizer |
+| `windowlook.json` | Window settings set in the Customizer |
 | `palette.json` | Colour scheme: light or dark, kind, contrast |
 | `colors/Colors.json` | Colour scheme (written by matugen via `setwall`) |
 | `calendar_notes.conf`, `notepad.conf`, `notes.conf`, `pet.json` | Calendar notes, notepad, notes drawer, bar pet |
@@ -141,8 +142,9 @@ The same goes for the files outside `quickshell/` that each install owns. They'r
 
 | File | Holds |
 |---|---|
-| `hypr/hyprland.lua`, `niri/config.kdl` | Your Hyprland and niri configs (the repo's copies are only starting points) |
-| `hypr/colors.lua`, `hypr/colors.conf`, `niri/colors.kdl`, `kitty/colors.conf`, `rofi/colors.rasi`, `cava/config` | Colours written by matugen on every wallpaper change |
+| `hypr/hyprland.lua`, `niri/config.kdl`, `umbriel/config.toml` | Your compositor's config (the repo's copies are only starting points) |
+| `hypr/xdph.conf`, `xdg-desktop-portal-umbriel/config.toml` | The screen-share portal's, which name the shell's [picker](#screen-sharing) |
+| `hypr/colors.lua`, `hypr/colors.conf`, `niri/colors.kdl`, `umbriel/colors.toml`, `kitty/colors.conf`, `rofi/colors.rasi`, `cava/config` | Colours written by matugen on every wallpaper change |
 
 #### If you've changed code
 
@@ -187,6 +189,11 @@ Your settings carry over: the files you'd changed, `hyprland.lua` and your colou
    spawn-sh-at-startup "wl-paste --watch cliphist store"
    spawn-sh-at-startup "exec ~/.config/quickshell/scripts/qs-nothp qs"
    ```
+   In Umbriel's `config.toml`:
+   ```toml
+   [general]
+   autostart = ["wl-paste --watch cliphist store", "exec ~/.config/quickshell/scripts/qs-nothp qs"]
+   ```
 2. Put a wallpaper in `~/Pictures/wallpapers` and run `setwall <file>` — it sets the wallpaper and generates the colour scheme with matugen.
 3. Panels are sized for monitor scale `1`; the installer warns if a monitor uses another scale.
 4. Change the GitHub widget's user later with `qs ipc call github setUser <name>` (an empty string disables it).
@@ -220,14 +227,14 @@ Turn pages at their lower corners, by the thumb-index tabs on the book's edges (
 | I. How Things Open | Which launcher (the wheel, the trie or the card catalogue); hover or click for the launcher (left edge), the notes drawer (bottom edge), GitHub/timer (right edge) and the bar widgets' panels (calendar, system, network, media, updates); how long a widget waits under the pointer; whether something opened on hover closes again once the pointer leaves it (a click inside keeps it), and after how long |
 | II. The Bar | What it shows and the edge it lies on; its form (pills, one strip, floating or framed), colours, transparency and outline; each widget's width and what text that doesn't fit does (the bar settings, formerly their own panel) |
 | III. The Workspace Disc | Always there, or hidden once you've stayed on one workspace a while and back as you switch or reach into its corner, opened out while switching if you like; its corner, look, size, peek, chambers and the cog's teeth |
-| IV. Windows | Hyprland's gaps, border, corner radius and shape, layout, opacity, dimming, blur, shadows and animations, set over the desktop theme's and your config's (an undo mark gives each back) |
+| IV. Windows | The compositor's gaps, border, corner radius and shape, layout, opacity, dimming, blur, shadows and animations, set over the desktop theme's and your config's (an undo mark gives each back) |
 | V. Theme & Colour | The desktop theme (take a book down from the shelf), its screen effect and whether the lock screen follows; the colour scheme matugen makes: light or dark, its kind (tonal spot, content, vibrant, fruit salad…, each shown as swatches from your wallpaper) and contrast |
 | VI. The Desktop | Desktop widgets and the visualizer, and whether a chosen wallpaper grows in |
 | VII. Notices | Do not disturb, how long a toast stays, the night light and its warmth |
 | VIII. The Companion | The bar pet: shown, kind, coat, name, how much it talks, where it roams, whether it sleeps at night |
 | IX. The Edge Line | Whether it's there, minimal mode, its border (or click along one on the plate), length, its glance on hover and how it folds up; its tabs: which panels go together in each (carried between them on the page), their names, glyphs and order, and the panels left out, with the popout drawn on the plate as it lays a tab out |
 
-Window settings are applied with `hyprctl eval` after the desktop theme's own overrides, so they survive theme changes and reloads (`windowlook.json`); the colour scheme is read by `scripts/wallpaper-apply` for every new wallpaper (`palette.json`).
+Window settings are applied (with `hyprctl eval`, or over Umbriel's socket) after the desktop theme's own overrides, so they survive theme changes and reloads (`windowlook.json`); the colour scheme is read by `scripts/wallpaper-apply` for every new wallpaper (`palette.json`).
 
 **IPC:** `qs ipc call customizer toggle`, `open <chapter>` (`opening`, `bar`, `disc`, `gaps`, `glass`, `theme`, `palette`, `desktop`, `notices`, `pet`, a chapter's number, `""` for where it was left), `close`; `qs ipc call windowLook set <option> <value>` (`general.gaps_in 8`, `decoration.blur.enabled false`…), `reset <option>`, `resetAll`, `get <option>`
 
@@ -302,7 +309,7 @@ From the top:
 - **Machine** (`Vitals.qml`) — CPU, memory, temperature and disk on the theme's meters, and the uptime.
 - **Power** (`PowerRow.qml`) — lock, sleep (locks first, then suspends once every screen is covered), log out, restart, shut down; the last three ask for a second click.
 
-**Do not disturb** (`services/Notification.qml`) holds back every toast but critical ones; the notifications still land in the list, and the setting is kept in `notifications.json`. **Night light** (`services/NightLight.qml`) runs `hyprsunset`, or `gammastep` on niri (install it with `sudo pacman -S hyprsunset` or `gammastep`); the choice and warmth are kept in `nightlight.json` and restored when the shell starts. **Airplane mode** (`services/Radios.qml`) blocks every radio with `rfkill`.
+**Do not disturb** (`services/Notification.qml`) holds back every toast but critical ones; the notifications still land in the list, and the setting is kept in `notifications.json`. **Night light** (`services/NightLight.qml`) runs `hyprsunset`, or `gammastep` on niri and Umbriel (install it with `sudo pacman -S hyprsunset` or `gammastep`); the choice and warmth are kept in `nightlight.json` and restored when the shell starts. **Airplane mode** (`services/Radios.qml`) blocks every radio with `rfkill`.
 
 **IPC:** `qs ipc call controlCenter changeVisible` · `qs ipc call notifications toggleDnd|setDnd <bool>|clear` · `qs ipc call nightLight toggle|setTemperature <kelvin>`
 
@@ -376,6 +383,8 @@ Your workspaces as cards on a strip that bends round you. A workspace switch dra
 - **Settings:** in the Customizer, chapter X (The Panorama), or `~/.config/quickshell/panorama.json`: `switching` (`panorama`, `hyprland` or `off`; an older `transitions` true/false still reads as `panorama`/`hyprland`), `gestures`, `view` (`panorama` or `grid`), `duration` (ms), `curve` (0–1), `depth` (0.15–0.7).
 - **Debugging:** start the shell with `QS_PANORAMA_DEBUG=1` to log each step (`PANO …`); `qs ipc call panorama state` shows each screen's state and pictures.
 
+- **On Umbriel** the strip is a shader of Umbriel's own switch (`shaders/umbriel_panorama.glsl.in`), which gives it both workspaces live, so nothing is pictured or routed. The swipe always carries it, the overview is Umbriel's, and of the settings `switching`, `duration`, `curve` and `depth` count.
+
 **IPC:** `qs ipc call panorama overview` (also `close`, `go <id>`, `turn <±n>`, `pick`, `switching panorama|hyprland|off`, `transitions on|off|toggle`, `view panorama|grid`, `state`)
 
 ### Network Panel
@@ -435,7 +444,7 @@ The volume and brightness OSD, at the bottom centre (above a bottom bar) on the 
 
 ### Keybinds Manager
 
-`modules/keybinds/KeybindsPanel.qml` + `services/Keybinds.qml` + `scripts/keybinds.py`
+`modules/keybinds/KeybindsPanel.qml` + `services/Keybinds.qml` + `scripts/keybinds.py`, `scripts/keybinds-umbriel.py`
 
 Every Hyprland bind in `~/.config/hypr/*.lua` (`hyprland.lua`, `quickshell.lua`, …), on a drawn keyboard and in a list, to add, change and delete. **SUPER + /** opens it.
 
@@ -446,6 +455,8 @@ Every Hyprland bind in `~/.config/hypr/*.lua` (`hyprland.lua`, `quickshell.lua`,
 - **Saving** rewrites only what changed on the line and keeps the rest as written (`mainMod ..`, variables such as `terminal`, alignment, other options). New binds go under the heading that suits them; that's adjustable. Before anything is written, the change goes through `luac -p` and a dry run of the config, and the running Hyprland builds the new action once to check it. The old file is kept in `~/.cache/quickshell/keybinds/` (the last 30 per file). Hyprland's own file watch reloads it; if Hyprland then reports a config error it didn't have before, the file is put back. **Undo** (in the toast, or Ctrl+Z) restores the previous version, but not over edits made since.
 
 Keys: `/` search, `N` new bind, `Enter` edit and `Delete` delete the selected bind, `Ctrl+Z` undo, `Esc` back out. Reading the config runs it in a sandbox (`scripts/keybinds-probe.lua`, with Lua 5.5 like Hyprland): a stand-in `hl` records the binds, and nothing the config does is carried out.
+
+**On Umbriel** the binds are the `[keybinds]` of `~/.config/umbriel/config.toml` and the files it includes. The editor offers Umbriel's own actions and options (repeat, on release, while locked, …). A bind's label is the comment at the end of its line. Umbriel gives a key to one bind only, the last it reads, and `config.toml` comes after the files it includes; a bind that would lose out to another file's isn't saved. A change has to pass `umbriel config validate` on a scratch copy before it's written; backups and undo are the same.
 
 **IPC:** `qs ipc call keybinds toggle` (also `open`, `close`)
 
@@ -485,7 +496,7 @@ The recording runs on its own, so a reload of the shell doesn't stop it; the she
 
 ### Screen sharing
 
-`scripts/share-picker` + `services/ScreenShare.qml` + `modules/sharepicker/`
+`scripts/share-picker` + `services/ScreenShare.qml` + `modules/sharepicker/` (Hyprland and Umbriel)
 
 When an app asks to share the screen, the desktop itself is the picker. It opens on a grab of the screen and pulls back: the screen shrinks to a picture of itself with its windows alive in their places, a scrolling layout's off-screen columns showing past its edges, and the workspaces line up on a shelf underneath. The bar and labels are on the desktop theme's frame, in its words.
 
@@ -508,9 +519,16 @@ screencopy {
 }
 ```
 
-The portal reads that when it starts, so after adding it run `systemctl --user restart xdg-desktop-portal-hyprland` (this ends any share in progress) or log in again. To try the picker without the portal, run `scripts/share-picker --preview`: it opens on the desktop as it is and prints what it would have answered.
+and on Umbriel in `~/.config/xdg-desktop-portal-umbriel/config.toml`:
 
-If the shell can't be reached, or reloads mid-pick, Hyprland's own picker takes over; `$XDG_RUNTIME_DIR/quickshell-share-picker.log` says what each request came to, and why it fell back. The portal stands still while a picker is open, shares already running included, so one left unanswered gives up after three minutes. The picker isn't told which app is asking, and an app with a remembered choice doesn't ask at all.
+```toml
+[screencast]
+chooser_cmd = "~/.config/quickshell/scripts/share-picker --umbriel"
+```
+
+The portal reads that when it starts, so after adding it run `systemctl --user restart xdg-desktop-portal-hyprland` (or `xdg-desktop-portal-umbriel`; this ends any share in progress) or log in again. To try the picker without the portal, run `scripts/share-picker --preview`: it opens on the desktop as it is and prints what it would have answered.
+
+If the shell can't be reached, or reloads mid-pick, the portal's own picker takes over; `$XDG_RUNTIME_DIR/quickshell-share-picker.log` says what each request came to, and why it fell back. The portal stands still while a picker is open, shares already running included, so one left unanswered gives up after three minutes. The picker isn't told which app is asking, and an app with a remembered choice doesn't ask at all.
 
 **IPC:** `qs ipc call sharePicker open <socket>` is how the script reaches the shell; there's nothing to bind
 
@@ -863,7 +881,7 @@ Settings include: color scheme, music visualizer toggle, pinned apps, dock visib
 
 ## IPC Reference
 
-All panels are controlled through Quickshell's `IpcHandler` system. Use `qs ipc call` from a terminal or bind commands in your Hyprland or niri config.
+All panels are controlled through Quickshell's `IpcHandler` system. Use `qs ipc call` from a terminal or bind commands in your compositor's config.
 
 | Target | Command | Notes |
 |---|---|---|
@@ -873,7 +891,7 @@ All panels are controlled through Quickshell's `IpcHandler` system. Use `qs ipc 
 | `mediaPanel` | `qs ipc call mediaPanel toggle` | Centered panel |
 | `controlCenter` | `qs ipc call controlCenter changeVisible` | Left slide-in |
 | `notifications` | `qs ipc call notifications toggleDnd` | Do not disturb (`setDnd <bool>`, `clear`) |
-| `nightLight` | `qs ipc call nightLight toggle` | Night light via hyprsunset, or gammastep on niri (`setTemperature <kelvin>`) |
+| `nightLight` | `qs ipc call nightLight toggle` | Night light via hyprsunset, or gammastep on niri and Umbriel (`setTemperature <kelvin>`) |
 | `networkPanel` | `qs ipc call networkPanel changeVisible [wifi\|bluetooth]` | Bottom-right panel |
 | `clipboardManager` | `qs ipc call clipboardManager changeVisible` | Clipboard, emoji and kaomoji, hung from the pointer (SUPER + V) |
 | `powerMenu` | `qs ipc call powerMenu toggle` | Power menu, staged by the desktop theme (SUPER + P) |
@@ -884,7 +902,7 @@ All panels are controlled through Quickshell's `IpcHandler` system. Use `qs ipc 
 | `visBottom` | `qs ipc call visBottom toggle` | Full-screen CAVA visualizer |
 | `keybinds` | `qs ipc call keybinds toggle` | Keybinds manager (SUPER + /); on niri, its list of hotkeys |
 | `customizer` | `qs ipc call customizer toggle` | The Customizer (SUPER + I); `open <chapter>` (`edgeline`, `edgeTabs`, …), `close` |
-| `windowLook` | `qs ipc call windowLook set <option> <value>` | Hyprland window settings, not on niri (`reset <option>`, `resetAll`, `get <option>`) |
+| `windowLook` | `qs ipc call windowLook set <option> <value>` | Window settings, not on niri (`reset <option>`, `resetAll`, `get <option>`) |
 | `barSettings` | `qs ipc call barSettings toggle` | The Customizer at the bar (SUPER + B) |
 | `screenshot` | `qs ipc call screenshot last` | The newest screenshot in the editor (`edit <file>` for any image) |
 | `screenRecord` | `qs ipc call screenRecord toggle` | Records the screen, with the system sound if it's on (`start`, `stop`, `sound <true\|false>`, `status`) |
@@ -910,6 +928,13 @@ The same in niri's `config.kdl`:
 binds {
     Mod+C { spawn "qs" "ipc" "call" "controlCenter" "changeVisible"; }
 }
+```
+
+And in Umbriel's `config.toml` (a bind there repeats while its key is held, unless told not to):
+
+```toml
+[keybinds]
+"Mod+C" = { action = "spawn qs ipc call controlCenter changeVisible", repeat = false }
 ```
 
 ### Edge hover triggers (no keybind needed)
@@ -953,7 +978,7 @@ Ollama  → chatLoader    (centered)
 | `aikira/Aikira.qml` | 97 | `~/.config/quickshell/scripts/aikira/aikira-stream.py` | Aikira stream script |
 | `scripts/screenshot`, `services/Screenshot.qml` | 16, 24 | `~/Pictures/screenshots` | Screenshot folder (or set `SCREENSHOT_DIR`) |
 | `scripts/screenrecord` | 24 | `~/Videos/recordings` | Recordings folder (or set `RECORDING_DIR`) |
-| `hypr/xdph.conf` | 7 | `$HOME/.config/quickshell/scripts/share-picker` | Where the portal finds the screen-share picker |
+| `hypr/xdph.conf`, `xdg-desktop-portal-umbriel/config.toml` | 6, 4 | `~/.config/quickshell/scripts/share-picker` | Where the portal finds the screen-share picker |
 
 ---
 

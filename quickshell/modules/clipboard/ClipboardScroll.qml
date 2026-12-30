@@ -155,13 +155,14 @@ Item {
     // done with, as after a copy; over nothing, it comes back. Whether it was
     // taken doesn't reach here (Qt's always told "ignored", by Hyprland, and
     // says so on niri whatever it's told), so it's whether the pointer is over
-    // a window, or on niri, which won't say where that is, if there's one up.
+    // a window, or on niri and Umbriel, which won't say where that is, if
+    // there's one up.
     function letGo(action) {
         if (action !== Qt.IgnoreAction)
             root.vanish();
         else if (Services.Compositor.isHyprland)
             landing.running = true;
-        else if (Services.Niri.windowsShownOn(Screen.name).length > 0)
+        else if (Services.Compositor.backend.windowsShownOn(Screen.name).length > 0)
             root.vanish();
         else
             root.dragging = false;

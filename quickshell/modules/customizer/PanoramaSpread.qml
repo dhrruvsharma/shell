@@ -3,13 +3,18 @@ import QtQuick
 import qs.services as Services
 
 // Chapter X, § 1: the panorama (services/Panorama). How a switch looks (the
-// strip swinging round, Hyprland's own slide, or nothing at all), whether
-// the swipe carries the strip, its pace, its bend and its depth, what's
-// behind the cards, and which overview Alt + Tab brings.
+// strip swinging round, the compositor's own slide, or nothing at all),
+// whether the swipe carries the strip, its pace, its bend and its depth,
+// what's behind the cards, and which overview Alt + Tab brings. Where the
+// compositor draws the strip itself (Umbriel), the swipe always does and the
+// overview is its own.
 Spread {
     id: spread
 
     readonly property var pano: Services.Panorama
+    readonly property string wm: Services.Compositor.name
+    // The shell covers the switches, and has the overview.
+    readonly property bool ours: Services.Compositor.canRouteSwitches
 
     leftContent: Plate {
         chapter: 10
@@ -21,7 +26,8 @@ Spread {
                 return spread.pano.view === "panorama" ? "The overview: held drawn back, a card lit. Click the figure to see a switch." : "The overview is the grid of windows; this is how the panorama would hold it.";
             if (spread.pano.switching === "panorama")
                 return "Half way through a switch, at the bend and depth set opposite. Click it to see one at the pace set.";
-            return spread.pano.switching === "off" ? "Switches cut straight across; the strip only shows in the overview." : "Switches slide as Hyprland does; the strip only shows in the overview.";
+            return (spread.pano.switching === "off" ? "Switches cut straight across; " : "Switches slide as " + spread.wm + " does; ")
+                + (spread.ours ? "the strip only shows in the overview." : "click the figure to see the strip.");
         }
 
         PanoramaFigure {
@@ -42,20 +48,22 @@ Spread {
             key: "switching"
             label: "As you switch"
             note: spread.pano.switching === "panorama"
-                ? "Workspace keys, the scroll binds, the disc and the swipe swing the strip round. Hyprland's own slide is off meanwhile."
+                ? (spread.ours ? "Workspace keys, the scroll binds, the disc and the swipe swing the strip round. Hyprland's own slide is off meanwhile."
+                    : "Every switch swings the strip round, and the swipe carries it under your fingers.")
                 : spread.pano.switching === "off"
                     ? "No animation at all: switches cut straight across. Alt + Tab still has the overview."
-                    : "Hyprland's own workspace animation, as hyprland.lua sets it."
+                    : spread.wm + "'s own workspace animation, as its config sets it."
             stacked: true
 
             InkChoice {
-                options: [{ id: "panorama", label: "The panorama" }, { id: "hyprland", label: "Hyprland's slide" }, { id: "off", label: "None" }]
+                options: [{ id: "panorama", label: "The panorama" }, { id: "hyprland", label: spread.wm + "'s slide" }, { id: "off", label: "None" }]
                 current: spread.pano.switching
                 onChosen: id => spread.pano.set("switching", id)
             }
         }
 
         Entry {
+            visible: spread.ours
             width: parent.width
             key: "gestures"
             label: "Follow your fingers"
@@ -120,6 +128,7 @@ Spread {
         }
 
         Entry {
+            visible: spread.ours
             width: parent.width
             key: "view"
             label: "The overview (Alt + Tab)"

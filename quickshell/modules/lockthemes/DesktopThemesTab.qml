@@ -780,7 +780,7 @@ Item {
             StyledText {
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: "Nothing animates while you're idle: the desktop layer is still once it has switched on, and widgets redraw only their own small patch when they change." + (!Services.Compositor.canSetOptions ? " Your windows stay as " + Services.Compositor.name + "'s config has them." : " The screen effect adds one light pass to frames Hyprland draws anyway. Switching themes or turning them off reloads your Hyprland config exactly as written.")
+                text: "Nothing animates while you're idle: the desktop layer is still once it has switched on, and widgets redraw only their own small patch when they change." + (!Services.Compositor.canSetOptions ? " Your windows stay as " + Services.Compositor.name + "'s config has them." : " The screen effect adds one light pass to frames " + Services.Compositor.name + " draws anyway. " + (Services.Compositor.isUmbriel ? "Turning themes off gives your windows back to your Umbriel config." : "Switching themes or turning them off reloads your Hyprland config exactly as written."))
                 font.pixelSize: 12
                 lineHeight: 1.2
                 color: Colors.on_surface_variant
@@ -790,7 +790,7 @@ Item {
                 width: parent.width
                 visible: desk.dt.lastError.length > 0
                 wrapMode: Text.WordWrap
-                text: "Hyprland: " + desk.dt.lastError
+                text: Services.Compositor.name + ": " + desk.dt.lastError
                 font.pixelSize: 12
                 color: Colors.error
             }

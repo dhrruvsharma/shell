@@ -1,0 +1,136 @@
+# Umbriel, set up for the Quickshell config next door. Only a starting point:
+# this file is yours once it's installed.
+# Reference: /usr/share/umbriel/config.toml, `umbriel config schema`
+# Check it with `umbriel config validate`; saving it is enough to apply it.
+
+# The shell's keys, and the wallpaper's colours. What this file says itself
+# wins over the same key there.
+[include]
+files = ["quickshell.toml"]
+
+[general]
+mod_key = "Super"
+show_cheatsheet = false
+autostart = [
+    "wl-paste --watch cliphist store",
+    "exec ~/.config/quickshell/scripts/qs-nothp qs",
+]
+
+[input.keyboard]
+layout = "us"
+numlock_toggle = true
+
+[input.touchpad]
+tap = true
+
+[input.focus]
+follows_mouse = "sloppy"
+follows_mouse_max_scroll = 0.0
+
+# Panels are sized for scale 1. `umbriel outputs` lists yours:
+# [output.eDP-1]
+# scale = 1.0
+
+[layout]
+mode = "scrolling"
+gap = 16
+extent_presets = [0.33333, 0.5, 0.66667]
+
+[layout.scrolling]
+default_extent_fraction = 0.5
+
+[appearance]
+border_width = 2
+corner_radius = 16
+
+[[window_rule]]
+match.app_id = "firefox$"
+match.title = "^Picture-in-Picture$"
+default_floating = true
+
+[keybinds]
+# General
+"Mod+Shift+Slash" = { action = "cheatsheet-toggle", repeat = false }
+"Mod+Q" = { action = "spawn kitty", repeat = false }
+"Mod+E" = { action = "spawn dolphin", repeat = false }
+
+# Windows
+"Mod+C" = { action = "window-close", repeat = false }
+"Mod+Shift+V" = { action = "window-toggle-floating", repeat = false }
+"Mod+Ctrl+V" = { action = "window-focus-switch-floating", repeat = false }
+"Mod+F" = { action = "window-toggle-fullscreen", repeat = false }
+"Mod+Ctrl+F" = { action = "window-toggle-maximize", repeat = false }
+"Mod+L" = { action = "workspace-set-layout toggle scrolling dwindle", repeat = false }
+"Mod+O" = { action = "overview-toggle", repeat = false }
+"Mod+S" = "scratchpad-toggle"
+"Mod+Shift+S" = { action = "window-toggle-scratchpad", repeat = false }
+
+# Moving between windows
+"Mod+Left" = "window-focus-left"
+"Mod+Right" = "window-focus-right"
+"Mod+Up" = "window-focus-up"
+"Mod+Down" = "window-focus-down"
+
+# Moving windows
+"Mod+Ctrl+Left" = "column-move-left"
+"Mod+Ctrl+Right" = "column-move-right"
+"Mod+Ctrl+Up" = "window-move-up"
+"Mod+Ctrl+Down" = "window-move-down"
+
+# Columns: along the row, and in and out of one
+"Mod+Comma" = "column-move-left"
+"Mod+Period" = "window-focus-right"
+"Mod+BracketLeft" = "window-consume-or-expel-left"
+"Mod+BracketRight" = "window-consume-or-expel-right"
+
+# Sizes
+"Mod+Minus" = "window-modify-primary-extent -0.1"  # Narrower
+"Mod+Equal" = "window-modify-primary-extent +0.1"  # Wider
+"Mod+Shift+F" = "window-modify-primary-extent -0.25"  # Narrower by a quarter
+"Mod+Shift+R" = "window-cycle-primary-extent"  # Next width
+
+# Workspaces
+"Mod+1" = "workspace-switch --index 1"
+"Mod+2" = "workspace-switch --index 2"
+"Mod+3" = "workspace-switch --index 3"
+"Mod+4" = "workspace-switch --index 4"
+"Mod+5" = "workspace-switch --index 5"
+"Mod+6" = "workspace-switch --index 6"
+"Mod+7" = "workspace-switch --index 7"
+"Mod+8" = "workspace-switch --index 8"
+"Mod+9" = "workspace-switch --index 9"
+"Mod+0" = "workspace-switch --index 10"
+"Mod+Shift+1" = "window-move-to-workspace --index 1"
+"Mod+Shift+2" = "window-move-to-workspace --index 2"
+"Mod+Shift+3" = "window-move-to-workspace --index 3"
+"Mod+Shift+4" = "window-move-to-workspace --index 4"
+"Mod+Shift+5" = "window-move-to-workspace --index 5"
+"Mod+Shift+6" = "window-move-to-workspace --index 6"
+"Mod+Shift+7" = "window-move-to-workspace --index 7"
+"Mod+Shift+8" = "window-move-to-workspace --index 8"
+"Mod+Shift+9" = "window-move-to-workspace --index 9"
+"Mod+Shift+0" = "window-move-to-workspace --index 10"
+"Mod+WheelDown" = { action = "workspace-next", cooldown_ms = 150 }
+"Mod+WheelUp" = { action = "workspace-previous", cooldown_ms = 150 }
+
+# Screenshots
+"Print" = { action = "spawn ~/.config/quickshell/scripts/screenshot save output", repeat = false }
+"Shift+Print" = { action = "spawn ~/.config/quickshell/scripts/screenshot save area", repeat = false }
+"Ctrl+Print" = { action = "spawn ~/.config/quickshell/scripts/screenshot copy area", repeat = false }
+"Alt+Print" = { action = "spawn ~/.config/quickshell/scripts/screenshot save active", repeat = false }
+
+# Volume, brightness and media
+"XF86AudioRaiseVolume" = { action = "spawn wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+", allow_when_locked = true }
+"XF86AudioLowerVolume" = { action = "spawn wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-", allow_when_locked = true }
+"XF86AudioMute" = { action = "spawn wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle", allow_when_locked = true, repeat = false }
+"XF86MonBrightnessUp" = { action = "spawn brightnessctl set +5%", allow_when_locked = true }
+"XF86MonBrightnessDown" = { action = "spawn brightnessctl set 5%-", allow_when_locked = true }
+"XF86AudioNext" = { action = "spawn playerctl next", allow_when_locked = true, repeat = false }
+"XF86AudioPrev" = { action = "spawn playerctl previous", allow_when_locked = true, repeat = false }
+"XF86AudioPlay" = { action = "spawn playerctl play-pause", allow_when_locked = true, repeat = false }
+"XF86AudioPause" = { action = "spawn playerctl play-pause", allow_when_locked = true, repeat = false }
+
+# Session
+"Mod+Escape" = { action = "shortcuts-inhibit-toggle", allow_when_inhibited = true, repeat = false }  # Give an app every key, or take them back
+"Mod+M" = { action = "session-quit", repeat = false }
+"Ctrl+Alt+Delete" = { action = "session-quit", repeat = false }

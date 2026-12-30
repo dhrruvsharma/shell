@@ -1,0 +1,46 @@
+# Quickshell integration for Umbriel, brought into config.toml by
+#     [include]
+#     files = ["quickshell.toml"]
+# Umbriel applies config.toml after its includes, so whatever config.toml says
+# itself wins over the same key here.
+# The same keys as Hyprland's, in ../hypr/quickshell.lua.
+# ~/.config/quickshell/scripts/gen-ipc-commands.py reads the binds here to
+# label the notes drawer's "IPC Toggle" entries with their keys.
+#
+# Panels are sized for scale 1: set `scale = 1.0` for your output.
+
+# The wallpaper's colours (matugen writes them with every new one).
+[include.optional]
+files = ["colors.toml"]
+
+[keybinds]
+"Mod+R" = { action = "spawn qs ipc call launcherWindow toggle", repeat = false }
+"Mod+A" = { action = "spawn qs ipc call avatarPicker toggle", repeat = false }
+"Mod+P" = { action = "spawn qs ipc call powerMenu toggle", repeat = false }
+"Mod+N" = { action = "spawn qs ipc call notepad toggle", repeat = false }
+"Mod+W" = { action = "spawn qs ipc call wallpaper toggle", repeat = false }
+"Mod+V" = { action = "spawn qs ipc call clipboardManager changeVisible", repeat = false }
+"Mod+T" = { action = "spawn qs ipc call cavaWidget edit", repeat = false }
+"Mod+Space" = { action = "spawn qs ipc call pet toggle", repeat = false }
+"Mod+I" = { action = "spawn qs ipc call customizer toggle", repeat = false }
+"Mod+Grave" = { action = "spawn qs ipc call edgeLine toggle", repeat = false }
+"Mod+Shift+Grave" = { action = "spawn qs ipc call edgeLine minimal", repeat = false }
+"Alt+Tab" = { action = "overview-toggle", repeat = false }
+"Alt+Shift+N" = { action = "spawn qs ipc call networkPanel changeVisible wifi", repeat = false }
+"Alt+Shift+C" = { action = "spawn qs ipc call controlCenter changeVisible", repeat = false }
+"Alt+H" = { action = "spawn quickshell -p ~/.config/quickshell/Lock.qml", repeat = false }
+"Alt+Shift+H" = { action = "spawn qs ipc call lockscreen toggle", repeat = false }
+"Alt+Shift+W" = { action = "spawn qs ipc call widgets toggle", repeat = false }
+"Mod+Tab" = "window-focus-next"
+"Mod+Shift+Tab" = "window-focus-previous"
+
+# The focused window's border runs from the wallpaper's first colour to its
+# third, as on Hyprland and niri. A desktop theme brings its own instead.
+[effects]
+border = "wallpaper-gradient"
+
+[effects.preset.wallpaper-gradient]
+kind = "border"
+shader = "border.glsl"
+palette = true
+animated = false

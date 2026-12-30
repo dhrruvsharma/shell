@@ -8,9 +8,9 @@ import Quickshell.Io
 // its colour transform (applied on scanout, so it costs no rendering and
 // sits under the desktop theme's screen effect): on, it sets hyprsunset's
 // temperature, starting the daemon when it isn't running; off, it puts the
-// screen back and stops the daemon. niri hasn't that transform: there
-// gammastep holds the screen's gamma at the temperature for as long as it
-// runs, and is run again for another one. The choice and the temperature
+// screen back and stops the daemon. niri and Umbriel haven't that transform:
+// there gammastep holds the screen's gamma at the temperature for as long as
+// it runs, and is run again for another one. The choice and the temperature
 // live in nightlight.json and are put back when the shell starts.
 //
 // Needs that `tool` (`sudo pacman -S hyprsunset`, or gammastep); `available`
@@ -23,7 +23,7 @@ Singleton {
     readonly property int temperature: adapter.temperature
     readonly property int coolest: 6500
     readonly property int warmest: 2500
-    readonly property string tool: Compositor.isNiri ? "gammastep" : "hyprsunset"
+    readonly property string tool: Compositor.isHyprland ? "hyprsunset" : "gammastep"
     property bool available: false
 
     function setEnabled(on: bool): void {
@@ -79,7 +79,7 @@ Singleton {
     function _apply(): void {
         if (!available)
             return;
-        if (Compositor.isNiri) {
+        if (!Compositor.isHyprland) {
             gammaDelay.restart();
             return;
         }

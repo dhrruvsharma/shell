@@ -156,7 +156,8 @@ end
 local Nothing
 Nothing = setmetatable({}, {
     __call = function() return Nothing end,
-    __index = function() return Nothing end,
+    -- (no numbered entries: ipairs() over it has to end)
+    __index = function(_, k) return type(k) ~= "number" and Nothing or nil end,
     __concat = function(a, b) return (a == Nothing and "" or tostring(a)) .. (b == Nothing and "" or tostring(b)) end,
     __tostring = function() return "" end,
     __len = function() return 0 end,

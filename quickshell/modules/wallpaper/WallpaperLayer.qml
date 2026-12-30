@@ -116,11 +116,15 @@ Scope {
 
             screen: modelData
             // Over linux-wallpaperengine, which is on the Background layer. On
-            // Hyprland a layer rule orders the two; niri stacks a layer's
-            // surfaces as they came, and it comes later, so there this goes
-            // up a layer while it runs. (The widgets, made after this, stay
-            // over it on the Bottom layer too.)
-            WlrLayershell.layer: Services.Compositor.isNiri && Services.WallpaperEngine.engineDir !== "" ? WlrLayer.Bottom : WlrLayer.Background
+            // Hyprland a layer rule orders the two; niri and Umbriel stack a
+            // layer's surfaces as they came, and it comes later, so there this
+            // goes up a layer while it runs. (The widgets, made after this,
+            // stay over it on the Bottom layer too.) Also until it's known
+            // whether it does: down for a moment as the shell reloads, this
+            // would be hidden by it, and niri has nothing hidden drawn again,
+            // which is when a new layer takes effect.
+            WlrLayershell.layer: !Services.Compositor.isHyprland && (Services.WallpaperEngine.engineDir !== "" || !Services.WallpaperEngine.engineKnown)
+                ? WlrLayer.Bottom : WlrLayer.Background
             WlrLayershell.namespace: "quickshell:wallpaper"
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             exclusionMode: ExclusionMode.Ignore

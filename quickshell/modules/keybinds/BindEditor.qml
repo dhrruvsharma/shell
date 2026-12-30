@@ -13,8 +13,9 @@ import qs.services as Services
 // aside meanwhile, see services/Keybinds.qml), picked on the keyboard above,
 // or built from the modifier toggles; anything already on it is named, and
 // can be replaced. The action is chosen by kind: a command, one of the
-// shell's panels, a window or workspace move, or Lua for anything else.
-// The line that will be written shows underneath.
+// shell's panels, a window or workspace move, or Lua for anything else (on
+// Umbriel one of its actions). The line that will be written shows
+// underneath.
 Card {
     id: editor
 
@@ -77,7 +78,7 @@ Card {
             description = "";
             flags = {};
         }
-        tab = KeyData.preset(preset)?.tab ?? "lua";
+        tab = KeyData.preset(preset)?.tab ?? KeyData.written;
         _preset = preset;
         _param = param;
         _flags = Object.assign({}, flags);
@@ -88,6 +89,8 @@ Card {
     readonly property string dispatcherExpr: KeyData.dispatcher(preset, param)
     readonly property var conflicts: key ? Services.Keybinds.bindsAt(mods, key).filter(b => !bind || b.id !== bind.id) : []
     readonly property bool canReplace: conflicts.some(c => c.editable)
+    // Umbriel has one bind for a key, so a new one takes the place of it.
+    readonly property bool replaces: replace || KeyData.umbriel
     readonly property bool comboEdited: !bind || KeyData.layerKey(mods) !== KeyData.layerKey(bind.mods)
         || Services.Keybinds.norm(key) !== Services.Keybinds.norm(bind.key)
     readonly property bool actionEdited: !bind || preset !== _preset || param !== _param
@@ -105,6 +108,7 @@ Card {
         Services.Keybinds.stopRecording();
         key = name;
         error = "";
+        suggestWhere();
     }
 
     function setFlag(id, on) {
@@ -124,7 +128,7 @@ Card {
             const was = KeyData.preset(preset)?.param ?? "";
             const now = next.param ?? "";
             const commandish = k => k === "command" || k === "ipc";
-            if (id === "lua")
+            if (id === KeyData.written)
                 param = dispatcherExpr || (bind?.rawArgs?.dsp ?? "");
             else if (!(commandish(now) && commandish(was)) && !(now === "workspace" && was === "workspace"))
                 param = now === "workspace" ? "1" : now === "direction" ? "left" : id === "special" ? "magic" : "";
@@ -140,7 +144,7 @@ Card {
             tab = id;
             return;
         }
-        const first = { run: "exec", shell: "ipc", workspace: "focusws", lua: "lua" }[id];
+        const first = { run: "exec", shell: "ipc", workspace: "focusws", [KeyData.written]: KeyData.written }[id];
         if (first) {
             choose(first);
         } else {
@@ -151,22 +155,31 @@ Card {
 
     // Where a new bind goes: the shell's file for a shell panel, and the
     // heading whose binds share its modifiers (ALT + … under the ALT apps).
+    // On Umbriel, the one whose binds do the same kind of thing, or where the
+    // bind stood whose key it takes.
     function suggestWhere() {
         if (bind || whereTouched)
             return;
+        const old = KeyData.umbriel ? conflicts.find(c => c.editable) : null;
+        if (old) {
+            file = old.file;
+            section = old.section;
+            return;
+        }
         const files = Services.Keybinds.files;
-        const shellFile = files.find(f => f.name === "quickshell.lua");
-        const target = preset === "ipc" && shellFile ? shellFile : files.find(f => f.name === "hyprland.lua") ?? files[0];
+        const shellFile = files.find(f => /^quickshell\.(lua|toml)$/.test(f.name));
+        const target = preset === "ipc" && shellFile ? shellFile : files.find(f => /^(hyprland\.lua|config\.toml)$/.test(f.name)) ?? files[0];
         if (!target) {
             file = "";
             section = "";
             return;
         }
         const layer = KeyData.layerKey(mods);
+        const alike = b => KeyData.umbriel ? KeyData.presetFor(b.preset, b.param) === preset : KeyData.layerKey(b.mods) === layer;
         let best = null;
         let most = 0;
         for (const s of target.sections) {
-            const n = Services.Keybinds.binds.filter(b => b.file === target.name && b.section === s.title && KeyData.layerKey(b.mods) === layer).length;
+            const n = Services.Keybinds.binds.filter(b => b.file === target.name && b.section === s.title && alike(b)).length;
             if (n > most) {
                 best = s;
                 most = n;
@@ -198,7 +211,7 @@ Card {
             return;
         }
         const ops = [];
-        if (replace)
+        if (replaces)
             for (const c of conflicts)
                 if (c.editable)
                     ops.push({ op: "delete", file: c.file, line: c.line, raw: c.raw });
@@ -232,6 +245,26 @@ Card {
 
     // The line that will be written (keybinds.py has the last word).
     readonly property string preview: {
+        if (KeyData.umbriel) {
+            const chord = bind && !comboEdited ? bind.rawArgs?.keys ?? "" : "\"" + Services.Keybinds.umbrielChord(KeyData.sortMods(mods), key || "…") + "\"";
+            const options = [];
+            if (bind && !flagsEdited) {
+                if (bind.rawArgs?.opts)
+                    options.push(bind.rawArgs.opts);
+            } else {
+                // (a button or a wheel doesn't repeat, nor does letting go)
+                if (!flags.repeating && !flags.release && !key.startsWith("mouse"))
+                    options.push("repeat = false");
+                if (flags.locked)
+                    options.push("allow_when_locked = true");
+                if (flags.dont_inhibit)
+                    options.push("allow_when_inhibited = true");
+                for (const k of ["cooldown_ms", "submap"])
+                    if (bind?.opts?.[k] !== undefined)
+                        options.push(k + " = " + JSON.stringify(bind.opts[k]));
+            }
+            return KeyData.umbrielLine(chord, bind && !actionEdited ? bind.rawArgs?.dsp ?? "" : dispatcherExpr || "…", !!flags.release, options, description);
+        }
         const info = Services.Keybinds.fileInfo(bind ? bind.file : file);
         const mainVar = info?.mainMod ?? null;
         const sorted = KeyData.sortMods(mods);
@@ -299,6 +332,11 @@ Card {
             event.accepted = true;
             if (!editor.recording)
                 return;
+            // (On Hyprland it never gets here, see services/Keybinds.)
+            if (event.key === Qt.Key_Escape && !editor.heldMods.length) {
+                Services.Keybinds.stopRecording();
+                return;
+            }
             if (KeyData.isModifier(event)) {
                 const m = KeyData.modOfKey(event);
                 if (m && !editor.heldMods.includes(m))
@@ -533,7 +571,8 @@ Card {
                             if (!c)
                                 return "";
                             const what = c.liveOnly ? "something outside your files" : "“" + (c.category === "app" && editor.appName ? editor.appName(c.app) || c.title : c.title) + "”" + (c.generated ? " (a loop)" : "");
-                            return "Already " + what + (editor.conflicts.length > 1 ? " and " + (editor.conflicts.length - 1) + " more" : "") + "; both would go off";
+                            return "Already " + what + (editor.conflicts.length > 1 ? " and " + (editor.conflicts.length - 1) + " more" : "")
+                                + (KeyData.umbriel ? "; this takes its place" : "; both would go off");
                         }
                         font.pixelSize: 12
                         color: Colors.error
@@ -541,7 +580,7 @@ Card {
                     }
 
                     Chip {
-                        visible: editor.canReplace
+                        visible: editor.canReplace && !KeyData.umbriel
                         implicitHeight: 24
                         pad: 10
                         icon: editor.replace ? "check" : ""
@@ -735,7 +774,7 @@ Card {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            visible: editor.preset === "focusdir"
+                            visible: editor.preset === "focusdir" || editor.preset === "movedir"
                             spacing: 6
 
                             StyledText {
@@ -762,7 +801,8 @@ Card {
                             visible: editor.preset === "layout"
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: 12
-                            placeholderText: "Layout message, e.g. togglesplit or colresize +0.1"
+                            placeholderText: KeyData.umbriel ? "scrolling, dwindle, master, stacking, or toggle and two of them"
+                                : "Layout message, e.g. togglesplit or colresize +0.1"
                             text: editor.preset === "layout" ? editor.param : ""
                             onTextEdited: editor.param = text
                             Keys.onReturnPressed: editor.commit()
@@ -801,21 +841,22 @@ Card {
                             spacing: 6
 
                             Repeater {
-                                model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "e-1", "e+1", "special:magic"]
+                                model: KeyData.workspaces
 
                                 delegate: Chip {
-                                    required property string modelData
+                                    required property var modelData
                                     pad: 10
-                                    label: modelData === "e-1" ? "Previous" : modelData === "e+1" ? "Next" : modelData === "special:magic" ? "Scratchpad" : modelData
-                                    on: editor.param === modelData
-                                    onClicked: editor.param = modelData
+                                    label: modelData[0]
+                                    on: editor.param === modelData[1]
+                                    onClicked: editor.param = modelData[1]
                                 }
                             }
                         }
 
                         Field {
                             Layout.fillWidth: true
-                            placeholderText: editor.preset === "special" ? "Scratchpad name" : "Or any workspace: 11, name:web, previous, empty…"
+                            placeholderText: editor.preset === "special" ? "Scratchpad name"
+                                : KeyData.umbriel ? "Or any workspace: 11, or its name" : "Or any workspace: 11, name:web, previous, empty…"
                             text: editor.param
                             onTextEdited: editor.param = text
                             Keys.onReturnPressed: editor.commit()
@@ -862,6 +903,79 @@ Card {
                             font.pixelSize: 11
                             color: Colors.on_surface_variant
                             wrapMode: Text.WordWrap
+                        }
+                    }
+
+                    // Action: any of Umbriel's
+                    ColumnLayout {
+                        anchors.fill: parent
+                        visible: editor.tab === "action"
+                        spacing: 6
+
+                        Field {
+                            Layout.fillWidth: true
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: 12
+                            placeholderText: "Search Umbriel's actions, or write one"
+                            text: editor.preset === "action" ? editor.param : ""
+                            onTextEdited: editor.param = text
+                            Keys.onReturnPressed: editor.commit()
+                        }
+
+                        ListView {
+                            id: actionList
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            spacing: 2
+                            boundsBehavior: Flickable.StopAtBounds
+                            // Those with every word, or the one that's being
+                            // given its arguments.
+                            model: {
+                                const words = (editor.preset === "action" ? editor.param : "").trim().toLowerCase().split(/\s+/);
+                                const all = Services.Keybinds.actions;
+                                return all.some(a => a.name === words[0]) ? all.filter(a => a.name.startsWith(words[0]))
+                                    : all.filter(a => words.every(w => (a.name + " " + a.group + " " + a.text).toLowerCase().includes(w)));
+                            }
+                            ScrollBar.vertical: StyledScrollBar {
+                                thickness: 4
+                                handleColor: Colors.outline_variant
+                            }
+
+                            delegate: ClickableRect {
+                                id: actionRow
+                                required property var modelData
+                                readonly property bool on: editor.param.split(" ")[0] === modelData.name
+                                width: actionList.width - 8
+                                height: 40
+                                radius: Services.DesktopTheme.rad(10)
+                                cursorShape: Qt.PointingHandCursor
+                                color: on ? Colors.withAlpha(Services.DesktopTheme.accent, 0.16) : hovered ? Colors.surface_container_high : "transparent"
+                                onClicked: if (!on) editor.param = modelData.name + (/^[<-]/.test(modelData.args) ? " " : "")
+
+                                Column {
+                                    x: 10
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 20
+
+                                    StyledText {
+                                        width: parent.width
+                                        text: actionRow.modelData.text
+                                        font.pixelSize: 12
+                                        font.weight: actionRow.on ? Font.DemiBold : Font.Medium
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Text {
+                                        width: parent.width
+                                        text: actionRow.modelData.name + " " + actionRow.modelData.args
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 10
+                                        color: Colors.on_surface_variant
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
                         }
                     }
                 }

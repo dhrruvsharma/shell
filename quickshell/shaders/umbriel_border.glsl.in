@@ -1,0 +1,36 @@
+// The focused window's border and glow for a desktop theme, drawn by Umbriel
+// round the window (its `effects.border`), which has one flat colour for the
+// border and one shadow for every window by itself. services/DesktopTheme.qml
+// fills in the @PLACEHOLDERS@ and writes the result to
+// ~/.cache/quickshell/umbriel-border.glsl; the look is Hyprland's: a gradient
+// across the window, and a shadow that falls off as a power of the distance.
+//
+// Deliberately static: it never reads `umbriel_time`, so nothing is redrawn
+// for it.
+const vec3 from = vec3(@FROM@);
+const vec3 to = vec3(@TO@);
+const float angle = radians(@ANGLE@);
+const vec4 glow = vec4(@GLOW@);
+const float range = @RANGE@;
+const float power = @POWER@;
+const vec2 offset = vec2(@OFFSET@);
+const float padding = @PADDING@;
+
+vec4 border(vec2 uv) {
+  // Umbriel's ring, for its shape.
+  float ring = umbriel_sample(uv).a;
+
+  // Along the gradient, 0 at one corner (or side) of the window and 1 at
+  // the one across.
+  vec2 at = clamp((uv - umbriel_border_hole.xy) / umbriel_border_hole.zw, 0.0, 1.0) - 0.5;
+  vec2 way = vec2(cos(angle), sin(angle));
+  float t = clamp(dot(at, way) / (abs(way.x) + abs(way.y)) + 0.5, 0.0, 1.0);
+  // Mixed as light.
+  vec3 color = sqrt(mix(from * from, to * to, t));
+
+  // From the ring's outer edge.
+  float width = umbriel_border_hole.x * umbriel_size.x - padding;
+  float d = umbriel_border_distance(uv - offset / umbriel_size) - width;
+  float a = glow.a * pow(clamp(1.0 - max(d, 0.0) / range, 0.0, 1.0), power);
+  return vec4(color, 1.0) * ring + vec4(glow.rgb, 1.0) * a * (1.0 - ring);
+}

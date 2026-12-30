@@ -97,7 +97,7 @@ hl.bind(mainMod .. " + I",         hl.dsp.exec_cmd("qs ipc call customizer toggl
 hl.bind(mainMod .. " + grave",     hl.dsp.exec_cmd("qs ipc call edgeLine toggle"))
 hl.bind(mainMod .. " + SHIFT + grave", hl.dsp.exec_cmd("qs ipc call edgeLine minimal"))
 hl.bind("ALT + TAB",               hl.dsp.exec_cmd("qs ipc call expose toggle"))
-hl.bind("ALT + SHIFT + N",         hl.dsp.exec_cmd("qs ipc call networkPanel changeVisible"))
+hl.bind("ALT + SHIFT + N",         hl.dsp.exec_cmd("qs ipc call networkPanel changeVisible wifi"))
 hl.bind("ALT + SHIFT + C",         hl.dsp.exec_cmd("qs ipc call controlCenter changeVisible"))
 hl.bind("ALT + H",                 hl.dsp.exec_cmd("quickshell -p ~/.config/quickshell/Lock.qml"))
 hl.bind("ALT + SHIFT + H",         hl.dsp.exec_cmd("qs ipc call lockscreen toggle"))

@@ -11,6 +11,8 @@ Item {
     id: bar
 
     property string heading
+    property string hint
+    property bool canRemember: true
     property bool remember: false
 
     signal rememberToggled
@@ -63,7 +65,7 @@ Item {
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: "Click a window or the desktop, or drag out a region"
+            text: bar.hint
             font.family: ControlStyle.body
             font.pixelSize: 14
             color: Colors.withAlpha(ControlStyle.ink, 0.7)
@@ -80,6 +82,7 @@ Item {
         MouseArea {
             id: rememberButton
 
+            visible: bar.canRemember
             anchors.verticalCenter: parent.verticalCenter
             width: rememberRow.implicitWidth + 20
             height: 36

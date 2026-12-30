@@ -1,0 +1,4 @@
+# Umbriel's screen sharing asks the shell what to share: the desktop is the
+# picker. (Without the shell running, the script opens Umbriel's own.)
+[screencast]
+chooser_cmd = "~/.config/quickshell/scripts/share-picker --umbriel"

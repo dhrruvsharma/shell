@@ -63,6 +63,12 @@ Item {
     readonly property var stage: session.windows.filter(w => w.showing)
     readonly property var shelf: session.shelf
 
+    // Whether something of a kind may be shared: an app can ask for a window
+    // or a screen only.
+    function can(kind) {
+        return !session.kinds || session.kinds.includes(kind);
+    }
+
     function outputNamed(name) {
         return outputs.find(o => o.name === name) ?? here;
     }
@@ -269,7 +275,9 @@ Item {
                 return windowTarget(w.info);
         }
         const o = outputAt(px, py);
-        return o ? outputTarget(o) : null;
+        return !o ? null : can("output") ? outputTarget(o) : {
+            kind: "none"
+        };
     }
 
     function windowItem(id) {
@@ -430,7 +438,7 @@ Item {
 
     // Everything there is, in order, for Tab.
     readonly property var targets: {
-        const list = outputs.map(o => outputTarget(o));
+        const list = can("output") ? outputs.map(o => outputTarget(o)) : [];
         for (let i = stage.length - 1; i >= 0; i--)
             list.push(windowTarget(stage[i]));
         for (const entry of shelf) {
@@ -831,7 +839,7 @@ Item {
             }
             if (!moved && Math.hypot(mouse.x - fromX, mouse.y - fromY) >= 6)
                 moved = true;
-            if (action === "press" && moved && fromOutput) {
+            if (action === "press" && moved && fromOutput && view.can("region")) {
                 action = "draw";
                 view.hot = null;
                 view.drawing = true;
@@ -960,6 +968,9 @@ Item {
         y: view.barHome - (1 - rise) * 40 * view.sc
         opacity: rise
         heading: ControlStyle.label(view.headings[ControlStyle.themeId] ?? view.headings[""])
+        hint: "Click " + (!view.can("output") ? "a window" : view.can("window") ? "a window or the desktop" : "the desktop")
+            + (view.can("region") ? ", or drag out a region" : "")
+        canRemember: view.session.remember !== null
         remember: Services.ScreenShare.remember
         onRememberToggled: Services.ScreenShare.remember = !Services.ScreenShare.remember
         onCancelled: view.leave(null)

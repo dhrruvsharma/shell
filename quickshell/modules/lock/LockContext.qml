@@ -572,11 +572,11 @@ Scope {
         onTriggered: if (capsFile.path.length > 0) capsFile.reload()
     }
 
-    // niri says which layout it is, and when that changes.
+    // niri and Umbriel say which layout it is, and when that changes.
     Binding {
-        when: Services.Compositor.isNiri
-        ctx.layout: ctx._shortLayout(Services.Compositor.isNiri ? Services.Niri.layoutName : "")
-        ctx.multiLayout: Services.Compositor.isNiri && Services.Niri.layoutNames.length > 1
+        when: Services.Compositor.backend !== null
+        ctx.layout: ctx._shortLayout(Services.Compositor.backend?.layoutName ?? "")
+        ctx.multiLayout: (Services.Compositor.backend?.layoutNames.length ?? 0) > 1
     }
 
     Process {

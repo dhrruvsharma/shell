@@ -1,6 +1,6 @@
 ![](previews/rice-screenshots/theme-wasteland.jpg)
 
-Quickshell rice for Hyprland and niri. Each desktop theme takes its colours from the wallpaper. For installation and details, see [quickshell/README.md](quickshell/README.md).
+Quickshell rice for Hyprland, niri and Umbriel. Each desktop theme takes its colours from the wallpaper. For installation and details, see [quickshell/README.md](quickshell/README.md).
 
 ## Desktop themes
 

@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
-"""The screen-share picker: what xdg-desktop-portal-hyprland runs when an app
-asks to share the screen (custom_picker_binary in ~/.config/hypr/xdph.conf).
+"""The screen-share picker: what xdg-desktop-portal-hyprland and
+xdg-desktop-portal-umbriel run when an app asks to share the screen
+(custom_picker_binary in ~/.config/hypr/xdph.conf, chooser_cmd in
+~/.config/xdg-desktop-portal-umbriel/config.toml).
 
-The portal hands over the choices in environment variables and reads the
-answer from stdout: one `[SELECTION]<flags>/<choice>` line, or nothing for no.
-This adds where everything is (hyprctl), passes it all to the shell over a
-socket of its own (services/ScreenShare.qml, modules/sharepicker) and prints
-what comes back.
+Hyprland's portal hands over the choices in environment variables and reads
+the answer from stdout: one `[SELECTION]<flags>/<choice>` line, or nothing for
+no. Umbriel's gives them as JSON on stdin and takes JSON back. This adds where
+everything is (hyprctl, umbriel), passes it all to the shell over a socket of
+its own (services/ScreenShare.qml, modules/sharepicker) and prints what comes
+back.
 
 The portal stops everything it does while a picker runs, shares already going
 included, so nothing here waits for long. If the shell can't be reached, or
-goes away mid-pick (a reload, a crash), the stock hyprland-share-picker takes
-over: it reads the same variables.
+goes away mid-pick (a reload, a crash), the portal's stock picker takes over
+with the same choices.
 
-    share-picker [--allow-token]    as the portal runs it
+    share-picker [--allow-token]    as Hyprland's portal runs it
+    share-picker --umbriel          as Umbriel's does
     share-picker --preview          on the desktop as it is, with no portal:
                                     prints what the portal would have been told
 
@@ -35,6 +39,9 @@ import time
 CONNECT_SECONDS = 2.0
 SHOW_SECONDS = 4.0
 PICK_SECONDS = 180.0
+
+# Umbriel's own picker, to hand over to.
+UMBRIEL_PICKER = "/usr/lib/umbriel-share-picker"
 
 WINDOW = re.compile(rb"(\d+)\[HC>\](.*?)\[HT>\](.*?)\[HE>\](\d+)\[HA>\]", re.S)
 
@@ -128,7 +135,7 @@ def logical(monitor):
 
 
 def elsewhere(windows, output):
-    """Windows Hyprland can't place: tiled on a shelf card of their own."""
+    """Windows that aren't to be seen anywhere: tiled on a shelf card of their own."""
     columns = math.ceil(math.sqrt(len(windows)))
     rows = math.ceil(len(windows) / columns)
     w, h = output["w"] // columns, output["h"] // rows
@@ -210,6 +217,91 @@ def describe(windows, outputs, capture_ids, remember, preview):
     }
 
 
+def umbriel(*query):
+    done = subprocess.run(["umbriel", *query, "--json"], stdin=subprocess.DEVNULL,
+                          capture_output=True, timeout=3, check=True)
+    return json.loads(done.stdout)
+
+
+def describe_umbriel(asked, preview):
+    """The same as describe(), for Umbriel. It shares no workspace whole."""
+    clients = umbriel("windows")
+    workspaces = {w["id"]: w for w in umbriel("workspaces")}
+    screens = [o for o in umbriel("outputs") if o["enabled"]]
+    outputs = [{"name": o["name"], "description": o.get("description", ""),
+                "x": o["position"]["x"], "y": o["position"]["y"],
+                "w": o["logical_size"]["width"], "h": o["logical_size"]["height"]}
+               for o in screens]
+    focused = next((o["name"] for o in screens if o["focused"]), outputs[0]["name"])
+    here = next(o for o in outputs if o["name"] == focused)
+
+    kinds = [kind for kind, on in (
+        ("output", "monitor" in asked["types"]),
+        ("window", "window" in asked["types"]),
+        ("region", asked.get("region"))) if on]
+
+    # Bottom to top: tiled under floating under fullscreen, then by last
+    # focus, which is the order Umbriel gives them in.
+    stacked = sorted(reversed(clients), key=lambda c: (c["fullscreen"], c["pinned"], c["floating"]))
+    offered = {w["identifier"] for w in asked["windows"]}
+    placed, lost = [], []
+    for stack, client in enumerate(stacked):
+        if client["id"] not in offered:
+            continue
+        # One on a scratchpad has no workspace (-1: a special one, as
+        # Hyprland has them); it's up while it's visible.
+        workspace = workspaces.get(client["workspace"])
+        on_screen = workspace["active"] if workspace else client["visible"]
+        window = {"id": client["id"], "address": client["id"], "class": client["app_id"] or "",
+                  "title": client["title"] or "", "workspace": client["workspace"] or -1,
+                  "showing": on_screen, "output": client["output"], "stack": stack,
+                  "x": client["x"], "y": client["y"], "w": client["w"], "h": client["h"]}
+        hidden = client["minimized"] or client["tab_hidden"] or client["w"] < 1 or client["h"] < 1
+        (lost if hidden else placed).append(window)
+
+    shelf = []
+    away = {w["workspace"] for w in placed if not w["showing"]}
+    order = [k for k in sorted(workspaces, key=lambda k: (workspaces[k]["output"], workspaces[k]["index"])) if k in away]
+    for key in order + [-1] * (-1 in away):
+        there = [w for w in placed if w["workspace"] == key]
+        known = workspaces.get(key)
+        name = "Scratchpad" if known is None else known["name"] if known["named"] else str(known["index"])
+        if known and len(outputs) > 1:
+            name += f" · {known['output']}"
+        shelf.append({"workspace": key, "name": name, "output": there[0]["output"],
+                      "windows": len(there), "showing": False, "capture": 0})
+    if lost:
+        elsewhere(lost, here)
+        shelf.append({"workspace": None, "name": "", "output": focused,
+                      "windows": len(lost), "showing": False, "capture": 0})
+
+    return {
+        "remember": None,
+        "preview": preview,
+        "focused": focused,
+        "rounding": json.loads(subprocess.run(["umbriel", "config", "get", "appearance.corner_radius"],
+                                              capture_output=True, timeout=3, check=True).stdout),
+        "kinds": kinds,
+        "outputs": outputs,
+        "windows": placed + lost if "window" in kinds else [],
+        "shelf": shelf if "window" in kinds else [],
+    }
+
+
+def umbriel_answer(answer):
+    """A [SELECTION] line in the words of Umbriel's portal."""
+    kind, _, what = answer.partition("/")[2].partition(":")
+    if kind == "screen":
+        chosen = {"kind": "monitor", "output": what}
+    elif kind == "window":
+        chosen = {"kind": "window", "identifier": what}
+    else:
+        output, _, area = what.rpartition("@")
+        x, y, w, h = (int(v) for v in area.split(","))
+        chosen = {"kind": "region", "output": output, "x": x, "y": y, "width": w, "height": h}
+    return json.dumps({"selections": [chosen]})
+
+
 def from_portal(remember):
     env = os.environb
     return describe(parse_windows(env.get(b"XDPH_WINDOW_SHARING_LIST", b"")),
@@ -220,11 +312,35 @@ def from_portal(remember):
 
 def from_desktop():
     """The same, without a portal: every window, ids that mean nothing."""
+    if on_umbriel():
+        return describe_umbriel({"types": ["monitor", "window"], "region": True,
+                                 "windows": [{"identifier": w["id"]} for w in umbriel("windows")]}, True)
     windows = [{"id": i + 1, "class": c["class"], "title": c["title"],
                 "address": c["address"].removeprefix("0x").lower()}
                for i, c in enumerate(hyprctl("clients"))]
     workspaces = {w["name"]: w["id"] for w in hyprctl("workspaces") if w["id"] > 0}
     return describe(windows, [], workspaces, False, True)
+
+
+def on_umbriel():
+    """As services/Compositor.qml tells them apart."""
+    desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":")
+    return bool(os.environ.get("UMBRIEL_SOCKET")) and (
+        "umbriel" in desktop or not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"))
+
+
+def stock_picker(flags, asked):
+    """Becomes the portal's own picker, given what this was."""
+    if asked is None:
+        note("handing over to hyprland-share-picker")
+        os.execvp("hyprland-share-picker", ["hyprland-share-picker", *flags])
+    note("handing over to umbriel-share-picker")
+    # Read from the start again, as a file.
+    with tempfile.TemporaryFile() as again:
+        again.write(asked)
+        again.seek(0)
+        os.dup2(again.fileno(), 0)
+    os.execv(UMBRIEL_PICKER, [UMBRIEL_PICKER])
 
 
 def ask_shell(request):
@@ -271,20 +387,30 @@ def main():
     flags = sys.argv[1:]
     preview = "--preview" in flags
     note("asked" + (" (preview)" if preview else ""))
+    asked = sys.stdin.buffer.read() if "--umbriel" in flags else None
     try:
-        request = from_desktop() if preview else from_portal("--allow-token" in flags)
+        if preview:
+            request = from_desktop()
+        elif asked is not None:
+            wants = json.loads(asked)
+            # An app's own screenshot button: that's not sharing.
+            if wants.get("screenshot"):
+                stock_picker(flags, asked)
+            request = describe_umbriel(wants, False)
+        else:
+            request = from_portal("--allow-token" in flags)
         answer = ask_shell(request)
-    except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError, ShellGone) as why:
+    except (OSError, ValueError, KeyError, IndexError, StopIteration, TypeError,
+            subprocess.SubprocessError, ShellGone) as why:
         print(f"share-picker: {why}", file=sys.stderr)
         note(f"couldn't use the shell: {why}")
         if preview:
             return 1
-        note("handing over to hyprland-share-picker")
-        os.execvp("hyprland-share-picker", ["hyprland-share-picker", *flags])
+        stock_picker(flags, asked)
 
     note(answer or "nothing chosen in time")
     if answer.startswith("[SELECTION]"):
-        print(answer, flush=True)
+        print(answer if asked is None else umbriel_answer(answer), flush=True)
         return 0
     return 1
 

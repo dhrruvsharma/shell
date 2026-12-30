@@ -1,14 +1,17 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
+import Quickshell.Wayland
 import qs.colors
 import qs.components
 import qs.modules.lock
 import qs.services as Services
 
-// The keybinds manager: every Hyprland bind in ~/.config/hypr/*.lua, on a
-// keyboard and in a list, to add, change and delete (services/Keybinds.qml
-// does the writing, and puts a file back if Hyprland won't take it).
+// The keybinds manager: every Hyprland bind in ~/.config/hypr/*.lua, or
+// Umbriel's in ~/.config/umbriel, on a keyboard and in a list, to add, change
+// and delete (services/Keybinds.qml does the writing, and puts a file back if
+// Hyprland won't take it).
 //
 // The keyboard shows one modifier layer at a time: pick it with the chips,
 // by clicking the modifier keys, or peek by holding the real ones. Hover a
@@ -71,6 +74,13 @@ Item {
     Component.onDestruction: {
         Services.Keybinds.stopRecording();
         Services.Keybinds.active = false;
+    }
+
+    // While a shortcut is recorded Umbriel lets this window have every key;
+    // Hyprland is parked in a submap instead (services/Keybinds).
+    ShortcutInhibitor {
+        window: root.QsWindow.window
+        enabled: Services.Keybinds.recording && Services.Compositor.isUmbriel
     }
 
     // ── Apps, for the launchers' names and icons ─────────────────────────────
@@ -241,7 +251,7 @@ Item {
                 root.pendingFocus = null;
                 root.selectBind(b);
                 // only now is it known whether Hyprland has it
-                if (toast.kind === "ok")
+                if (toast.kind === "ok" && Services.Keybinds.liveOk)
                     toast.live = Services.Keybinds.isLive(b) ? "yes" : "no";
             }
         }
@@ -311,6 +321,12 @@ Item {
         clip: true
         opacity: 0
         scale: 0.94
+
+        // A click beside the buttons stays here: on the scrim it would close
+        // the editor and lose what's in it.
+        MouseArea {
+            anchors.fill: parent
+        }
 
         // Holds the keyboard when no field does. The keys are handled on the
         // panel itself, so they also arrive from the editor's fields (Esc).
@@ -430,8 +446,8 @@ Item {
                         Layout.fillWidth: true
                         text: {
                             const k = Services.Keybinds;
-                            if (k.error === "no-lua-config")
-                                return "No Lua config in " + (k.dir || "~/.config/hypr");
+                            if (k.error === "no-config")
+                                return (KeyData.umbriel ? "No config in " : "No Lua config in ") + k.dir;
                             if (k.error)
                                 return k.error;
                             if (!k.loaded)
@@ -524,74 +540,78 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: false
-                Layout.preferredHeight: 32
                 spacing: 6
                 visible: !Services.Keybinds.error
 
-                Repeater {
-                    model: Services.Keybinds.layers
+                // on a second row when there are too many for one
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 6
 
-                    delegate: ClickableRect {
-                        id: layerChip
-                        required property var modelData
-                        readonly property bool current: KeyData.layerKey(root.shownLayer) === modelData.key
+                    Repeater {
+                        model: Services.Keybinds.layers
 
-                        implicitWidth: layerRow.implicitWidth + 24
-                        implicitHeight: 32
-                        radius: Services.DesktopTheme.rad(16)
-                        cursorShape: Qt.PointingHandCursor
-                        color: current ? Services.DesktopTheme.accent : hovered ? Colors.surface_container_high : Colors.surface_container
-                        border.width: current ? 0 : 1
-                        border.color: Colors.withAlpha(Colors.outline_variant, 0.7)
-                        onClicked: {
-                            if (root.editing)
-                                editor.mods = layerChip.modelData.mods;
-                            else
-                                root.pickedLayer = layerChip.modelData.mods;
-                        }
+                        delegate: ClickableRect {
+                            id: layerChip
+                            required property var modelData
+                            readonly property bool current: KeyData.layerKey(root.shownLayer) === modelData.key
 
-                        Behavior on color {
-                            ColorAnimation { duration: 140 }
-                        }
-
-                        Row {
-                            id: layerRow
-                            anchors.centerIn: parent
-                            spacing: 8
-
-                            StyledText {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: KeyData.layerName(layerChip.modelData.mods)
-                                font.pixelSize: 12
-                                font.weight: Font.DemiBold
-                                color: layerChip.current ? Colors.on_primary : Colors.on_surface
+                            implicitWidth: layerRow.implicitWidth + 24
+                            implicitHeight: 32
+                            radius: Services.DesktopTheme.rad(16)
+                            cursorShape: Qt.PointingHandCursor
+                            color: current ? Services.DesktopTheme.accent : hovered ? Colors.surface_container_high : Colors.surface_container
+                            border.width: current ? 0 : 1
+                            border.color: Colors.withAlpha(Colors.outline_variant, 0.7)
+                            onClicked: {
+                                if (root.editing)
+                                    editor.mods = layerChip.modelData.mods;
+                                else
+                                    root.pickedLayer = layerChip.modelData.mods;
                             }
 
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: Math.max(20, countText.implicitWidth + 10)
-                                height: 18
-                                radius: 9
-                                color: layerChip.current ? Colors.withAlpha(Colors.on_primary, 0.18) : Colors.surface_container_highest
+                            Behavior on color {
+                                ColorAnimation { duration: 140 }
+                            }
+
+                            Row {
+                                id: layerRow
+                                anchors.centerIn: parent
+                                spacing: 8
 
                                 StyledText {
-                                    id: countText
-                                    anchors.centerIn: parent
-                                    text: layerChip.modelData.count
-                                    font.pixelSize: 11
-                                    font.weight: Font.Bold
-                                    color: layerChip.current ? Colors.on_primary : Colors.on_surface_variant
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: KeyData.layerName(layerChip.modelData.mods)
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    color: layerChip.current ? Colors.on_primary : Colors.on_surface
+                                }
+
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.max(20, countText.implicitWidth + 10)
+                                    height: 18
+                                    radius: 9
+                                    color: layerChip.current ? Colors.withAlpha(Colors.on_primary, 0.18) : Colors.surface_container_highest
+
+                                    StyledText {
+                                        id: countText
+                                        anchors.centerIn: parent
+                                        text: layerChip.modelData.count
+                                        font.pixelSize: 11
+                                        font.weight: Font.Bold
+                                        color: layerChip.current ? Colors.on_primary : Colors.on_surface_variant
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                Item {
-                    Layout.fillWidth: true
-                }
-
                 StyledText {
+                    Layout.preferredHeight: 32
+                    Layout.alignment: Qt.AlignTop
+                    verticalAlignment: Text.AlignVCenter
                     text: root.editing ? "Click a key to pick it" : root.heldMods.length ? "Peeking at " + KeyData.layerName(root.heldMods) : "Hold Super, Alt, Ctrl or Shift to peek"
                     font.pixelSize: 12
                     color: Colors.on_surface_variant
@@ -721,7 +741,7 @@ Item {
                 }
             }
 
-            // No Lua config, or the script failed.
+            // No config, or the script failed.
             Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -729,10 +749,10 @@ Item {
 
                 EmptyState {
                     glyph: "⌨"
-                    title: Services.Keybinds.error === "no-lua-config" ? "No hyprland.lua found" : "Couldn't read your binds"
-                    subtitle: Services.Keybinds.error === "no-lua-config"
-                        ? "This edits Hyprland's Lua config (0.56 and later) in " + (Services.Keybinds.dir || "~/.config/hypr")
-                        : Services.Keybinds.error
+                    title: Services.Keybinds.error !== "no-config" ? "Couldn't read your binds"
+                        : KeyData.umbriel ? "No config.toml found" : "No hyprland.lua found"
+                    subtitle: Services.Keybinds.error !== "no-config" ? Services.Keybinds.error
+                        : (KeyData.umbriel ? "This edits Umbriel's config in " : "This edits Hyprland's Lua config (0.56 and later) in ") + Services.Keybinds.dir
                 }
             }
         }
@@ -763,7 +783,8 @@ Item {
                     id: probeText
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.min(implicitWidth, panel.width - 160)
-                    text: "Your config stopped with an error partway, so this may not be every bind: " + Services.Keybinds.probeError.split("\n")[0]
+                    text: (KeyData.umbriel ? "Umbriel won't load your config until this is put right: "
+                        : "Your config stopped with an error partway, so this may not be every bind: ") + Services.Keybinds.probeError.split("\n")[0]
                     font.pixelSize: 12
                     color: Colors.on_error_container
                     elide: Text.ElideRight

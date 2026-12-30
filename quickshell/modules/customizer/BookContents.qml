@@ -8,15 +8,15 @@ import qs.services
 // spread comes first; a spread's pages are numbered from its place: the
 // n-th spread's left page is 2n + 2 (so the contents are ii and iii).
 //
-// On niri the book is without what only Hyprland can do (the windows'
-// chapter and the panorama's), its chapters and figures numbered without.
+// On niri the book is without what it can't do (the windows' chapter and
+// the panorama's), its chapters and figures numbered without.
 Singleton {
     id: root
 
     // The spreads the compositor has no use for.
     readonly property var without: []
         .concat(Compositor.canSetOptions ? [] : ["gaps", "glass"])
-        .concat(Compositor.canRouteSwitches ? [] : ["panorama"])
+        .concat(Compositor.takesCalls("panorama") ? [] : ["panorama"])
     readonly property var spreads: root.allSpreads.filter(s => !root.without.includes(s.id))
         .map(s => Object.assign({}, s, { chapter: root.number(s.chapter) }))
     readonly property var chapters: root.allChapters.filter(c => !root.without.includes(c.id))

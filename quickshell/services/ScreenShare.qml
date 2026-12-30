@@ -6,11 +6,12 @@ import Quickshell.Io
 
 // The screen-share picker's link to scripts/share-picker, which the portal
 // runs when an app asks to share the screen (custom_picker_binary in
-// hypr/xdph.conf). The script listens on a socket and calls `open` with its
-// path; the request comes in as a line of JSON, `shown` says the picker is up
-// and `finish` sends the answer. The link is also how each side knows the
-// other is there: a script that gives up closes it and the picker goes, and
-// a reload here drops it and the script hands over to the stock picker.
+// hypr/xdph.conf, chooser_cmd in xdg-desktop-portal-umbriel/config.toml). The
+// script listens on a socket and calls `open` with its path; the request comes
+// in as a line of JSON, `shown` says the picker is up and `finish` sends the
+// answer. The link is also how each side knows the other is there: a script
+// that gives up closes it and the picker goes, and a reload here drops it and
+// the script hands over to the stock picker.
 Singleton {
     id: root
 
@@ -18,10 +19,12 @@ Singleton {
     property bool asking: false
     // What it can share (modules/sharepicker). Kept after `asking` goes: the
     // picker's window still reads it on its way out.
-    //   remember  the portal's default for `remember`
+    //   remember  the portal's default for `remember`; null where it has no
+    //             say (Umbriel's remembers when the app asks it to)
     //   preview   no portal is waiting (share-picker --preview)
     //   focused   the screen to show the picker on
-    //   rounding  Hyprland's corners, as windows have them on screen
+    //   rounding  the compositor's corners, as windows have them on screen
+    //   kinds     what may be chosen, of those selection() has; all if unset
     //   outputs   [{ name, description, x, y, w, h }], layout coordinates
     //   windows   [{ id, address, class, title, workspace, showing, output,
     //                x, y, w, h }], bottom to top
