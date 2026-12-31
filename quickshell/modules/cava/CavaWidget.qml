@@ -23,6 +23,11 @@ Scope {
 
     property bool editMode: false
 
+    // The monitor it's on, and whether that's only standing in for its own
+    // (unplugged, say): it's kept on screen there.
+    readonly property ShellScreen monitor: Services.DesktopWidgets.screenOf(Services.CavaWidget.screen)
+    readonly property bool astray: Services.CavaWidget.screen !== "" && monitor?.name !== Services.CavaWidget.screen
+
     // accentColor holds one of:
     //   ""            -> Auto: follow the wallpaper (theme primary), live.
     //   "@<role>"     -> follow that theme role live (re-reads matugen output).
@@ -65,6 +70,13 @@ Scope {
     }
     function enterEdit() {
         Services.CavaWidget.enabled = true;
+        if (root.astray) {
+            const x = displayWin.atX;
+            const y = displayWin.atY;
+            Services.CavaWidget.posX = x;
+            Services.CavaWidget.posY = y;
+            Services.CavaWidget.screen = root.monitor?.name ?? "";
+        }
         root.editMode = true;
     }
     function exitEdit() {
@@ -115,8 +127,22 @@ Scope {
     // ---- display (desktop, click-through) --------------------------------
     PanelWindow {
         id: displayWin
+        screen: root.monitor
         // (put away in the edge line's minimal mode)
-        visible: Services.CavaWidget.enabled && !root.editMode && !Services.EdgeLine.minimal
+        visible: Services.CavaWidget.enabled && !root.editMode && !Services.EdgeLine.minimal && !displayWin.closedOnUs
+        // (put up again when its monitor going away closed it, as WidgetWindow)
+        property bool closedOnUs: false
+        onClosed: {
+            displayWin.closedOnUs = true;
+            reopen.restart();
+        }
+
+        Timer {
+            id: reopen
+            interval: 300
+            onTriggered: displayWin.closedOnUs = false
+        }
+
         color: "transparent"
         WlrLayershell.layer: WlrLayer.Bottom
         // Hyprland's layer animation is off for this namespace (it slid the
@@ -132,20 +158,43 @@ Scope {
         // wide enough for any rotation and for the skew (which shears about
         // the box's top-left, pushing one corner further out), with slack for
         // the 3D tilt's perspective and the hover margin + gear.
-        readonly property real boxCX: Services.CavaWidget.posX + Services.CavaWidget.boxWidth / 2
-        readonly property real boxCY: Services.CavaWidget.posY + Services.CavaWidget.boxHeight / 2
+        readonly property real boxCX: displayWin.atX + Services.CavaWidget.boxWidth / 2
+        readonly property real boxCY: displayWin.atY + Services.CavaWidget.boxHeight / 2
         readonly property real extent: Math.ceil(Math.hypot(
             Services.CavaWidget.boxWidth + 2 * Math.abs(Services.CavaWidget.skew) * Services.CavaWidget.boxHeight,
             Services.CavaWidget.boxHeight) / 2 * 1.2) + 32
-        readonly property real screenW: displayWin.screen ? displayWin.screen.width : 100000
-        readonly property real screenH: displayWin.screen ? displayWin.screen.height : 100000
+        readonly property real screenW: root.monitor ? root.monitor.width : 100000
+        readonly property real screenH: root.monitor ? root.monitor.height : 100000
         readonly property int restX: Math.max(0, Math.floor(displayWin.boxCX - displayWin.extent))
         readonly property int restY: Math.max(0, Math.floor(displayWin.boxCY - displayWin.extent))
         // Held for a drag: the surface covers the screen (see the header).
+        readonly property real atX: root.astray ? Math.max(0, Math.min(displayWin.screenW - Services.CavaWidget.boxWidth, Services.CavaWidget.posX)) : Services.CavaWidget.posX
+        readonly property real atY: root.astray ? Math.max(0, Math.min(displayWin.screenH - Services.CavaWidget.boxHeight, Services.CavaWidget.posY)) : Services.CavaWidget.posY
         property bool held: false
         readonly property bool full: displayWin.width >= displayWin.screenW - 1 && displayWin.height >= displayWin.screenH - 1
         readonly property int winX: displayWin.held ? 0 : displayWin.restX
         readonly property int winY: displayWin.held ? 0 : displayWin.restY
+
+        // The pointer's at x, y on the monitor.
+        function dragTo(x, y) {
+            Services.CavaWidget.posX = Math.round(Math.max(0, Math.min(displayWin.screenW - Services.CavaWidget.boxWidth, x - hoverArea.pressX)));
+            Services.CavaWidget.posY = Math.round(Math.max(0, Math.min(displayWin.screenH - Services.CavaWidget.boxHeight, y - hoverArea.pressY)));
+            Services.CavaWidget.screen = root.monitor?.name ?? "";
+        }
+
+        // onto another monitor
+        DragCarry {
+            id: carry
+            onCarried: (screen, x, y) => {
+                Services.CavaWidget.screen = screen.name;
+                displayWin.dragTo(x, y);
+            }
+            onDropped: {
+                displayWin.held = false;
+                Services.DesktopWidgets.dragged = "";
+                Services.CavaWidget.save();
+            }
+        }
 
         anchors {
             left: true
@@ -160,7 +209,7 @@ Scope {
         // corner is included). Only this area catches the mouse; the rest of
         // the desktop stays click-through. Being in the mask is also what lets
         // us detect hover at all — regions outside it never see the pointer.
-        mask: Region { item: hoverZone }
+        mask: Region { item: Services.DesktopWidgets.dragged !== "" && Services.DesktopWidgets.dragged !== "cava" ? null : hoverZone }
 
         // Children keep using screen coordinates (posX/posY); this shifts them
         // into the smaller surface. The shift follows `held` at once on
@@ -174,8 +223,8 @@ Scope {
 
             Item {
                 id: hoverZone
-                x: Services.CavaWidget.posX - 16
-                y: Services.CavaWidget.posY - 16
+                x: displayWin.atX - 16
+                y: displayWin.atY - 16
                 width: Services.CavaWidget.boxWidth + 32
                 height: Services.CavaWidget.boxHeight + 32
 
@@ -183,28 +232,34 @@ Scope {
                 MouseArea {
                     id: hoverArea
 
+                    // where on the box it's held
                     property real pressX: 0
                     property real pressY: 0
+
+                    function onMonitor(mouse) {
+                        return Qt.point(hoverZone.x + mouse.x, hoverZone.y + mouse.y);
+                    }
 
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                     onPressed: mouse => {
-                        pressX = mouse.x;
-                        pressY = mouse.y;
+                        const p = onMonitor(mouse);
+                        pressX = p.x - displayWin.atX;
+                        pressY = p.y - displayWin.atY;
+                        carry.start(root.monitor, p.x, p.y);
                         displayWin.held = true;
+                        Services.DesktopWidgets.dragged = "cava";
                     }
                     onPositionChanged: mouse => {
                         if (!pressed || !displayWin.full)
                             return;
-                        Services.CavaWidget.posX = Math.round(Math.max(0, Math.min(displayWin.screenW - Services.CavaWidget.boxWidth, Services.CavaWidget.posX + mouse.x - pressX)));
-                        Services.CavaWidget.posY = Math.round(Math.max(0, Math.min(displayWin.screenH - Services.CavaWidget.boxHeight, Services.CavaWidget.posY + mouse.y - pressY)));
+                        const p = onMonitor(mouse);
+                        carry.track(p.x, p.y);
+                        displayWin.dragTo(p.x, p.y);
                     }
-                    onReleased: {
-                        displayWin.held = false;
-                        Services.CavaWidget.save();
-                    }
-                    onCanceled: displayWin.held = false
+                    onReleased: carry.release()
+                    onCanceled: carry.release()
                 }
             }
 
@@ -215,8 +270,8 @@ Scope {
                 id: cavaFrame
                 readonly property real head: root.themeStyle.frame === "lancet" ? archRise : root.themeStyle.frame === "banner" ? headRoom : 0
                 visible: ["chamfer", "console", "glass", "scroll", "neon", "washi", "gilt", "lancet", "clipping", "scrap", "brass", "instrument", "patta", "banner", "sumi", "codex"].includes(root.themeStyle.frame)
-                x: Services.CavaWidget.posX - 12
-                y: Services.CavaWidget.posY - 12 - cavaFrame.tabRoom - head
+                x: displayWin.atX - 12
+                y: displayWin.atY - 12 - cavaFrame.tabRoom - head
                 width: Services.CavaWidget.boxWidth + 24
                 height: Services.CavaWidget.boxHeight + 24 + cavaFrame.tabRoom + head + footRoom
                 rotation: Services.CavaWidget.rotation
@@ -226,8 +281,8 @@ Scope {
             }
 
             CavaVisual {
-                x: Services.CavaWidget.posX
-                y: Services.CavaWidget.posY
+                x: displayWin.atX
+                y: displayWin.atY
                 width: Services.CavaWidget.boxWidth
                 height: Services.CavaWidget.boxHeight
                 rotation: Services.CavaWidget.rotation
@@ -259,8 +314,8 @@ Scope {
                 width: 26
                 height: 26
                 radius: 13
-                x: Services.CavaWidget.posX + Services.CavaWidget.boxWidth - width / 2
-                y: Services.CavaWidget.posY - height / 2
+                x: displayWin.atX + Services.CavaWidget.boxWidth - width / 2
+                y: displayWin.atY - height / 2
                 readonly property bool shown: hoverArea.containsMouse || editBtnArea.containsMouse
                 color: editBtnArea.containsMouse ? root.resolvedAccent : Colors.surface_container_high
                 border.color: root.resolvedAccent
@@ -298,6 +353,7 @@ Scope {
 
         PanelWindow {
             id: editWin
+            screen: root.monitor
             color: "transparent"
             WlrLayershell.layer: WlrLayer.Top
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand

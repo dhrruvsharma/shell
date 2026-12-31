@@ -12,7 +12,8 @@ import qs.services as Services
 // Drag it anywhere on the widget that isn't a button. While held, the surface
 // grows to the whole screen, so the widget moves inside it with plain Qt
 // dragging instead of waiting on the compositor for every step; on release
-// it shrinks back to the widget at its new place.
+// it shrinks back to the widget at its new place. Dragged over a monitor's
+// edge onto another, it goes along (DragCarry) and stays there.
 //
 // The new anchors and margins reach the compositor with the next frame, and
 // that frame's buffer still has the old size, so `body` has to be placed for
@@ -35,10 +36,16 @@ PanelWindow {
     property bool moved: false
     property real dragX: 0
     property real dragY: 0
+    // where on the widget it's held
+    property real grabX: 0
+    property real grabY: 0
+    // the monitor it's been dragged onto, till it's put down
+    property ShellScreen carriedTo: null
 
     readonly property var frac: Services.DesktopWidgets.pos(widgetId)
-    readonly property real sw: screen ? screen.width : 1920
-    readonly property real sh: screen ? screen.height : 1080
+    readonly property ShellScreen monitor: carriedTo ?? Services.DesktopWidgets.screenOf(frac.screen)
+    readonly property real sw: monitor ? monitor.width : 1920
+    readonly property real sh: monitor ? monitor.height : 1080
     readonly property real bw: Math.max(1, Math.ceil(loader.implicitWidth))
     readonly property real bh: Math.max(1, Math.ceil(loader.implicitHeight))
     // Kept clear of the bar, on whichever edge it is.
@@ -53,10 +60,24 @@ PanelWindow {
     // Where the widget's middle is across the screen (0 left, 1 right), dragged or at rest
     readonly property real place: ((held && full ? dragX : restX) + bw / 2) / sw
 
-    screen: Quickshell.screens[0] ?? null
+    screen: monitor
     // Mapped once the widget is built at its own size (the loader only runs
     // while the widget is on, so a switched-off one costs nothing).
-    visible: loader.item !== null
+    visible: loader.item !== null && !closedOnUs
+    // Its monitor going away closes the surface for good; it's put up again,
+    // on the first monitor till its own is back.
+    property bool closedOnUs: false
+    onClosed: {
+        closedOnUs = true;
+        reopen.restart();
+    }
+
+    Timer {
+        id: reopen
+        interval: 300
+        onTriggered: win.closedOnUs = false
+    }
+
     WlrLayershell.layer: WlrLayer.Bottom
     WlrLayershell.namespace: "quickshell:widget"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -72,7 +93,8 @@ PanelWindow {
     implicitWidth: bw
     implicitHeight: bh
 
-    mask: Region { item: win.idle && !win.held ? null : body }
+    readonly property bool standAside: Services.DesktopWidgets.dragged !== "" && Services.DesktopWidgets.dragged !== widgetId
+    mask: Region { item: (win.idle && !win.held) || win.standAside ? null : body }
 
     Item {
         id: body
@@ -86,9 +108,6 @@ PanelWindow {
         MouseArea {
             id: grab
 
-            property real pressX: 0
-            property real pressY: 0
-
             anchors.fill: parent
             cursorShape: win.held && win.moved ? Qt.ClosedHandCursor : Qt.OpenHandCursor
 
@@ -96,21 +115,24 @@ PanelWindow {
                 win.dragX = win.restX;
                 win.dragY = win.restY;
                 win.moved = false;
-                pressX = mouse.x;
-                pressY = mouse.y;
+                win.grabX = mouse.x;
+                win.grabY = mouse.y;
+                carry.start(win.monitor, win.dragX + mouse.x, win.dragY + mouse.y);
                 win.held = true;
+                Services.DesktopWidgets.dragged = win.widgetId;
             }
             onPositionChanged: mouse => {
-                if (!win.full)
+                if (!win.full || carry.over)
                     return;
-                if (!win.moved && Math.hypot(mouse.x - pressX, mouse.y - pressY) < 4)
+                if (!win.moved && Math.hypot(mouse.x - win.grabX, mouse.y - win.grabY) < 4)
                     return;
-                win.moved = true;
-                win.dragX = Math.max(win.minX, Math.min(win.maxX, win.dragX + mouse.x - pressX));
-                win.dragY = Math.max(win.minY, Math.min(win.maxY, win.dragY + mouse.y - pressY));
+                const x = win.dragX + mouse.x;
+                const y = win.dragY + mouse.y;
+                carry.track(x, y);
+                win.dragTo(x, y);
             }
-            onReleased: win.drop()
-            onCanceled: win.drop()
+            onReleased: carry.release()
+            onCanceled: carry.release()
         }
 
         Loader {
@@ -124,10 +146,28 @@ PanelWindow {
         }
     }
 
+    DragCarry {
+        id: carry
+        onCarried: (screen, x, y) => {
+            win.carriedTo = screen;
+            win.dragTo(x, y);
+        }
+        onDropped: win.drop()
+    }
+
+    // The pointer's at x, y on the monitor.
+    function dragTo(x, y) {
+        moved = true;
+        dragX = Math.max(minX, Math.min(maxX, x - grabX));
+        dragY = Math.max(minY, Math.min(maxY, y - grabY));
+    }
+
     function drop() {
         if (moved)
-            Services.DesktopWidgets.setPos(widgetId, dragX / Math.max(1, sw - bw), dragY / Math.max(1, sh - bh));
+            Services.DesktopWidgets.setPos(widgetId, dragX / Math.max(1, sw - bw), dragY / Math.max(1, sh - bh), monitor?.name);
         held = false;
         moved = false;
+        Services.DesktopWidgets.dragged = "";
+        carriedTo = null;
     }
 }

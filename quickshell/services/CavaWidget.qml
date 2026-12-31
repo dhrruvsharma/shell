@@ -10,6 +10,8 @@ Singleton {
     id: root
 
     property alias enabled: adapter.enabled
+    // the monitor it's on by name, "" for the first (DesktopWidgets.screenOf)
+    property alias screen: adapter.screen
     property alias posX: adapter.posX
     property alias posY: adapter.posY
     property alias boxWidth: adapter.boxWidth
@@ -58,6 +60,7 @@ Singleton {
 
     function reset() {
         adapter.enabled = true;
+        adapter.screen = "";
         adapter.posX = 40;
         adapter.posY = 880;
         adapter.boxWidth = 260;
@@ -96,6 +99,7 @@ Singleton {
     JsonAdapter {
         id: adapter
         property bool enabled: true
+        property string screen: ""
         property real posX: 40
         property real posY: 880
         property real boxWidth: 260

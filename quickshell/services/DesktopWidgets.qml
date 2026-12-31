@@ -7,7 +7,9 @@ import QtQuick
 // Desktop widgets (modules/desktopwidgets): which are on and where they sit.
 // A position is stored as a fraction of the free space on the screen
 // (0 = left/top edge, 1 = right/bottom edge), so widgets stay on screen and
-// keep their place across resolutions. The visualizer keeps its own settings
+// keep their place across resolutions, with the name of the monitor it's on;
+// without one, or while that monitor is away, a widget is on the first. The
+// visualizer keeps its own settings
 // (services/CavaWidget.qml); here it is only listed and switched.
 //
 // Settings: ~/.config/quickshell/desktopwidgets.json.
@@ -51,16 +53,29 @@ Singleton {
         setEnabled(id, !enabled(id));
     }
 
-    // { x, y } fractions.
+    // The widget being dragged: the others let the pointer through meanwhile,
+    // or it would be dropped where it crosses one.
+    property string dragged: ""
+
+    // The monitor called `name`, else the first.
+    function screenOf(name) {
+        return Quickshell.screens.find(s => s.name === name) ?? Quickshell.screens[0] ?? null;
+    }
+
+    // { x, y } fractions, and the monitor's name in `screen` once it has one.
     function pos(id) {
         const p = adapter.positions[id];
         const w = info(id);
         return p ? p : { x: w ? w.x : 0, y: w ? w.y : 0 };
     }
 
-    function setPos(id, x, y) {
+    // (without `screen` it stays on the monitor it's on)
+    function setPos(id, x, y, screen) {
+        const on = screen ?? adapter.positions[id]?.screen;
         const next = Object.assign({}, adapter.positions);
         next[id] = { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
+        if (on)
+            next[id].screen = on;
         adapter.positions = next;
     }
 
@@ -68,6 +83,7 @@ Singleton {
         adapter.positions = ({});
         CavaWidget.posX = 40;
         CavaWidget.posY = 880;
+        CavaWidget.screen = "";
         CavaWidget.save();
     }
 
