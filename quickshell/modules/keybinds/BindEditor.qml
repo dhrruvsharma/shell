@@ -35,6 +35,8 @@ Card {
     property string error: ""
     property var appIcon: null
     property var appName: null
+    // the keyboard is on screen, to click a key on (it isn't on a short one)
+    property bool keyboardShown: true
 
     signal cancelled
     signal saveRequested(var ops, string summary)
@@ -56,6 +58,9 @@ Card {
         error = "";
         replace = false;
         whereTouched = false;
+        scroller.contentY = 0;
+        sectionMenu.visible = false;
+        appPicker.visible = false;
         heldMods = [];
         armedDelete = false;
         if (b) {
@@ -199,7 +204,7 @@ Card {
     function commit() {
         error = "";
         if (!key) {
-            error = "Pick a key: record one, or click it on the keyboard";
+            error = keyboardShown ? "Pick a key: record one, or click it on the keyboard" : "Press Record, then the shortcut you want";
             return;
         }
         if (!dispatcherExpr) {
@@ -452,725 +457,753 @@ Card {
             }
         }
 
-        RowLayout {
+        // Scrolls when the panel is too short for all of it.
+        Flickable {
+            id: scroller
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 24
+            contentWidth: width
+            contentHeight: Math.max(height, body.implicitHeight)
+            interactive: contentHeight > height
+            clip: interactive
+            boundsBehavior: Flickable.StopAtBounds
+            onContentYChanged: sectionMenu.visible = false
+            ScrollBar.vertical: StyledScrollBar {
+                parent: editor
+                visible: scroller.interactive
+                x: editor.width - width - 6
+                y: scroller.y + 18
+                height: scroller.height
+                thickness: 4
+                handleColor: Colors.outline_variant
+            }
 
-            // ── Shortcut and action ──────────────────────────────────────────
-            ColumnLayout {
-                Layout.preferredWidth: Math.round((editor.width - 36 - 24) * 0.55)
-                Layout.maximumWidth: Math.round((editor.width - 36 - 24) * 0.55)
-                Layout.fillWidth: false
-                Layout.fillHeight: true
-                spacing: 8
+            RowLayout {
+                id: body
+                width: scroller.width
+                height: scroller.contentHeight
+                spacing: 24
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
+                // ── Shortcut and action ──────────────────────────────────────────
+                ColumnLayout {
+                    Layout.preferredWidth: Math.round((editor.width - 36 - 24) * 0.55)
+                    Layout.maximumWidth: Math.round((editor.width - 36 - 24) * 0.55)
+                    Layout.fillWidth: false
+                    Layout.fillHeight: true
+                    spacing: 8
 
-                    Caption {
+                    RowLayout {
                         Layout.fillWidth: true
-                        text: "SHORTCUT"
-                    }
+                        spacing: 6
 
-                    Repeater {
-                        model: ["SUPER", "CTRL", "ALT", "SHIFT"]
+                        Caption {
+                            Layout.fillWidth: true
+                            text: "SHORTCUT"
+                        }
 
-                        delegate: Chip {
-                            required property string modelData
-                            implicitHeight: 24
-                            pad: 10
-                            label: KeyData.modLabel(modelData)
-                            on: editor.mods.includes(modelData)
-                            onClicked: editor.toggleMod(modelData)
+                        Repeater {
+                            model: ["SUPER", "CTRL", "ALT", "SHIFT"]
+
+                            delegate: Chip {
+                                required property string modelData
+                                implicitHeight: 24
+                                pad: 10
+                                label: KeyData.modLabel(modelData)
+                                on: editor.mods.includes(modelData)
+                                onClicked: editor.toggleMod(modelData)
+                            }
                         }
                     }
-                }
 
-                Rectangle {
-                    id: comboBox
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 54
-                    radius: Services.DesktopTheme.rad(14)
-                    color: Colors.surface_container
-                    border.width: editor.recording ? 2 : 1
-                    border.color: editor.recording ? Services.DesktopTheme.accent : Colors.withAlpha(Colors.outline_variant, 0.8)
+                    Rectangle {
+                        id: comboBox
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 54
+                        radius: Services.DesktopTheme.rad(14)
+                        color: Colors.surface_container
+                        border.width: editor.recording ? 2 : 1
+                        border.color: editor.recording ? Services.DesktopTheme.accent : Colors.withAlpha(Colors.outline_variant, 0.8)
 
-                    // Recording takes the mouse too: a click or a scroll
-                    // here, with modifiers held, binds that.
-                    MouseArea {
-                        anchors.fill: parent
-                        enabled: editor.recording
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-                        onPressed: mouse => editor.took(KeyData.modsOf(mouse.modifiers),
-                            mouse.button === Qt.RightButton ? "mouse:273" : mouse.button === Qt.MiddleButton ? "mouse:274" : "mouse:272")
-                        onWheel: wheel => editor.took(KeyData.modsOf(wheel.modifiers), wheel.angleDelta.y > 0 ? "mouse_up" : "mouse_down")
-                    }
-
-                    KeyCombo {
-                        x: 14
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: !editor.recording
-                        mods: editor.mods
-                        key: editor.key
-                        size: 14
-                        placeholder: true
-                    }
-
-                    Row {
-                        x: 16
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: editor.recording
-                        spacing: 10
+                        // Recording takes the mouse too: a click or a scroll
+                        // here, with modifiers held, binds that.
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: editor.recording
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                            onPressed: mouse => editor.took(KeyData.modsOf(mouse.modifiers),
+                                mouse.button === Qt.RightButton ? "mouse:273" : mouse.button === Qt.MiddleButton ? "mouse:274" : "mouse:272")
+                            onWheel: wheel => editor.took(KeyData.modsOf(wheel.modifiers), wheel.angleDelta.y > 0 ? "mouse_up" : "mouse_down")
+                        }
 
                         KeyCombo {
+                            x: 14
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: editor.heldMods.length > 0
-                            mods: editor.heldMods
+                            visible: !editor.recording
+                            mods: editor.mods
+                            key: editor.key
                             size: 14
+                            placeholder: true
+                        }
+
+                        Row {
+                            x: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: editor.recording
+                            spacing: 10
+
+                            KeyCombo {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: editor.heldMods.length > 0
+                                mods: editor.heldMods
+                                size: 14
+                            }
+
+                            StyledText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: editor.heldMods.length ? "and a key…" : "Press the shortcut, or click or scroll here"
+                                font.pixelSize: 13
+                                color: Colors.on_surface_variant
+                            }
+                        }
+
+                        PanelButton {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            implicitHeight: 36
+                            icon: editor.recording ? "stop_circle" : "radio_button_checked"
+                            text: editor.recording ? "Esc to stop" : "Record"
+                            primary: editor.recording
+                            onClicked: editor.record()
+                        }
+                    }
+
+                    // what's on that key already
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: editor.conflicts.length > 0
+                        spacing: 8
+
+                        Glyph {
+                            text: "warning"
+                            filled: true
+                            font.pixelSize: 15
+                            color: Colors.error
                         }
 
                         StyledText {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: editor.heldMods.length ? "and a key…" : "Press the shortcut, or click or scroll here"
-                            font.pixelSize: 13
-                            color: Colors.on_surface_variant
+                            Layout.fillWidth: true
+                            text: {
+                                const c = editor.conflicts[0];
+                                if (!c)
+                                    return "";
+                                const what = c.liveOnly ? "something outside your files" : "“" + (c.category === "app" && editor.appName ? editor.appName(c.app) || c.title : c.title) + "”" + (c.generated ? " (a loop)" : "");
+                                return "Already " + what + (editor.conflicts.length > 1 ? " and " + (editor.conflicts.length - 1) + " more" : "")
+                                    + (KeyData.umbriel ? "; this takes its place" : "; both would go off");
+                            }
+                            font.pixelSize: 12
+                            color: Colors.error
+                            elide: Text.ElideRight
+                        }
+
+                        Chip {
+                            visible: editor.canReplace && !KeyData.umbriel
+                            implicitHeight: 24
+                            pad: 10
+                            icon: editor.replace ? "check" : ""
+                            label: "Replace it"
+                            on: editor.replace
+                            onClicked: editor.replace = !editor.replace
                         }
                     }
 
-                    PanelButton {
-                        anchors.right: parent.right
-                        anchors.rightMargin: 8
-                        anchors.verticalCenter: parent.verticalCenter
-                        implicitHeight: 36
-                        icon: editor.recording ? "stop_circle" : "radio_button_checked"
-                        text: editor.recording ? "Esc to stop" : "Record"
-                        primary: editor.recording
-                        onClicked: editor.record()
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.topMargin: 4
+                        spacing: 6
+
+                        Caption {
+                            Layout.fillWidth: true
+                            text: "ACTION"
+                        }
+
+                        Repeater {
+                            model: KeyData.tabs
+
+                            delegate: Chip {
+                                required property var modelData
+                                implicitHeight: 26
+                                pad: 10
+                                icon: modelData.icon
+                                label: modelData.label
+                                on: editor.tab === modelData.id
+                                onClicked: editor.chooseTab(modelData.id)
+                            }
+                        }
+                    }
+
+                    // ── The tab's content ────────────────────────────────────────
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        // room for any tab, on a panel that has to scroll
+                        implicitHeight: 150
+
+                        // Run: a command
+                        ColumnLayout {
+                            anchors.fill: parent
+                            visible: editor.tab === "run"
+                            spacing: 8
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Field {
+                                    id: commandField
+                                    Layout.fillWidth: true
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 12
+                                    placeholderText: "Command, e.g. kitty -e btop"
+                                    text: editor.preset === "exec" || editor.preset === "ipc" ? editor.param : ""
+                                    onTextEdited: {
+                                        editor.preset = "exec";
+                                        editor.param = text;
+                                    }
+                                    Keys.onReturnPressed: editor.commit()
+                                }
+
+                                PanelButton {
+                                    implicitHeight: 36
+                                    icon: "apps"
+                                    text: "Apps"
+                                    onClicked: appPicker.visible = !appPicker.visible
+                                }
+                            }
+
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Repeater {
+                                    model: KeyData.commands
+
+                                    delegate: Chip {
+                                        required property var modelData
+                                        implicitHeight: 26
+                                        pad: 10
+                                        icon: modelData.icon
+                                        label: modelData.label
+                                        on: editor.preset === "exec" && editor.param === modelData.cmd
+                                        onClicked: {
+                                            editor.choose("exec");
+                                            editor.param = modelData.cmd;
+                                        }
+                                    }
+                                }
+                            }
+
+                            Item {
+                                Layout.fillHeight: true
+                            }
+                        }
+
+                        // Shell: the shell's IPC commands
+                        ColumnLayout {
+                            anchors.fill: parent
+                            visible: editor.tab === "shell"
+                            spacing: 6
+
+                            Field {
+                                id: ipcSearch
+                                Layout.fillWidth: true
+                                placeholderText: "Search the shell's panels and actions"
+                            }
+
+                            ListView {
+                                id: ipcList
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                clip: true
+                                spacing: 2
+                                boundsBehavior: Flickable.StopAtBounds
+                                model: {
+                                    const q = ipcSearch.text.trim().toLowerCase();
+                                    return editor.ipcCommands.filter(c => !q || (c.text + " " + c.subtext).toLowerCase().includes(q));
+                                }
+                                ScrollBar.vertical: StyledScrollBar {
+                                    thickness: 4
+                                    handleColor: Colors.outline_variant
+                                }
+
+                                delegate: ClickableRect {
+                                    id: ipcRow
+                                    required property var modelData
+                                    readonly property bool on: editor.preset === "ipc" && editor.param === modelData.text
+                                    width: ipcList.width - 8
+                                    height: 40
+                                    radius: Services.DesktopTheme.rad(10)
+                                    cursorShape: Qt.PointingHandCursor
+                                    color: on ? Colors.withAlpha(Services.DesktopTheme.accent, 0.16) : hovered ? Colors.surface_container_high : "transparent"
+                                    onClicked: {
+                                        editor.choose("ipc");
+                                        editor.param = modelData.text;
+                                    }
+
+                                    Column {
+                                        x: 10
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: parent.width - 20
+
+                                        StyledText {
+                                            width: parent.width
+                                            text: ipcRow.modelData.subtext
+                                            font.pixelSize: 12
+                                            font.weight: ipcRow.on ? Font.DemiBold : Font.Medium
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            width: parent.width
+                                            text: ipcRow.modelData.text
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 10
+                                            color: Colors.on_surface_variant
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Window: what to do to the focused window
+                        ColumnLayout {
+                            anchors.fill: parent
+                            visible: editor.tab === "window"
+                            spacing: 10
+
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Repeater {
+                                    model: KeyData.presets.filter(p => p.tab === "window")
+
+                                    delegate: Chip {
+                                        required property var modelData
+                                        implicitHeight: 28
+                                        pad: 11
+                                        icon: modelData.icon
+                                        label: modelData.label
+                                        on: editor.preset === modelData.id
+                                        onClicked: editor.choose(modelData.id)
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                visible: editor.preset === "focusdir" || editor.preset === "movedir"
+                                spacing: 6
+
+                                StyledText {
+                                    text: "Towards"
+                                    font.pixelSize: 12
+                                    color: Colors.on_surface_variant
+                                }
+
+                                Repeater {
+                                    model: [["left", "arrow_back"], ["up", "arrow_upward"], ["down", "arrow_downward"], ["right", "arrow_forward"]]
+
+                                    delegate: Chip {
+                                        required property var modelData
+                                        pad: 9
+                                        icon: modelData[1]
+                                        on: editor.param === modelData[0]
+                                        onClicked: editor.param = modelData[0]
+                                    }
+                                }
+                            }
+
+                            Field {
+                                Layout.fillWidth: true
+                                visible: editor.preset === "layout"
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 12
+                                placeholderText: KeyData.umbriel ? "scrolling, dwindle, master, stacking, or toggle and two of them"
+                                    : "Layout message, e.g. togglesplit or colresize +0.1"
+                                text: editor.preset === "layout" ? editor.param : ""
+                                onTextEdited: editor.param = text
+                                Keys.onReturnPressed: editor.commit()
+                            }
+
+                            Item {
+                                Layout.fillHeight: true
+                            }
+                        }
+
+                        // Workspace: go, send, scratchpad
+                        ColumnLayout {
+                            anchors.fill: parent
+                            visible: editor.tab === "workspace"
+                            spacing: 10
+
+                            Row {
+                                spacing: 6
+
+                                Repeater {
+                                    model: KeyData.presets.filter(p => p.tab === "workspace")
+
+                                    delegate: Chip {
+                                        required property var modelData
+                                        icon: modelData.icon
+                                        label: modelData.label
+                                        on: editor.preset === modelData.id
+                                        onClicked: editor.choose(modelData.id)
+                                    }
+                                }
+                            }
+
+                            Flow {
+                                Layout.fillWidth: true
+                                visible: editor.preset === "focusws" || editor.preset === "movews"
+                                spacing: 6
+
+                                Repeater {
+                                    model: KeyData.workspaces
+
+                                    delegate: Chip {
+                                        required property var modelData
+                                        pad: 10
+                                        label: modelData[0]
+                                        on: editor.param === modelData[1]
+                                        onClicked: editor.param = modelData[1]
+                                    }
+                                }
+                            }
+
+                            Field {
+                                Layout.fillWidth: true
+                                placeholderText: editor.preset === "special" ? "Scratchpad name"
+                                    : KeyData.umbriel ? "Or any workspace: 11, or its name" : "Or any workspace: 11, name:web, previous, empty…"
+                                text: editor.param
+                                onTextEdited: editor.param = text
+                                Keys.onReturnPressed: editor.commit()
+                            }
+
+                            Item {
+                                Layout.fillHeight: true
+                            }
+                        }
+
+                        // Lua: any dispatcher
+                        ColumnLayout {
+                            anchors.fill: parent
+                            visible: editor.tab === "lua"
+                            spacing: 6
+
+                            ScrollView {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+
+                                TextArea {
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 12
+                                    color: Colors.on_surface
+                                    placeholderText: "hl.dsp.window.swap({ direction = \"l\" })"
+                                    placeholderTextColor: Colors.on_surface_variant
+                                    wrapMode: TextArea.WrapAnywhere
+                                    selectByMouse: true
+                                    text: editor.preset === "lua" ? editor.param : ""
+                                    onTextChanged: if (activeFocus && editor.preset === "lua") editor.param = text
+                                    padding: 10
+                                    background: Rectangle {
+                                        radius: Services.DesktopTheme.rad(10)
+                                        color: Colors.surface_container
+                                        border.width: 1
+                                        border.color: parent.activeFocus ? Services.DesktopTheme.accent : Colors.withAlpha(Colors.outline_variant, 0.8)
+                                    }
+                                }
+                            }
+
+                            StyledText {
+                                Layout.fillWidth: true
+                                text: "Any hl.dsp dispatcher, or a function. Hyprland builds it once before it's saved."
+                                font.pixelSize: 11
+                                color: Colors.on_surface_variant
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+
+                        // Action: any of Umbriel's
+                        ColumnLayout {
+                            anchors.fill: parent
+                            visible: editor.tab === "action"
+                            spacing: 6
+
+                            Field {
+                                Layout.fillWidth: true
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 12
+                                placeholderText: "Search Umbriel's actions, or write one"
+                                text: editor.preset === "action" ? editor.param : ""
+                                onTextEdited: editor.param = text
+                                Keys.onReturnPressed: editor.commit()
+                            }
+
+                            ListView {
+                                id: actionList
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                clip: true
+                                spacing: 2
+                                boundsBehavior: Flickable.StopAtBounds
+                                // Those with every word, or the one that's being
+                                // given its arguments.
+                                model: {
+                                    const words = (editor.preset === "action" ? editor.param : "").trim().toLowerCase().split(/\s+/);
+                                    const all = Services.Keybinds.actions;
+                                    return all.some(a => a.name === words[0]) ? all.filter(a => a.name.startsWith(words[0]))
+                                        : all.filter(a => words.every(w => (a.name + " " + a.group + " " + a.text).toLowerCase().includes(w)));
+                                }
+                                ScrollBar.vertical: StyledScrollBar {
+                                    thickness: 4
+                                    handleColor: Colors.outline_variant
+                                }
+
+                                delegate: ClickableRect {
+                                    id: actionRow
+                                    required property var modelData
+                                    readonly property bool on: editor.param.split(" ")[0] === modelData.name
+                                    width: actionList.width - 8
+                                    height: 40
+                                    radius: Services.DesktopTheme.rad(10)
+                                    cursorShape: Qt.PointingHandCursor
+                                    color: on ? Colors.withAlpha(Services.DesktopTheme.accent, 0.16) : hovered ? Colors.surface_container_high : "transparent"
+                                    onClicked: if (!on) editor.param = modelData.name + (/^[<-]/.test(modelData.args) ? " " : "")
+
+                                    Column {
+                                        x: 10
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: parent.width - 20
+
+                                        StyledText {
+                                            width: parent.width
+                                            text: actionRow.modelData.text
+                                            font.pixelSize: 12
+                                            font.weight: actionRow.on ? Font.DemiBold : Font.Medium
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            width: parent.width
+                                            text: actionRow.modelData.name + " " + actionRow.modelData.args
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 10
+                                            color: Colors.on_surface_variant
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
-                // what's on that key already
-                RowLayout {
+                // ── Label, options, where, preview ───────────────────────────────
+                ColumnLayout {
                     Layout.fillWidth: true
-                    visible: editor.conflicts.length > 0
+                    Layout.fillHeight: true
                     spacing: 8
 
-                    Glyph {
-                        text: "warning"
-                        filled: true
-                        font.pixelSize: 15
-                        color: Colors.error
+                    Caption {
+                        text: "LABEL"
+                    }
+
+                    Field {
+                        Layout.fillWidth: true
+                        placeholderText: "Optional: what it does, in your words"
+                        text: editor.description
+                        onTextEdited: editor.description = text
+                        Keys.onReturnPressed: editor.commit()
+                    }
+
+                    Caption {
+                        Layout.topMargin: 4
+                        text: "OPTIONS"
+                    }
+
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Repeater {
+                            model: KeyData.flags
+
+                            delegate: Chip {
+                                id: flagChip
+                                required property var modelData
+                                implicitHeight: 26
+                                pad: 10
+                                icon: on ? "check" : ""
+                                label: modelData.label
+                                on: !!editor.flags[modelData.id]
+                                onClicked: editor.setFlag(modelData.id, !on)
+                                onEntered: editor.hint = modelData.hint
+                                onExited: if (editor.hint === modelData.hint) editor.hint = ""
+                            }
+                        }
                     }
 
                     StyledText {
                         Layout.fillWidth: true
-                        text: {
-                            const c = editor.conflicts[0];
-                            if (!c)
-                                return "";
-                            const what = c.liveOnly ? "something outside your files" : "“" + (c.category === "app" && editor.appName ? editor.appName(c.app) || c.title : c.title) + "”" + (c.generated ? " (a loop)" : "");
-                            return "Already " + what + (editor.conflicts.length > 1 ? " and " + (editor.conflicts.length - 1) + " more" : "")
-                                + (KeyData.umbriel ? "; this takes its place" : "; both would go off");
-                        }
-                        font.pixelSize: 12
-                        color: Colors.error
+                        text: editor.hint
+                        font.pixelSize: 11
+                        color: Colors.on_surface_variant
+                        visible: text !== ""
                         elide: Text.ElideRight
                     }
-
-                    Chip {
-                        visible: editor.canReplace && !KeyData.umbriel
-                        implicitHeight: 24
-                        pad: 10
-                        icon: editor.replace ? "check" : ""
-                        label: "Replace it"
-                        on: editor.replace
-                        onClicked: editor.replace = !editor.replace
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.topMargin: 4
-                    spacing: 6
 
                     Caption {
+                        Layout.topMargin: 4
+                        visible: !editor.bind
+                        text: "SAVE TO"
+                    }
+
+                    RowLayout {
                         Layout.fillWidth: true
-                        text: "ACTION"
-                    }
-
-                    Repeater {
-                        model: KeyData.tabs
-
-                        delegate: Chip {
-                            required property var modelData
-                            implicitHeight: 26
-                            pad: 10
-                            icon: modelData.icon
-                            label: modelData.label
-                            on: editor.tab === modelData.id
-                            onClicked: editor.chooseTab(modelData.id)
-                        }
-                    }
-                }
-
-                // ── The tab's content ────────────────────────────────────────
-                Item {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-
-                    // Run: a command
-                    ColumnLayout {
-                        anchors.fill: parent
-                        visible: editor.tab === "run"
-                        spacing: 8
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-
-                            Field {
-                                id: commandField
-                                Layout.fillWidth: true
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 12
-                                placeholderText: "Command, e.g. kitty -e btop"
-                                text: editor.preset === "exec" || editor.preset === "ipc" ? editor.param : ""
-                                onTextEdited: {
-                                    editor.preset = "exec";
-                                    editor.param = text;
-                                }
-                                Keys.onReturnPressed: editor.commit()
-                            }
-
-                            PanelButton {
-                                implicitHeight: 36
-                                icon: "apps"
-                                text: "Apps"
-                                onClicked: appPicker.visible = !appPicker.visible
-                            }
-                        }
-
-                        Flow {
-                            Layout.fillWidth: true
-                            spacing: 6
-
-                            Repeater {
-                                model: KeyData.commands
-
-                                delegate: Chip {
-                                    required property var modelData
-                                    implicitHeight: 26
-                                    pad: 10
-                                    icon: modelData.icon
-                                    label: modelData.label
-                                    on: editor.preset === "exec" && editor.param === modelData.cmd
-                                    onClicked: {
-                                        editor.choose("exec");
-                                        editor.param = modelData.cmd;
-                                    }
-                                }
-                            }
-                        }
-
-                        Item {
-                            Layout.fillHeight: true
-                        }
-                    }
-
-                    // Shell: the shell's IPC commands
-                    ColumnLayout {
-                        anchors.fill: parent
-                        visible: editor.tab === "shell"
+                        visible: !editor.bind
                         spacing: 6
 
-                        Field {
-                            id: ipcSearch
-                            Layout.fillWidth: true
-                            placeholderText: "Search the shell's panels and actions"
-                        }
+                        Repeater {
+                            model: Services.Keybinds.files.map(f => f.name)
 
-                        ListView {
-                            id: ipcList
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
-                            spacing: 2
-                            boundsBehavior: Flickable.StopAtBounds
-                            model: {
-                                const q = ipcSearch.text.trim().toLowerCase();
-                                return editor.ipcCommands.filter(c => !q || (c.text + " " + c.subtext).toLowerCase().includes(q));
-                            }
-                            ScrollBar.vertical: StyledScrollBar {
-                                thickness: 4
-                                handleColor: Colors.outline_variant
-                            }
-
-                            delegate: ClickableRect {
-                                id: ipcRow
-                                required property var modelData
-                                readonly property bool on: editor.preset === "ipc" && editor.param === modelData.text
-                                width: ipcList.width - 8
-                                height: 40
-                                radius: Services.DesktopTheme.rad(10)
-                                cursorShape: Qt.PointingHandCursor
-                                color: on ? Colors.withAlpha(Services.DesktopTheme.accent, 0.16) : hovered ? Colors.surface_container_high : "transparent"
+                            delegate: Chip {
+                                required property string modelData
+                                implicitHeight: 28
+                                pad: 10
+                                label: modelData
+                                on: editor.file === modelData
                                 onClicked: {
-                                    editor.choose("ipc");
-                                    editor.param = modelData.text;
-                                }
-
-                                Column {
-                                    x: 10
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width - 20
-
-                                    StyledText {
-                                        width: parent.width
-                                        text: ipcRow.modelData.subtext
-                                        font.pixelSize: 12
-                                        font.weight: ipcRow.on ? Font.DemiBold : Font.Medium
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Text {
-                                        width: parent.width
-                                        text: ipcRow.modelData.text
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 10
-                                        color: Colors.on_surface_variant
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Window: what to do to the focused window
-                    ColumnLayout {
-                        anchors.fill: parent
-                        visible: editor.tab === "window"
-                        spacing: 10
-
-                        Flow {
-                            Layout.fillWidth: true
-                            spacing: 6
-
-                            Repeater {
-                                model: KeyData.presets.filter(p => p.tab === "window")
-
-                                delegate: Chip {
-                                    required property var modelData
-                                    implicitHeight: 28
-                                    pad: 11
-                                    icon: modelData.icon
-                                    label: modelData.label
-                                    on: editor.preset === modelData.id
-                                    onClicked: editor.choose(modelData.id)
+                                    editor.whereTouched = true;
+                                    editor.file = modelData;
+                                    const f = Services.Keybinds.fileInfo(modelData);
+                                    if (f && !f.sections.some(s => s.title === editor.section))
+                                        editor.section = f.sections[0]?.title ?? "";
                                 }
                             }
                         }
 
-                        RowLayout {
+                        ClickableRect {
+                            id: sectionButton
                             Layout.fillWidth: true
-                            visible: editor.preset === "focusdir" || editor.preset === "movedir"
-                            spacing: 6
+                            implicitHeight: 28
+                            radius: Services.DesktopTheme.rad(14)
+                            cursorShape: Qt.PointingHandCursor
+                            color: hovered || sectionMenu.visible ? Colors.surface_container_highest : Colors.surface_container_high
+                            border.width: 1
+                            border.color: Colors.withAlpha(Colors.outline_variant, 0.7)
+                            onClicked: {
+                                sectionMenu.at = sectionButton.mapToItem(editor, 0, 0);
+                                sectionMenu.visible = !sectionMenu.visible;
+                            }
 
                             StyledText {
-                                text: "Towards"
+                                x: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - 40
+                                text: "under “" + editor.section + "”"
                                 font.pixelSize: 12
+                                elide: Text.ElideRight
+                            }
+
+                            Glyph {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "unfold_more"
+                                font.pixelSize: 16
                                 color: Colors.on_surface_variant
                             }
-
-                            Repeater {
-                                model: [["left", "arrow_back"], ["up", "arrow_upward"], ["down", "arrow_downward"], ["right", "arrow_forward"]]
-
-                                delegate: Chip {
-                                    required property var modelData
-                                    pad: 9
-                                    icon: modelData[1]
-                                    on: editor.param === modelData[0]
-                                    onClicked: editor.param = modelData[0]
-                                }
-                            }
-                        }
-
-                        Field {
-                            Layout.fillWidth: true
-                            visible: editor.preset === "layout"
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 12
-                            placeholderText: KeyData.umbriel ? "scrolling, dwindle, master, stacking, or toggle and two of them"
-                                : "Layout message, e.g. togglesplit or colresize +0.1"
-                            text: editor.preset === "layout" ? editor.param : ""
-                            onTextEdited: editor.param = text
-                            Keys.onReturnPressed: editor.commit()
-                        }
-
-                        Item {
-                            Layout.fillHeight: true
                         }
                     }
 
-                    // Workspace: go, send, scratchpad
-                    ColumnLayout {
-                        anchors.fill: parent
-                        visible: editor.tab === "workspace"
-                        spacing: 10
-
-                        Row {
-                            spacing: 6
-
-                            Repeater {
-                                model: KeyData.presets.filter(p => p.tab === "workspace")
-
-                                delegate: Chip {
-                                    required property var modelData
-                                    icon: modelData.icon
-                                    label: modelData.label
-                                    on: editor.preset === modelData.id
-                                    onClicked: editor.choose(modelData.id)
-                                }
-                            }
-                        }
-
-                        Flow {
-                            Layout.fillWidth: true
-                            visible: editor.preset === "focusws" || editor.preset === "movews"
-                            spacing: 6
-
-                            Repeater {
-                                model: KeyData.workspaces
-
-                                delegate: Chip {
-                                    required property var modelData
-                                    pad: 10
-                                    label: modelData[0]
-                                    on: editor.param === modelData[1]
-                                    onClicked: editor.param = modelData[1]
-                                }
-                            }
-                        }
-
-                        Field {
-                            Layout.fillWidth: true
-                            placeholderText: editor.preset === "special" ? "Scratchpad name"
-                                : KeyData.umbriel ? "Or any workspace: 11, or its name" : "Or any workspace: 11, name:web, previous, empty…"
-                            text: editor.param
-                            onTextEdited: editor.param = text
-                            Keys.onReturnPressed: editor.commit()
-                        }
-
-                        Item {
-                            Layout.fillHeight: true
-                        }
+                    Caption {
+                        Layout.topMargin: 4
+                        text: "WRITES"
                     }
 
-                    // Lua: any dispatcher
-                    ColumnLayout {
-                        anchors.fill: parent
-                        visible: editor.tab === "lua"
-                        spacing: 6
-
-                        ScrollView {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-
-                            TextArea {
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 12
-                                color: Colors.on_surface
-                                placeholderText: "hl.dsp.window.swap({ direction = \"l\" })"
-                                placeholderTextColor: Colors.on_surface_variant
-                                wrapMode: TextArea.WrapAnywhere
-                                selectByMouse: true
-                                text: editor.preset === "lua" ? editor.param : ""
-                                onTextChanged: if (activeFocus && editor.preset === "lua") editor.param = text
-                                padding: 10
-                                background: Rectangle {
-                                    radius: Services.DesktopTheme.rad(10)
-                                    color: Colors.surface_container
-                                    border.width: 1
-                                    border.color: parent.activeFocus ? Services.DesktopTheme.accent : Colors.withAlpha(Colors.outline_variant, 0.8)
-                                }
-                            }
-                        }
-
-                        StyledText {
-                            Layout.fillWidth: true
-                            text: "Any hl.dsp dispatcher, or a function. Hyprland builds it once before it's saved."
-                            font.pixelSize: 11
-                            color: Colors.on_surface_variant
-                            wrapMode: Text.WordWrap
-                        }
-                    }
-
-                    // Action: any of Umbriel's
-                    ColumnLayout {
-                        anchors.fill: parent
-                        visible: editor.tab === "action"
-                        spacing: 6
-
-                        Field {
-                            Layout.fillWidth: true
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 12
-                            placeholderText: "Search Umbriel's actions, or write one"
-                            text: editor.preset === "action" ? editor.param : ""
-                            onTextEdited: editor.param = text
-                            Keys.onReturnPressed: editor.commit()
-                        }
-
-                        ListView {
-                            id: actionList
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
-                            spacing: 2
-                            boundsBehavior: Flickable.StopAtBounds
-                            // Those with every word, or the one that's being
-                            // given its arguments.
-                            model: {
-                                const words = (editor.preset === "action" ? editor.param : "").trim().toLowerCase().split(/\s+/);
-                                const all = Services.Keybinds.actions;
-                                return all.some(a => a.name === words[0]) ? all.filter(a => a.name.startsWith(words[0]))
-                                    : all.filter(a => words.every(w => (a.name + " " + a.group + " " + a.text).toLowerCase().includes(w)));
-                            }
-                            ScrollBar.vertical: StyledScrollBar {
-                                thickness: 4
-                                handleColor: Colors.outline_variant
-                            }
-
-                            delegate: ClickableRect {
-                                id: actionRow
-                                required property var modelData
-                                readonly property bool on: editor.param.split(" ")[0] === modelData.name
-                                width: actionList.width - 8
-                                height: 40
-                                radius: Services.DesktopTheme.rad(10)
-                                cursorShape: Qt.PointingHandCursor
-                                color: on ? Colors.withAlpha(Services.DesktopTheme.accent, 0.16) : hovered ? Colors.surface_container_high : "transparent"
-                                onClicked: if (!on) editor.param = modelData.name + (/^[<-]/.test(modelData.args) ? " " : "")
-
-                                Column {
-                                    x: 10
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width - 20
-
-                                    StyledText {
-                                        width: parent.width
-                                        text: actionRow.modelData.text
-                                        font.pixelSize: 12
-                                        font.weight: actionRow.on ? Font.DemiBold : Font.Medium
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Text {
-                                        width: parent.width
-                                        text: actionRow.modelData.name + " " + actionRow.modelData.args
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 10
-                                        color: Colors.on_surface_variant
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ── Label, options, where, preview ───────────────────────────────
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: 8
-
-                Caption {
-                    text: "LABEL"
-                }
-
-                Field {
-                    Layout.fillWidth: true
-                    placeholderText: "Optional: what it does, in your words"
-                    text: editor.description
-                    onTextEdited: editor.description = text
-                    Keys.onReturnPressed: editor.commit()
-                }
-
-                Caption {
-                    Layout.topMargin: 4
-                    text: "OPTIONS"
-                }
-
-                Flow {
-                    Layout.fillWidth: true
-                    spacing: 6
-
-                    Repeater {
-                        model: KeyData.flags
-
-                        delegate: Chip {
-                            id: flagChip
-                            required property var modelData
-                            implicitHeight: 26
-                            pad: 10
-                            icon: on ? "check" : ""
-                            label: modelData.label
-                            on: !!editor.flags[modelData.id]
-                            onClicked: editor.setFlag(modelData.id, !on)
-                            onEntered: editor.hint = modelData.hint
-                            onExited: if (editor.hint === modelData.hint) editor.hint = ""
-                        }
-                    }
-                }
-
-                StyledText {
-                    Layout.fillWidth: true
-                    text: editor.hint
-                    font.pixelSize: 11
-                    color: Colors.on_surface_variant
-                    visible: text !== ""
-                    elide: Text.ElideRight
-                }
-
-                Caption {
-                    Layout.topMargin: 4
-                    visible: !editor.bind
-                    text: "SAVE TO"
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: !editor.bind
-                    spacing: 6
-
-                    Repeater {
-                        model: Services.Keybinds.files.map(f => f.name)
-
-                        delegate: Chip {
-                            required property string modelData
-                            implicitHeight: 28
-                            pad: 10
-                            label: modelData
-                            on: editor.file === modelData
-                            onClicked: {
-                                editor.whereTouched = true;
-                                editor.file = modelData;
-                                const f = Services.Keybinds.fileInfo(modelData);
-                                if (f && !f.sections.some(s => s.title === editor.section))
-                                    editor.section = f.sections[0]?.title ?? "";
-                            }
-                        }
-                    }
-
-                    ClickableRect {
-                        id: sectionButton
+                    Rectangle {
                         Layout.fillWidth: true
-                        implicitHeight: 28
-                        radius: Services.DesktopTheme.rad(14)
-                        cursorShape: Qt.PointingHandCursor
-                        color: hovered || sectionMenu.visible ? Colors.surface_container_highest : Colors.surface_container_high
-                        border.width: 1
-                        border.color: Colors.withAlpha(Colors.outline_variant, 0.7)
-                        onClicked: sectionMenu.visible = !sectionMenu.visible
+                        Layout.preferredHeight: previewText.implicitHeight + 16
+                        radius: Services.DesktopTheme.rad(10)
+                        color: Colors.surface_container
 
-                        StyledText {
-                            x: 12
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - 40
-                            text: "under “" + editor.section + "”"
-                            font.pixelSize: 12
+                        Text {
+                            id: previewText
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            text: editor.preview
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: 11
+                            color: Colors.on_surface
+                            wrapMode: Text.WrapAnywhere
+                            maximumLineCount: 3
                             elide: Text.ElideRight
-                        }
-
-                        Glyph {
-                            anchors.right: parent.right
-                            anchors.rightMargin: 8
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "unfold_more"
-                            font.pixelSize: 16
-                            color: Colors.on_surface_variant
-                        }
-                    }
-                }
-
-                Caption {
-                    Layout.topMargin: 4
-                    text: "WRITES"
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: previewText.implicitHeight + 16
-                    radius: Services.DesktopTheme.rad(10)
-                    color: Colors.surface_container
-
-                    Text {
-                        id: previewText
-                        anchors.fill: parent
-                        anchors.margins: 8
-                        text: editor.preview
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 11
-                        color: Colors.on_surface
-                        wrapMode: Text.WrapAnywhere
-                        maximumLineCount: 3
-                        elide: Text.ElideRight
-                    }
-                }
-
-                Item {
-                    Layout.fillHeight: true
-                }
-
-                StyledText {
-                    Layout.fillWidth: true
-                    visible: editor.error !== ""
-                    text: editor.error
-                    font.pixelSize: 12
-                    color: Colors.error
-                    wrapMode: Text.WordWrap
-                    maximumLineCount: 3
-                    elide: Text.ElideRight
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-
-                    PanelButton {
-                        visible: !!editor.bind
-                        icon: editor.armedDelete ? "delete_forever" : "delete"
-                        text: editor.armedDelete ? "Sure?" : "Delete"
-                        danger: editor.armedDelete
-                        onClicked: {
-                            if (editor.armedDelete) {
-                                editor.armedDelete = false;
-                                editor.deleteRequested(editor.bind);
-                            } else {
-                                editor.armedDelete = true;
-                                disarmDelete.restart();
-                            }
                         }
                     }
 
                     Item {
+                        Layout.fillHeight: true
+                    }
+
+                    StyledText {
                         Layout.fillWidth: true
+                        visible: editor.error !== ""
+                        text: editor.error
+                        font.pixelSize: 12
+                        color: Colors.error
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
                     }
 
-                    PanelButton {
-                        text: "Cancel"
-                        onClicked: editor.cancelled()
-                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
 
-                    PanelButton {
-                        icon: Services.Keybinds.busy ? "" : "check"
-                        text: Services.Keybinds.busy ? "Saving…" : editor.bind ? "Save" : "Add bind"
-                        primary: true
-                        enabled: !Services.Keybinds.busy
-                        onClicked: editor.commit()
+                        PanelButton {
+                            visible: !!editor.bind
+                            icon: editor.armedDelete ? "delete_forever" : "delete"
+                            text: editor.armedDelete ? "Sure?" : "Delete"
+                            danger: editor.armedDelete
+                            onClicked: {
+                                if (editor.armedDelete) {
+                                    editor.armedDelete = false;
+                                    editor.deleteRequested(editor.bind);
+                                } else {
+                                    editor.armedDelete = true;
+                                    disarmDelete.restart();
+                                }
+                            }
+                        }
+
+                        Item {
+                            Layout.fillWidth: true
+                        }
+
+                        PanelButton {
+                            text: "Cancel"
+                            onClicked: editor.cancelled()
+                        }
+
+                        PanelButton {
+                            icon: Services.Keybinds.busy ? "" : "check"
+                            text: Services.Keybinds.busy ? "Saving…" : editor.bind ? "Save" : "Add bind"
+                            primary: true
+                            enabled: !Services.Keybinds.busy
+                            onClicked: editor.commit()
+                        }
                     }
                 }
             }
@@ -1195,8 +1228,10 @@ Card {
         z: 20
         width: Math.max(260, sectionButton.width)
         height: Math.min(sectionColumn.implicitHeight + 12, editor.height - 40)
-        x: Math.min(editor.width - width - 12, sectionButton.mapToItem(editor, 0, 0).x)
-        y: Math.max(12, sectionButton.mapToItem(editor, 0, 0).y - height - 6)
+        // where the button was when it was pressed
+        property point at
+        x: Math.min(editor.width - width - 12, at.x)
+        y: Math.max(12, at.y - height - 6)
         radius: Services.DesktopTheme.rad(14)
         color: Colors.surface_container_high
         clip: true

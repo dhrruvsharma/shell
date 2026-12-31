@@ -17,7 +17,8 @@ import qs.services as Services
 // by clicking the modifier keys, or peek by holding the real ones. Hover a
 // key or a list row to see what it does; click a free key to bind it,
 // double-click a bind to edit it. While editing, clicking a key on the
-// keyboard picks it.
+// keyboard picks it; on a screen too short for both, the editor takes the
+// keyboard's place.
 //
 // Keys: / searches, N new bind, Enter edits and Delete deletes the selected
 // bind, Ctrl+Z undoes the last change, Esc steps back out.
@@ -42,6 +43,11 @@ Item {
     property string search: ""
     // where a bind that was just saved will be, to select once it's read
     property var pendingFocus: null
+
+    // Whether the editor fits under the keyboard: what the panel has left for
+    // it, against about what it needs.
+    readonly property bool roomForBoth: panel.height - 52 - header.height - layerRowLayout.height - board.implicitHeight - 42 >= 400
+    readonly property bool keyboardShown: !editing || roomForBoth
 
     readonly property var shownLayer: editing ? editor.mods : heldMods.length ? heldMods : peekMods ?? pickedLayer
 
@@ -412,6 +418,7 @@ Item {
 
             // ── Header ───────────────────────────────────────────────────────
             RowLayout {
+                id: header
                 Layout.fillWidth: true
                 Layout.fillHeight: false
                 Layout.preferredHeight: 48
@@ -538,6 +545,7 @@ Item {
 
             // ── Layers ───────────────────────────────────────────────────────
             RowLayout {
+                id: layerRowLayout
                 Layout.fillWidth: true
                 Layout.fillHeight: false
                 spacing: 6
@@ -612,7 +620,7 @@ Item {
                     Layout.preferredHeight: 32
                     Layout.alignment: Qt.AlignTop
                     verticalAlignment: Text.AlignVCenter
-                    text: root.editing ? "Click a key to pick it" : root.heldMods.length ? "Peeking at " + KeyData.layerName(root.heldMods) : "Hold Super, Alt, Ctrl or Shift to peek"
+                    text: root.editing ? (root.keyboardShown ? "Click a key to pick it" : "Record a shortcut to pick its key") : root.heldMods.length ? "Peeking at " + KeyData.layerName(root.heldMods) : "Hold Super, Alt, Ctrl or Shift to peek"
                     font.pixelSize: 12
                     color: Colors.on_surface_variant
                     opacity: 0.8
@@ -625,7 +633,7 @@ Item {
                 Layout.fillHeight: false
                 Layout.preferredHeight: board.implicitHeight
                 spacing: 20
-                visible: !Services.Keybinds.error
+                visible: !Services.Keybinds.error && root.keyboardShown
 
                 KeyboardMap {
                     id: board
@@ -720,6 +728,7 @@ Item {
                 BindEditor {
                     id: editor
                     anchors.fill: parent
+                    keyboardShown: root.keyboardShown
                     opacity: root.editing ? 1 : 0
                     visible: opacity > 0
                     appIcon: name => root.appIcon(name)
