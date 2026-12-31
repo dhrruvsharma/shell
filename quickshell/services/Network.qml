@@ -193,6 +193,17 @@ Singleton {
         }
     }
 
+    // Joins a network that doesn't broadcast its name (called by it until it
+    // answers, see the script); an empty password for an open one.
+    function connectHidden(ssid: string, password: string): void {
+        root.lastNetworkAttempt = ssid;
+        root.lastBandAttempt = "";
+        root.lastErrorMessage = "";
+        root.message = "";
+        root._unpin = "";
+        connectProc.exec([Quickshell.shellPath("scripts/wifi-hidden.py"), ssid, password]);
+    }
+
     function forget(name: string): void {
         forgetProc.exec(["nmcli", "connection", "delete", name]);
     }

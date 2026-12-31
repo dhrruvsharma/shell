@@ -18,6 +18,9 @@ import qs.components
 // on there. The connection's chips show the band in use; the other chip
 // moves it over.
 //
+// A network that doesn't broadcast its name is joined from "Hidden network"
+// beside the list's heading, which asks for its name and password.
+//
 // Under the connection, the wired and tethered links (a cable, a phone on
 // USB or Bluetooth, mobile broadband), each brought up or down from its
 // row; the one carrying the traffic says so.
@@ -27,6 +30,8 @@ Item {
     property string expandedSsid: ""
     // the band the password being typed is for ("" for whichever)
     property string chosenBand: ""
+    // the hidden network's form is open
+    property bool addingHidden: false
     // the row under the pointer, and a band chip ({ ssid, band }) under it
     property string hoveredSsid: ""
     property var hoveredChip: null
@@ -50,6 +55,7 @@ Item {
             return
         expandedSsid = ""
         chosenBand = ""
+        addingHidden = false
     }
 
     // The traffic is sampled only while it's on screen. (Set by hand: a
@@ -87,6 +93,7 @@ Item {
                 chosenBand = chosenBand === band ? "" : band
                 return
             }
+            addingHidden = false
             expandedSsid = expandedSsid === network.name ? "" : network.name
             chosenBand = band
             return
@@ -535,6 +542,46 @@ Item {
                 Layout.leftMargin: 4
                 color: Colors.withAlpha(Colors.outline_variant, 0.6)
             }
+            ClickableRect {
+                id: hiddenRect
+                Layout.preferredWidth: hiddenRow.implicitWidth + 18
+                Layout.preferredHeight: 22
+                radius: Services.DesktopTheme.rad(11)
+                color: wifiRoot.addingHidden ? Colors.withAlpha(wifiRoot.accent, 0.18)
+                    : hiddenRect.hovered ? Colors.surface_container_high : "transparent"
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    wifiRoot.expandedSsid = ""
+                    wifiRoot.addingHidden = !wifiRoot.addingHidden
+                }
+
+                Row {
+                    id: hiddenRow
+                    anchors.centerIn: parent
+                    spacing: 5
+
+                    MaterialIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "󰐕"
+                        font.pixelSize: 12
+                        color: wifiRoot.accent
+                    }
+                    StyledText {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Hidden network"
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        color: wifiRoot.accent
+                    }
+                }
+            }
+        }
+
+        Loader {
+            Layout.fillWidth: true
+            active: wifiRoot.addingHidden && wifiRoot.on
+            visible: active
+            sourceComponent: HiddenForm {}
         }
 
         ListView {
@@ -927,6 +974,145 @@ Item {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // A network that doesn't broadcast its name: the name and the password
+    // are asked for. It stays open, saying why, if it couldn't be joined.
+    component HiddenForm: Rectangle {
+        id: form
+
+        // the name last tried here
+        property string tried: ""
+        readonly property bool mine: tried !== "" && Services.Network.lastNetworkAttempt === tried
+        readonly property bool joining: mine && Services.Network.connecting
+        readonly property bool failed: mine && !joining && Services.Network.lastErrorMessage !== ""
+        readonly property bool ready: nameField.text !== "" && !Services.Network.connecting
+
+        function join() {
+            if (!ready)
+                return
+            tried = nameField.text
+            Services.Network.connectHidden(tried, hiddenPw.text)
+        }
+
+        implicitHeight: formCol.implicitHeight + 20
+        radius: Services.DesktopTheme.rad(12)
+        color: Colors.surface_container_high
+        Component.onCompleted: nameField.forceActiveFocus()
+
+        Connections {
+            target: Services.Network
+            function onMessageChanged() {
+                if (form.mine && Services.Network.message === "ok")
+                    wifiRoot.addingHidden = false
+            }
+        }
+
+        ColumnLayout {
+            id: formCol
+            x: 10
+            y: 10
+            width: parent.width - 20
+            spacing: 8
+
+            StyledTextField {
+                id: nameField
+                Layout.fillWidth: true
+                Layout.preferredHeight: 36
+                leftPadding: 12
+                rightPadding: 12
+                // (as long as a network's name can be)
+                maximumLength: 32
+                enabled: !form.joining
+                placeholderText: "Network name"
+                font.pixelSize: 13
+                backgroundColor: Colors.surface_container_highest
+                focusBorderColor: wifiRoot.accent
+                KeyNavigation.tab: hiddenPw
+                onAccepted: hiddenPw.forceActiveFocus()
+                Keys.onEscapePressed: wifiRoot.addingHidden = false
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                StyledTextField {
+                    id: hiddenPw
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 36
+                    leftPadding: 12
+                    rightPadding: 36
+                    enabled: !form.joining
+                    echoMode: showHiddenPw.shown ? TextInput.Normal : TextInput.Password
+                    placeholderText: "Password  (none if it's open)"
+                    font.pixelSize: 13
+                    backgroundColor: Colors.surface_container_highest
+                    focusBorderColor: wifiRoot.accent
+                    KeyNavigation.backtab: nameField
+                    onAccepted: form.join()
+                    Keys.onEscapePressed: wifiRoot.addingHidden = false
+
+                    ClickableRect {
+                        id: showHiddenPw
+                        property bool shown: false
+                        anchors.right: parent.right
+                        anchors.rightMargin: 5
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 26
+                        height: 26
+                        radius: Services.DesktopTheme.rad(13)
+                        color: showHiddenPw.hovered ? Colors.surface_container : "transparent"
+                        MaterialIcon {
+                            anchors.centerIn: parent
+                            text: showHiddenPw.shown ? "󰈉" : "󰈈"
+                            font.pixelSize: 14
+                            color: Colors.on_surface_variant
+                        }
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: showHiddenPw.shown = !showHiddenPw.shown
+                    }
+                }
+
+                ClickableRect {
+                    id: hiddenJoin
+                    Layout.preferredWidth: 76
+                    Layout.preferredHeight: 36
+                    radius: Services.DesktopTheme.rad(10)
+                    interactive: form.ready
+                    opacity: form.ready || form.joining ? 1 : 0.45
+                    color: hiddenJoin.hovered ? Qt.lighter(wifiRoot.accent, 1.08) : wifiRoot.accent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: form.join()
+
+                    StyledText {
+                        anchors.centerIn: parent
+                        visible: !form.joining
+                        text: "Join"
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        color: Colors.on_primary
+                    }
+                    Spinner {
+                        anchors.centerIn: parent
+                        visible: form.joining
+                        width: 16
+                        height: 16
+                        border.width: 1.5
+                        arcColor: Colors.on_primary
+                    }
+                }
+            }
+
+            StyledText {
+                Layout.fillWidth: true
+                visible: form.joining || form.failed
+                text: form.joining ? "Calling it by name…" : Services.Network.lastErrorMessage
+                font.pixelSize: 11
+                color: form.failed ? Colors.error : Colors.on_surface_variant
+                elide: Text.ElideRight
             }
         }
     }
