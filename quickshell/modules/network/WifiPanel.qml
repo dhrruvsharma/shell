@@ -21,6 +21,9 @@ import qs.components
 // A network that doesn't broadcast its name is joined from "Hidden network"
 // beside the list's heading, which asks for its name and password.
 //
+// All that's under the connection scrolls as one, and a form opened there is
+// brought into view: a few tethered phones leave little room below them.
+//
 // Under the connection, the wired and tethered links (a cable, a phone on
 // USB or Bluetooth, mobile broadband), each brought up or down from its
 // row; the one carrying the traffic says so.
@@ -74,8 +77,33 @@ Item {
         const i = networks.findIndex(c => c.name === ssid)
         if (i < 0)
             return
-        list.positionViewAtIndex(i, ListView.Contain)
+        reveal(ssid)
         activate(networks[i], band)
+    }
+
+    // Brings a network's row (or the hidden network's form, for "") into
+    // view, once it has its place and size.
+    function reveal(ssid) {
+        revealSoon.ssid = ssid
+        revealSoon.restart()
+    }
+
+    onExpandedSsidChanged: if (expandedSsid !== "") reveal(expandedSsid)
+
+    Timer {
+        id: revealSoon
+        property string ssid: ""
+        interval: 40
+        onTriggered: {
+            const item = ssid === "" ? hiddenLoader
+                : rows.itemAt(wifiRoot.networks.findIndex(c => c.name === ssid))
+            if (!item || !item.visible)
+                return
+            const top = item.mapToItem(scroller.contentItem, 0, 0).y
+            const y = Math.min(top, Math.max(scroller.contentY, top + item.height - scroller.height))
+            revealAnim.to = Math.max(0, Math.min(y, scroller.contentHeight - scroller.height))
+            revealAnim.restart()
+        }
     }
 
     // Joins `network` on `band` ("" for whichever band NetworkManager
@@ -127,6 +155,8 @@ Item {
             id: airCard
             Layout.fillWidth: true
             Layout.preferredHeight: 214
+            // (on a very short screen the networks need the room more)
+            visible: !wifiRoot.on || wifiRoot.height >= 460
             radius: Services.DesktopTheme.rad(18)
             color: Colors.surface_container_low
 
@@ -471,137 +501,154 @@ Item {
             }
         }
 
-        // ── Wired & tethered ──
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.topMargin: 4
-            Layout.leftMargin: 4
-            visible: Services.Network.wiredLinks.length > 0
-            spacing: 6
-
-            StyledText {
-                text: "Wired & tethered"
-                font.pixelSize: 10
-                font.weight: Font.DemiBold
-                font.letterSpacing: 1.4
-                font.capitalization: Font.AllUppercase
-                color: Colors.withAlpha(Colors.on_surface_variant, 0.8)
-            }
-            StyledText {
-                text: Services.Network.wiredLinks.length
-                font.pixelSize: 10
-                font.features: ({ "tnum": 1 })
-                color: Colors.withAlpha(Colors.on_surface_variant, 0.5)
-            }
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 1
-                Layout.leftMargin: 4
-                color: Colors.withAlpha(Colors.outline_variant, 0.6)
-            }
-        }
-
-        ColumnLayout {
-            Layout.fillWidth: true
-            visible: Services.Network.wiredLinks.length > 0
-            spacing: 2
-
-            Repeater {
-                model: Services.Network.wiredLinks
-                delegate: LinkRow {
-                    Layout.fillWidth: true
-                }
-            }
-        }
-
-        // ── In range ──
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.topMargin: 4
-            Layout.leftMargin: 4
-            visible: wifiRoot.on
-            spacing: 6
-
-            StyledText {
-                text: "In range"
-                font.pixelSize: 10
-                font.weight: Font.DemiBold
-                font.letterSpacing: 1.4
-                font.capitalization: Font.AllUppercase
-                color: Colors.withAlpha(Colors.on_surface_variant, 0.8)
-            }
-            StyledText {
-                text: wifiRoot.networks.length
-                font.pixelSize: 10
-                font.features: ({ "tnum": 1 })
-                color: Colors.withAlpha(Colors.on_surface_variant, 0.5)
-            }
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 1
-                Layout.leftMargin: 4
-                color: Colors.withAlpha(Colors.outline_variant, 0.6)
-            }
-            ClickableRect {
-                id: hiddenRect
-                Layout.preferredWidth: hiddenRow.implicitWidth + 18
-                Layout.preferredHeight: 22
-                radius: Services.DesktopTheme.rad(11)
-                color: wifiRoot.addingHidden ? Colors.withAlpha(wifiRoot.accent, 0.18)
-                    : hiddenRect.hovered ? Colors.surface_container_high : "transparent"
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                    wifiRoot.expandedSsid = ""
-                    wifiRoot.addingHidden = !wifiRoot.addingHidden
-                }
-
-                Row {
-                    id: hiddenRow
-                    anchors.centerIn: parent
-                    spacing: 5
-
-                    MaterialIcon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "󰐕"
-                        font.pixelSize: 12
-                        color: wifiRoot.accent
-                    }
-                    StyledText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "Hidden network"
-                        font.pixelSize: 11
-                        font.weight: Font.Medium
-                        color: wifiRoot.accent
-                    }
-                }
-            }
-        }
-
-        Loader {
-            Layout.fillWidth: true
-            active: wifiRoot.addingHidden && wifiRoot.on
-            visible: active
-            sourceComponent: HiddenForm {}
-        }
-
-        ListView {
-            id: list
+        Flickable {
+            id: scroller
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: wifiRoot.on
             clip: true
-            spacing: 2
+            contentHeight: below.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
-            model: wifiRoot.networks
             ScrollBar.vertical: StyledScrollBar { handleColor: wifiRoot.accent }
 
-            delegate: NetworkRow {}
-        }
+            NumberAnimation {
+                id: revealAnim
+                target: scroller
+                property: "contentY"
+                duration: 180
+                easing.type: Easing.OutCubic
+            }
 
-        Item {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            visible: !wifiRoot.on
+            ColumnLayout {
+                id: below
+                width: scroller.width
+                spacing: 10
+
+                // ── Wired & tethered ──
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    Layout.leftMargin: 4
+                    visible: Services.Network.wiredLinks.length > 0
+                    spacing: 6
+
+                    StyledText {
+                        text: "Wired & tethered"
+                        font.pixelSize: 10
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 1.4
+                        font.capitalization: Font.AllUppercase
+                        color: Colors.withAlpha(Colors.on_surface_variant, 0.8)
+                    }
+                    StyledText {
+                        text: Services.Network.wiredLinks.length
+                        font.pixelSize: 10
+                        font.features: ({ "tnum": 1 })
+                        color: Colors.withAlpha(Colors.on_surface_variant, 0.5)
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 1
+                        Layout.leftMargin: 4
+                        color: Colors.withAlpha(Colors.outline_variant, 0.6)
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: Services.Network.wiredLinks.length > 0
+                    spacing: 2
+
+                    Repeater {
+                        model: Services.Network.wiredLinks
+                        delegate: LinkRow {
+                            Layout.fillWidth: true
+                        }
+                    }
+                }
+
+                // ── In range ──
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    Layout.leftMargin: 4
+                    visible: wifiRoot.on
+                    spacing: 6
+
+                    StyledText {
+                        text: "In range"
+                        font.pixelSize: 10
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 1.4
+                        font.capitalization: Font.AllUppercase
+                        color: Colors.withAlpha(Colors.on_surface_variant, 0.8)
+                    }
+                    StyledText {
+                        text: wifiRoot.networks.length
+                        font.pixelSize: 10
+                        font.features: ({ "tnum": 1 })
+                        color: Colors.withAlpha(Colors.on_surface_variant, 0.5)
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 1
+                        Layout.leftMargin: 4
+                        color: Colors.withAlpha(Colors.outline_variant, 0.6)
+                    }
+                    ClickableRect {
+                        id: hiddenRect
+                        Layout.preferredWidth: hiddenRow.implicitWidth + 18
+                        Layout.preferredHeight: 22
+                        radius: Services.DesktopTheme.rad(11)
+                        color: wifiRoot.addingHidden ? Colors.withAlpha(wifiRoot.accent, 0.18)
+                            : hiddenRect.hovered ? Colors.surface_container_high : "transparent"
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            wifiRoot.expandedSsid = ""
+                            wifiRoot.addingHidden = !wifiRoot.addingHidden
+                        }
+
+                        Row {
+                            id: hiddenRow
+                            anchors.centerIn: parent
+                            spacing: 5
+
+                            MaterialIcon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "󰐕"
+                                font.pixelSize: 12
+                                color: wifiRoot.accent
+                            }
+                            StyledText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Hidden network"
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                                color: wifiRoot.accent
+                            }
+                        }
+                    }
+                }
+
+                Loader {
+                    id: hiddenLoader
+                    Layout.fillWidth: true
+                    active: wifiRoot.addingHidden && wifiRoot.on
+                    visible: active
+                    sourceComponent: HiddenForm {}
+                }
+
+                Column {
+                    Layout.fillWidth: true
+                    visible: wifiRoot.on
+                    spacing: 2
+
+                    Repeater {
+                        id: rows
+                        model: wifiRoot.networks
+                        delegate: NetworkRow {}
+                    }
+                }
+            }
         }
     }
 
@@ -758,7 +805,7 @@ Item {
         readonly property var reach: Services.Network.reachOf(modelData.name)
         readonly property bool showsChips: reach.length > 1 && !isConnecting && !(hasError && !isExpanded)
 
-        width: list.width
+        width: scroller.width
         height: rowCol.implicitHeight
         radius: Services.DesktopTheme.rad(12)
         color: lit || isExpanded ? Colors.surface_container_high : "transparent"
@@ -1001,6 +1048,8 @@ Item {
         radius: Services.DesktopTheme.rad(12)
         color: Colors.surface_container_high
         Component.onCompleted: nameField.forceActiveFocus()
+        // opened, or a line longer to say how it went
+        onHeightChanged: wifiRoot.reveal("")
 
         Connections {
             target: Services.Network

@@ -116,7 +116,8 @@ Item {
             target: "network"
         }
         width: 400
-        height: 680
+        // (shorter on a screen that hasn't the room)
+        height: Math.max(300, Math.min(680, networkPanel.height - Services.BarLayout.reserveTop - Services.BarLayout.reserveBottom))
         anchors.bottom: parent.bottom
         // Clear of a bottom bar.
         anchors.bottomMargin: Services.BarLayout.reserveBottom
