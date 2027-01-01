@@ -10,8 +10,8 @@ import qs.modules.customizer
 // The clipboard as a hanging scroll: a pin at the pointer, a cord over it to
 // a rod, and the sheet let down from there, what's left of it still wound on
 // the roll at its foot. The roll is thick with what's further down, and
-// turns as it's scrolled through. Three sections run on from one another,
-// each with its ribbon at the head: the history, emoji and kaomoji.
+// turns as it's scrolled through. Its sections run on from one another, each
+// with its ribbon at the head: the history, emoji, kaomoji and GIFs.
 //
 // It's hung with hang(), once the pointer's place is known, and rolls itself
 // up again with close(): `closing` as that starts, `gone` when it's done.
@@ -325,7 +325,7 @@ Item {
     readonly property real far: root.viewMax + 40
 
     function goTo(i) {
-        if (i === root.section || i < 0 || i > 2 || root.phase === "closing")
+        if (i === root.section || i < 0 || i >= pages.count || root.phase === "closing")
             return;
         sliding.stop();
         root.leaving = root.section;
@@ -361,7 +361,8 @@ Item {
         event.accepted = true;
         switch (event.key) {
         case Qt.Key_Escape:
-            root.close();
+            if (!p?.back?.())
+                root.close();
             return;
         case Qt.Key_Return:
         case Qt.Key_Enter:
@@ -376,22 +377,22 @@ Item {
             p?.step(0, -1);
             return;
         case Qt.Key_PageDown:
-            p?.step(0, root.section === 1 ? 6 : 7);
+            p?.step(0, root.page?.leap ?? 7);
             return;
         case Qt.Key_PageUp:
-            p?.step(0, root.section === 1 ? -6 : -7);
+            p?.step(0, -(root.page?.leap ?? 7));
             return;
         case Qt.Key_Tab:
-            root.goTo((root.section + 1) % 3);
+            root.goTo((root.section + 1) % pages.count);
             return;
         case Qt.Key_Backtab:
-            root.goTo((root.section + 2) % 3);
+            root.goTo((root.section + pages.count - 1) % pages.count);
             return;
         case Qt.Key_Left:
         case Qt.Key_Right:
-            // Among the emoji they go sideways, once you're down there (or
+            // Among the emoji and GIFs they go sideways, once you're down there (or
             // have nothing written to move through).
-            if (root.section === 1 && !ctrl && (root.browsing || slip.text === "")) {
+            if (p?.sideways && !ctrl && (root.browsing || slip.text === "")) {
                 root.browsing = true;
                 p?.step(event.key === Qt.Key_Left ? -1 : 1, 0);
                 return;
@@ -401,6 +402,10 @@ Item {
         event.accepted = false;
     }
     property bool browsing: false
+
+    function clearSearch() {
+        slip.text = "";
+    }
 
     // ── The scroll ───────────────────────────────────────────────────────────
     // Hung in a frame of a fixed size, so that the picture taken of it while
@@ -509,11 +514,12 @@ Item {
 
             Repeater {
                 id: pages
-                model: 3
+                model: [clips, emoji, kaomoji, gifs]
 
                 Loader {
                     id: slot
                     required property int index
+                    required property var modelData
                     readonly property bool here: slot.index === root.section
                     active: slot.here || slot.index === root.leaving
                     enabled: slot.here
@@ -523,7 +529,7 @@ Item {
                     // Its full height from the start: the sheet's let down
                     // past it.
                     height: (root.phase === "open" ? root.view : root.wantView) - 2 * root.lead
-                    sourceComponent: [clips, emoji, kaomoji][slot.index]
+                    sourceComponent: slot.modelData
                 }
             }
 
@@ -580,6 +586,13 @@ Item {
                 query: slip.text
             }
         }
+        Component {
+            id: gifs
+            GifPage {
+                scroll: root
+                query: slip.text
+            }
+        }
 
         Seal {
             id: seal
@@ -599,21 +612,30 @@ Item {
                 x: 14
                 y: root.rodR + 13
                 width: ribbons.x - x - 14
-                hint: root.section === 0 ? ScrollStyle.word("search") : root.section === 1 ? "Search emoji" : "Search kaomoji"
-                wipes: root.section === 0 && root.history.entries.length > 0
-                wipeCount: root.history.entries.length
+                hint: root.section === 0 ? ScrollStyle.word("search") : root.section === 1 ? "Search emoji" : root.section === 2 ? "Search kaomoji" : root.page?.hint ?? ""
+                readonly property int clips: root.history.entries.length
+                wipes: root.section === 0 ? slip.clips > 0 : root.page?.forgets ?? false
+                wipeWord: root.section !== 0 ? "Forget key?" : slip.clips === 1 ? "Wipe it?" : "Wipe all " + slip.clips + "?"
+                offersKey: root.page?.offersKey ?? false
+                secret: root.page?.keying ?? false
                 onTextChanged: root.browsing = false
                 onPressed: event => root.keyed(event)
-                onWiped: root.history.wipe()
+                onWiped: {
+                    if (root.section === 0)
+                        root.history.wipe();
+                    else
+                        root.page?.forget?.();
+                }
+                onKeyAsked: root.page?.askKey?.()
             }
 
             Row {
                 id: ribbons
                 x: parent.width - width - 16
-                spacing: 7
+                spacing: 5
 
                 Repeater {
-                    model: [{ glyph: "󰅍" }, { glyph: "󰞅" }, { mark: "ツ" }]
+                    model: [{ glyph: "󰅍" }, { glyph: "󰞅" }, { mark: "ツ" }, { glyph: "󰵸" }]
 
                     Ribbon {
                         required property var modelData

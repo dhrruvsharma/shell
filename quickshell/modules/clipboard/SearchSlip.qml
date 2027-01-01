@@ -6,25 +6,33 @@ import qs.modules.customizer
 // A slip of paper pasted on the cloth at the head of the scroll, to write
 // in what to look for. The keyboard's always here; the arrows go to the
 // entries (see ClipboardScroll). At its end, what clears it or, with
-// nothing written, empties the history, on a second click.
+// nothing written, empties the history, on a second click. Among the GIFs
+// it takes their key too: a button there asks for it, and the bin forgets it.
 Item {
     id: slip
 
     property alias text: input.text
     property string hint: ""
     property bool wipes: false
-    property int wipeCount: 0
+    // What's asked before it does.
+    property string wipeWord: ""
+    // A button to change the key, and the key being written: in dots.
+    property bool offersKey: false
+    property bool secret: false
     // Asked once: another click means it.
     property bool sure: false
 
     signal pressed(var event)
     signal wiped
+    signal keyAsked
 
     function focusInput() {
         input.forceActiveFocus();
     }
 
     onWipesChanged: slip.sure = false
+    // (It's something else that'd be wiped now.)
+    onWipeWordChanged: slip.sure = false
     onTextChanged: slip.sure = false
 
     height: 32
@@ -64,7 +72,7 @@ Item {
         id: glass
         x: 9
         anchors.verticalCenter: parent.verticalCenter
-        text: "󰍉"
+        text: slip.secret ? "󰌆" : "󰍉"
         font.pixelSize: 16
         color: BookStyle.accent
         opacity: input.activeFocus ? 0.9 : 0.5
@@ -85,6 +93,7 @@ Item {
         font.family: BookStyle.body
         font.pixelSize: BookStyle.bodySize + 1
         selectByMouse: true
+        echoMode: slip.secret ? TextInput.Password : TextInput.Normal
         cursorDelegate: Rectangle {
             id: caret
             width: 1.5
@@ -112,7 +121,7 @@ Item {
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         height: parent.height
-        width: !slip.wipes && input.text === "" ? 6 : slip.sure ? asked.width : 28
+        width: !slip.wipes && !slip.offersKey && input.text === "" ? 6 : slip.sure ? asked.width : 28
 
         Behavior on width {
             NumberAnimation {
@@ -123,10 +132,10 @@ Item {
 
         MaterialIcon {
             anchors.centerIn: parent
-            visible: input.text !== "" || slip.wipes && !slip.sure
-            text: input.text !== "" ? "󰅖" : "󰩺"
+            visible: input.text !== "" || slip.offersKey || slip.wipes && !slip.sure
+            text: input.text !== "" ? "󰅖" : slip.offersKey ? "󰌆" : "󰩺"
             font.pixelSize: input.text !== "" ? 14 : 16
-            color: !area.containsMouse ? BookStyle.inkFaint : input.text !== "" ? BookStyle.ink : ScrollStyle.warn
+            color: !area.containsMouse ? BookStyle.inkFaint : input.text !== "" || slip.offersKey ? BookStyle.ink : ScrollStyle.warn
 
             Behavior on color {
                 ColorAnimation {
@@ -149,7 +158,7 @@ Item {
             BookText {
                 id: sureText
                 anchors.centerIn: parent
-                text: slip.wipeCount === 1 ? "Wipe it?" : "Wipe all " + slip.wipeCount + "?"
+                text: slip.wipeWord
                 font.family: BookStyle.ui
                 font.pixelSize: BookStyle.bodySize - 1
                 font.weight: Font.DemiBold
@@ -160,12 +169,14 @@ Item {
         MouseArea {
             id: area
             anchors.fill: parent
-            enabled: input.text !== "" || slip.wipes
+            enabled: input.text !== "" || slip.wipes || slip.offersKey
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: {
                 if (input.text !== "") {
                     input.text = "";
+                } else if (slip.offersKey) {
+                    slip.keyAsked();
                 } else if (slip.sure) {
                     slip.sure = false;
                     slip.wiped();

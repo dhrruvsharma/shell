@@ -43,6 +43,8 @@ GridView {
         return e ? e.name + "  ·  " + e.category : "";
     }
     readonly property int columns: 6
+    readonly property bool sideways: true
+    readonly property int leap: 6
 
     function choose(i) {
         page.currentIndex = i;
